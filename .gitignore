@@ -218,3 +218,12 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+# Local environment files
+.env.*
+!.env.example
+
+# Node.js / React
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/coverage/
