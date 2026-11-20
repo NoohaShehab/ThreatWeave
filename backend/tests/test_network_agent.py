@@ -1,0 +1,377 @@
+
+from datetime import datetime, timezone
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from langchain_core.messages import AIMessage
+
+from app.schemas.alerts import AlertSchema, Source, Target
+from app.modules.agents.network.agent import (
+    investigate_network,
+)
+from app.modules.agents.network.repository import (
+    DummyNetworkRepository,
+)
+
+from app.modules.agents.network.exceptions import (
+    NetworkEvidenceError,
+    NetworkLLMError,
+    NetworkToolLimitError,
+)
+
+FIXTURE_DIR = (
+    Path(__file__).parent / "fixtures" / "network"
+)
+
+def make_alert(
+    alert_type="port_scan",
+    target_ip="192.0.2.20",
+    timestamp=None,
+):
+    return AlertSchema(
+        alert_id="ALT-NET-001",
+        rule_id="RULE-NETWORK",
+        rule_type="network",
+        alert_type=alert_type,
+        severity="medium",
+        timestamp=(
+            timestamp if timestamp is not None
+            else datetime(
+                2026, 11, 20, 10, 0, 10,
+                tzinfo=timezone.utc,
+            )
+        ),
+        source=Source(ip="192.0.2.10"),
+        target=Target(ip=target_ip),
+    )
+
+def make_mock_llm(tool_names):
+    mock_llm = MagicMock()
+
+    selected_tools = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": name,
+                "args": {},
+                "id": f"call-{i}",
+            }
+            for i, name in enumerate(tool_names)
+        ],
+    )
+
+    finished = AIMessage(
+        content="Investigation finished.",
+    )
+
+    mock_llm.bind_tools.return_value.invoke.side_effect = [
+        selected_tools,
+        finished,
+    ]
+
+    return mock_llm
+
+def test_agent_executes_llm_selected_port_tools():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+        "get_port_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-result"
+
+        result = investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert len(kwargs["events"]) == 6
+        assert kwargs["stats"]["unique_port_count"] == 6
+        assert kwargs["stats"]["observed_span_seconds"] == 15.0
+        assert kwargs["alert_type"] == "port_scan"
+
+        assert mock_llm.bind_tools.call_count == 2
+
+def test_agent_executes_llm_selected_host_tools():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "host_scan.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "search_source_connections",
+        "get_host_statistics",
+    ])
+
+    alert = make_alert(
+        alert_type="host_scan",
+        target_ip="192.0.2.21",
+        timestamp=datetime(
+            2026, 11, 20, 11, 0, 10,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-host-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-host-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert len(kwargs["events"]) == 5
+        assert kwargs["stats"]["unique_destination_count"] == 5
+        assert kwargs["stats"]["unique_port_count"] == 1
+        assert kwargs["stats"]["observed_span_seconds"] == 12.0
+        assert kwargs["alert_type"] == "host_scan"
+
+def test_agent_rejects_missing_target_ip():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="requires a target IP",
+    ):
+        investigate_network(
+            alert=make_alert(target_ip=None),
+            repository=repository,
+        )
+
+def test_agent_rejects_naive_timestamp():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="must include timezone",
+    ):
+        investigate_network(
+            alert=make_alert(
+                timestamp=datetime(
+                    2026, 11, 20, 10, 0, 10
+                )
+            ),
+            repository=repository,
+        )
+
+def test_agent_rejects_unapproved_tool():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "delete_firewall_rules"
+    ])
+
+    with pytest.raises(
+        ValueError,
+        match="Unapproved network tool",
+    ):
+        investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+
+def test_agent_rejects_empty_evidence(tmp_path):
+    import json
+
+    empty_file = tmp_path / "empty_logs.json"
+    empty_file.write_text(
+        json.dumps([]),
+        encoding="utf-8",
+    )
+
+    repository = DummyNetworkRepository(empty_file)
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+        "get_port_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+
+        with pytest.raises(
+            NetworkEvidenceError,
+            match="No network events retrieved",
+        ):
+            investigate_network(
+                alert=make_alert(),
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        mock_report.assert_not_called()
+
+
+
+def test_agent_stops_at_max_tool_rounds(monkeypatch):
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = MagicMock()
+
+    # Simulate an LLM that keeps requesting a tool
+    # instead of finishing the investigation.
+    repeated_tool_call = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "search_network_connections",
+                "args": {},
+                "id": "call-repeated",
+            }
+        ],
+    )
+
+    mock_llm.bind_tools.return_value.invoke.return_value = (
+        repeated_tool_call
+    )
+
+    monkeypatch.setenv(
+        "NETWORK_LLM_MAX_TOOL_ROUNDS",
+        "2",
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+
+        with pytest.raises(
+            NetworkToolLimitError,
+            match="Maximum LLM tool rounds reached",
+        ):
+            investigate_network(
+                alert=make_alert(),
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        assert (
+            mock_llm.bind_tools.return_value.invoke.call_count
+            == 2
+        )
+
+        mock_report.assert_not_called()
+
+
+def test_agent_does_not_complete_when_llm_fails():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = MagicMock()
+
+    # Simulate an LLM provider failure or timeout.
+    mock_llm.bind_tools.return_value.invoke.side_effect = (
+        TimeoutError("Groq request timed out")
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+
+        with pytest.raises(
+            NetworkLLMError,
+            match="Network investigation LLM request failed",
+        )as exc_info:
+            investigate_network(
+                alert=make_alert(),
+                repository=repository,
+                llm=mock_llm,
+            )
+            assert isinstance(
+                exc_info.value.__cause__,
+                TimeoutError,
+            )
+
+        mock_report.assert_not_called()
+
+
+
+def test_agent_reuses_repeated_tool_results():
+    repository = MagicMock(
+        wraps=DummyNetworkRepository(
+            FIXTURE_DIR / "port_scan.json"
+        )
+    )
+
+    mock_llm = MagicMock()
+
+    first_response = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "search_network_connections",
+                "args": {},
+                "id": "call-1",
+            }
+        ],
+    )
+
+    second_response = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "search_network_connections",
+                "args": {},
+                "id": "call-2",
+            }
+        ],
+    )
+
+    final_response = AIMessage(
+        content="Investigation finished.",
+    )
+
+    mock_llm.bind_tools.return_value.invoke.side_effect = [
+        first_response,
+        second_response,
+        final_response,
+    ]
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+
+        mock_report.return_value = "mock-result"
+
+        result = investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-result"
+
+        # Same exact search should execute only once.
+        assert repository.search_connections.call_count == 1
+
+        # But the LLM still received a response for each tool call.
+        assert mock_llm.bind_tools.return_value.invoke.call_count == 3

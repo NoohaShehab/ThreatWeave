@@ -1,0 +1,216 @@
+
+from unittest.mock import MagicMock, patch
+
+import pytest
+
+from app.modules.agents.network.report import (
+    build_network_report,
+    EvidenceFinding,
+    NetworkDraft,
+)
+from app.modules.agents.network.exceptions import NetworkLLMError
+
+def test_report_rejects_unknown_evidence_id():
+    events = [
+        {
+            "event_id": "zeek-001",
+            "timestamp": "2026-11-20T10:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 22,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        }
+    ]
+
+    stats = {
+        "source_ip": "192.0.2.10",
+        "total_connections": 1,
+        "unique_destination_ports": [22],
+        "unique_port_count": 1,
+    }
+
+    # Simulate a hallucinated evidence reference.
+    fake_draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Suspicious TCP activity observed.",
+                evidence_ids=["zeek-999"],
+            )
+        ],
+        confidence=0.8,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+
+    mock_llm.with_structured_output.return_value.invoke.return_value = (
+        fake_draft
+    )
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Unknown evidence IDs",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-001",
+                alert_type="port_scan",
+                events=events,
+                stats=stats,
+            )
+
+
+def test_report_preserves_verified_statistics():
+    events = [
+        {
+            "event_id": "zeek-001",
+            "timestamp": "2026-11-20T10:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 22,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        }
+    ]
+
+    stats = {
+        "source_ip": "192.0.2.10",
+        "total_connections": 1,
+        "unique_destination_ports": [22],
+        "unique_port_count": 1,
+        "observed_span_seconds": 0.0,
+    }
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Connection pattern requires further review.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NET-001",
+            alert_type="network",
+            events=events,
+            stats=stats,
+        )
+
+    assert result.details["total_connections"] == 1
+    assert result.details["unique_port_count"] == 1
+    assert result.details["observed_span_seconds"] == 0.0
+    assert result.evidence[0]["event_id"] == "zeek-001"
+
+def test_report_rejects_incorrect_duration():
+    events = [
+        {
+            "event_id": "zeek-001",
+            "timestamp": "2026-11-20T10:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 22,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        },
+        {
+            "event_id": "zeek-002",
+            "timestamp": "2026-11-20T10:00:16Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 80,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        },
+    ]
+
+    stats = {
+        "source_ip": "192.0.2.10",
+        "total_connections": 2,
+        "unique_destination_ports": [22, 80],
+        "unique_port_count": 2,
+        "observed_span_seconds": 15.0,
+    }
+
+    fake_draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The connections occurred within a 10-second window.",
+                evidence_ids=["zeek-001", "zeek-002"],
+            )
+        ],
+        confidence=0.8,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = (
+        fake_draft
+    )
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="incorrect duration",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-001",
+                alert_type="port_scan",
+                events=events,
+                stats=stats,
+            )
+
+
+def test_report_handles_llm_timeout():
+    events = [
+        {
+            "event_id": "zeek-001",
+            "timestamp": "2026-11-20T10:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 22,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        }
+    ]
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.side_effect = (
+        TimeoutError("Groq report request timed out")
+    )
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            NetworkLLMError,
+            match="Network report LLM request failed",
+        ) as exc_info:
+            build_network_report(
+                alert_id="ALT-NET-001",
+                alert_type="port_scan",
+                events=events,
+                stats={"observed_span_seconds": 0.0},
+            )
+
+    assert isinstance(exc_info.value.__cause__, TimeoutError)
