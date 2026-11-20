@@ -1,0 +1,66 @@
+
+[
+  {
+    "event_id": "zeek-001",
+    "timestamp": "2026-11-20T10:00:01Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 21,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-002",
+    "timestamp": "2026-11-20T10:00:04Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 22,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-003",
+    "timestamp": "2026-11-20T10:00:07Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 23,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-004",
+    "timestamp": "2026-11-20T10:00:10Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 80,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-005",
+    "timestamp": "2026-11-20T10:00:13Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-006",
+    "timestamp": "2026-11-20T10:00:16Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 8080,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "zeek-007",
+    "timestamp": "2026-11-20T10:00:20Z",
+    "source_ip": "192.0.2.50",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  }
+]

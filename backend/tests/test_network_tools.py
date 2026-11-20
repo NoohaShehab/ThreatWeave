@@ -1,0 +1,188 @@
+
+from datetime import datetime, timezone
+from pathlib import Path
+
+import pytest
+
+from app.modules.agents.network.repository import (
+    DummyNetworkRepository,
+)
+from app.modules.agents.network.tools import NetworkTools
+
+
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "network"
+
+@pytest.fixture
+def network_tools():
+    fixture_path = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "port_scan.json"
+    )
+
+    repository = DummyNetworkRepository(fixture_path)
+    return NetworkTools(repository)
+
+
+def search_window():
+    return {
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "start_time": datetime(
+            2026, 11, 20, 10, 0, tzinfo=timezone.utc
+        ),
+        "end_time": datetime(
+            2026, 11, 20, 10, 1, tzinfo=timezone.utc
+        ),
+    }
+
+
+def test_search_network_connections(network_tools):
+    events = network_tools.search_network_connections(
+        **search_window()
+    )
+
+    assert len(events) == 6
+
+    assert "zeek-007" not in {
+        event["event_id"] for event in events
+    }
+
+
+def test_port_statistics(network_tools):
+    stats = network_tools.get_port_statistics(
+        **search_window()
+    )
+
+    assert stats["total_connections"] == 6
+    assert stats["unique_port_count"] == 6
+    assert stats["unique_destination_ports"] == [
+        21, 22, 23, 80, 443, 8080
+    ]
+    assert len(stats["evidence_ids"]) == 6
+
+def test_port_scan_timing(network_tools):
+    stats = network_tools.get_port_statistics(
+        **search_window()
+    )
+
+    assert stats["observed_span_seconds"] == 15.0
+
+    assert stats["first_seen"] == (
+        "2026-11-20T10:00:01+00:00"
+    )
+
+    assert stats["last_seen"] == (
+        "2026-11-20T10:00:16+00:00"
+    )
+
+def test_invalid_ip_is_rejected(network_tools):
+    arguments = search_window()
+    arguments["source_ip"] = "invalid-ip"
+
+    with pytest.raises(ValueError):
+        network_tools.search_network_connections(
+            **arguments
+        )
+
+
+def test_host_statistics(network_tools):
+    from datetime import datetime, timezone
+
+    stats = network_tools.get_host_statistics(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 10, 0,
+            tzinfo=timezone.utc,
+        ),
+        end_time=datetime(
+            2026, 11, 20, 10, 1,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["total_connections"] == 6
+    assert stats["unique_destination_count"] == 1
+    assert stats["unique_destination_ips"] == [
+        "192.0.2.20"
+    ]
+    assert len(stats["evidence_ids"]) == 6
+
+
+
+def test_host_scan_multiple_destinations():
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from app.modules.agents.network.repository import (
+        DummyNetworkRepository,
+    )
+    from app.modules.agents.network.tools import NetworkTools
+
+    fixture_path = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "host_scan.json"
+    )
+
+    repository = DummyNetworkRepository(fixture_path)
+    tools = NetworkTools(repository)
+
+    stats = tools.get_host_statistics(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 11, 0,
+            tzinfo=timezone.utc,
+        ),
+        end_time=datetime(
+            2026, 11, 20, 11, 1,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["total_connections"] == 5
+
+    assert stats["unique_destination_count"] == 5
+
+    assert stats["unique_destination_ips"] == [
+        "192.0.2.21",
+        "192.0.2.22",
+        "192.0.2.23",
+        "192.0.2.24",
+        "192.0.2.25",
+    ]
+
+    assert len(stats["evidence_ids"]) == 5
+
+    assert "host-006" not in stats["evidence_ids"]
+
+
+def test_connection_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "suspicious_connections.json"
+    )
+    network_tools = NetworkTools(repository)
+
+    stats = network_tools.get_connection_statistics(
+        source_ip="192.0.2.10",
+        destination_ip="192.0.2.20",
+        start_time=datetime(
+            2026, 11, 20, 11, 55,
+            tzinfo=timezone.utc,
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["total_connections"] == 3
+    assert stats["port_counts"] == {4444: 3}
+    assert stats["connection_state_counts"] == {"S1": 3}
+    assert stats["evidence_ids"] == [
+        "susp-001",
+        "susp-002",
+        "susp-003",
+    ]

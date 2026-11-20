@@ -1,0 +1,39 @@
+
+[
+  {
+    "event_id": "susp-001",
+    "timestamp": "2026-11-20T12:00:01Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 4444,
+    "protocol": "tcp",
+    "connection_state": "S1"
+  },
+  {
+    "event_id": "susp-002",
+    "timestamp": "2026-11-20T12:00:04Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 4444,
+    "protocol": "tcp",
+    "connection_state": "S1"
+  },
+  {
+    "event_id": "susp-003",
+    "timestamp": "2026-11-20T12:00:08Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 4444,
+    "protocol": "tcp",
+    "connection_state": "S1"
+  },
+  {
+    "event_id": "susp-004",
+    "timestamp": "2026-11-20T12:00:10Z",
+    "source_ip": "192.0.2.30",
+    "destination_ip": "192.0.2.40",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  }
+]

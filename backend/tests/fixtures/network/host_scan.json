@@ -1,0 +1,57 @@
+
+[
+  {
+    "event_id": "host-001",
+    "timestamp": "2026-11-20T11:00:01Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.21",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "host-002",
+    "timestamp": "2026-11-20T11:00:04Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.22",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "host-003",
+    "timestamp": "2026-11-20T11:00:07Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.23",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "host-004",
+    "timestamp": "2026-11-20T11:00:10Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.24",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "host-005",
+    "timestamp": "2026-11-20T11:00:13Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.25",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "host-006",
+    "timestamp": "2026-11-20T11:00:15Z",
+    "source_ip": "192.0.2.50",
+    "destination_ip": "192.0.2.25",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  }
+]
