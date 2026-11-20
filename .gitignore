@@ -227,3 +227,5 @@ node_modules/
 frontend/dist/
 frontend/build/
 frontend/coverage/
+
+.vscode/
