@@ -175,11 +175,24 @@ def investigate_network(
             end_time=end_time,
         )
 
+
+    @tool
+    def get_connection_statistics() -> dict:
+        """Get connection counts grouped by destination port and connection state for the alert source-target pair."""
+        return network_tools.get_connection_statistics(
+            source_ip=source_ip,
+            destination_ip=destination_ip,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+
     available_tools = [
         search_network_connections,
         get_port_statistics,
         search_source_connections,
         get_host_statistics,
+        get_connection_statistics,
     ]
 
     allowed_tools = {
@@ -302,9 +315,25 @@ def investigate_network(
                 tool_statistics[tool_name] = result
 
     if not investigation_finished:
-        raise NetworkToolLimitError(
-            "Maximum LLM tool rounds reached before conclusion"
-        )
+        # Tool budget exhausted: allow one final LLM response
+        # without executing any additional tools.
+        try:
+            final_response = model.bind_tools(
+                available_tools,
+                tool_choice="none",
+            ).invoke(messages)
+        except Exception as exc:
+            raise NetworkLLMError(
+                "Network investigation LLM request failed"
+            ) from exc
+
+        if final_response.tool_calls:
+            raise NetworkToolLimitError(
+                "Maximum LLM tool rounds reached before conclusion"
+            )
+
+        messages.append(final_response)
+        investigation_finished = True
 
     if not collected_events:
         raise NetworkEvidenceError(

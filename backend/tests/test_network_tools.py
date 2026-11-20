@@ -10,6 +10,8 @@ from app.modules.agents.network.repository import (
 from app.modules.agents.network.tools import NetworkTools
 
 
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "network"
+
 @pytest.fixture
 def network_tools():
     fixture_path = (
@@ -155,3 +157,32 @@ def test_host_scan_multiple_destinations():
     assert len(stats["evidence_ids"]) == 5
 
     assert "host-006" not in stats["evidence_ids"]
+
+
+def test_connection_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "suspicious_connections.json"
+    )
+    network_tools = NetworkTools(repository)
+
+    stats = network_tools.get_connection_statistics(
+        source_ip="192.0.2.10",
+        destination_ip="192.0.2.20",
+        start_time=datetime(
+            2026, 11, 20, 11, 55,
+            tzinfo=timezone.utc,
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["total_connections"] == 3
+    assert stats["port_counts"] == {4444: 3}
+    assert stats["connection_state_counts"] == {"S1": 3}
+    assert stats["evidence_ids"] == [
+        "susp-001",
+        "susp-002",
+        "susp-003",
+    ]

@@ -52,8 +52,6 @@ class NetworkTools:
             for event in events
         })
 
-        from datetime import datetime
-
         timestamps = sorted(
             datetime.fromisoformat(
                 event["timestamp"].replace("Z", "+00:00")
@@ -84,9 +82,6 @@ class NetworkTools:
             "observed_span_seconds": observed_span_seconds,
         }
 
-
-
-
     def get_host_statistics(
         self,
         source_ip: str,
@@ -114,5 +109,40 @@ class NetworkTools:
             "evidence_ids": [
                 event["event_id"]
                 for event in events
+            ],
+        }
+
+    def get_connection_statistics(
+        self,
+        source_ip: str,
+        destination_ip: str,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> dict:
+        """Summarize connection ports and states using observed logs."""
+
+        events = self.search_network_connections(
+            source_ip=source_ip,
+            destination_ip=destination_ip,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+        port_counts = {}
+        state_counts = {}
+
+        for event in events:
+            port = event["destination_port"]
+            state = event["connection_state"]
+
+            port_counts[port] = port_counts.get(port, 0) + 1
+            state_counts[state] = state_counts.get(state, 0) + 1
+
+        return {
+            "total_connections": len(events),
+            "port_counts": port_counts,
+            "connection_state_counts": state_counts,
+            "evidence_ids": [
+                event["event_id"] for event in events
             ],
         }

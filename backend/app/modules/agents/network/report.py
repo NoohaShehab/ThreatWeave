@@ -54,7 +54,8 @@ def build_network_report(
 
     structured_llm = llm.with_structured_output(
         NetworkDraft,
-        method="function_calling",
+        method="json_schema",
+        strict=True,
     )
     try:
         draft = structured_llm.invoke([
@@ -80,6 +81,16 @@ def build_network_report(
                 "in the structured report details. "
                 "Focus findings on evidence-grounded behavioral "
                 "interpretation and uncertainty. "
+                "Interpret Zeek connection_state values accurately: "
+                "S0 means a connection attempt was observed with no reply. "
+                "S1 means a connection was established but its termination "
+                "was not observed. "
+                "SF means normal establishment and termination. "
+                "REJ means the connection attempt was rejected. "
+                "Do not describe S1 as an unanswered SYN or a failed handshake. "
+                "Do not infer firewall blocking, service availability, "
+                "or malicious intent without supporting evidence. "
+
             )),
             HumanMessage(content=json.dumps({
                 "alert_id": alert_id,

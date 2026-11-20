@@ -275,8 +275,10 @@ def test_agent_stops_at_max_tool_rounds(monkeypatch):
 
         assert (
             mock_llm.bind_tools.return_value.invoke.call_count
-            == 2
+            == 3
         )
+
+        assert mock_llm.bind_tools.call_args.kwargs["tool_choice"] == "none"
 
         mock_report.assert_not_called()
 
@@ -375,3 +377,59 @@ def test_agent_reuses_repeated_tool_results():
 
         # But the LLM still received a response for each tool call.
         assert mock_llm.bind_tools.return_value.invoke.call_count == 3
+
+
+def test_agent_investigates_suspicious_connections():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "suspicious_connections.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+        "get_connection_statistics",
+    ])
+
+    alert = make_alert(
+        alert_type="suspicious_connection",
+        timestamp=datetime(
+            2026, 11, 20, 12, 0, 5,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-suspicious-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-suspicious-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "suspicious_connection"
+        assert len(kwargs["events"]) == 3
+        assert kwargs["stats"]["total_connections"] == 3
+
+        connection_stats = kwargs["stats"]["tool_statistics"][
+            "get_connection_statistics"
+        ]
+
+        assert connection_stats["port_counts"] == {4444: 3}
+        assert connection_stats["connection_state_counts"] == {
+            "S1": 3
+        }
+
+        assert {
+            event["event_id"]
+            for event in kwargs["events"]
+        } == {
+            "susp-001",
+            "susp-002",
+            "susp-003",
+        }
