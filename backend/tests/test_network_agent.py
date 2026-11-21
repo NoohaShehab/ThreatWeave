@@ -721,3 +721,104 @@ def test_exfiltration_requires_byte_statistics():
             )
 
         mock_report.assert_not_called()
+
+def test_agent_investigates_lateral_movement():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "lateral_movement.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-LATERAL-001",
+        rule_id="RULE-LATERAL",
+        rule_type="network",
+        alert_type="lateral_movement",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 16, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="192.168.1.20"),
+    )
+
+    mock_llm = make_mock_llm([
+        "get_internal_lateral_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-lateral-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-lateral-result"
+
+        kwargs = mock_report.call_args.kwargs
+        assert kwargs["alert_type"] == "lateral_movement"
+
+        assert {
+            event["event_id"] for event in kwargs["events"]
+        } == {
+            "lateral-001",
+            "lateral-002",
+            "lateral-003",
+            "lateral-004",
+            "lateral-005",
+            "lateral-006",
+        }
+
+        assert all(
+            event["_evidence_scope"] == "source_internal_smb_rdp"
+            for event in kwargs["events"]
+        )
+
+        lateral_stats = kwargs["stats"]["tool_statistics"][
+            "get_internal_lateral_statistics"
+        ]
+
+        assert lateral_stats["connection_count"] == 6
+        assert lateral_stats["unique_internal_destination_count"] == 6
+
+
+def test_lateral_movement_requires_internal_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "lateral_movement.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-LATERAL-001",
+        rule_id="RULE-LATERAL",
+        rule_type="network",
+        alert_type="lateral_movement",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 16, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="192.168.1.20"),
+    )
+
+    mock_llm = make_mock_llm([
+        "search_source_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        with pytest.raises(
+            NetworkEvidenceError,
+            match="Internal lateral statistics are required",
+        ):
+            investigate_network(
+                alert=alert,
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        mock_report.assert_not_called()

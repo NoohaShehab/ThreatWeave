@@ -565,3 +565,106 @@ def test_exfiltration_report_uses_verified_byte_statistics():
         "exfil-005",
         "exfil-006",
     }
+
+def test_lateral_movement_report_uses_verified_internal_statistics():
+    from datetime import datetime
+    from pathlib import Path
+    from unittest.mock import MagicMock, patch
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+    from app.modules.agents.network.report import (
+        build_network_report,
+        EvidenceFinding,
+        NetworkDraft,
+    )
+
+    fixture = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "lateral_movement.json"
+    )
+
+    tools = NetworkTools(DummyNetworkRepository(fixture))
+
+    lateral_stats = tools.get_internal_lateral_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime.fromisoformat(
+            "2026-11-20T16:00:00+00:00"
+        ),
+    )
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "Internal SMB/RDP connection activity warrants "
+                    "further investigation."
+                ),
+                evidence_ids=["lateral-001", "lateral-002"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-LATERAL-001",
+            alert_type="lateral_movement",
+            events=[
+                {
+                    **event,
+                    "_evidence_scope": "source_internal_smb_rdp",
+                }
+                for event in lateral_stats["events"]
+            ],
+            stats={
+                "tool_statistics": {
+                    "get_internal_lateral_statistics": lateral_stats,
+                }
+            },
+        )
+
+    finding = next(
+        text for text in result.findings
+        if text.startswith("Verified internal SMB/RDP activity:")
+    )
+
+    assert "6 connections" in finding
+    assert "6 distinct internal destinations" in finding
+    assert "TCP/445: 4" in finding
+    assert "TCP/3389: 2" in finding
+    assert "SF: 3" in finding
+    assert "S0: 2" in finding
+    assert "REJ: 1" in finding
+    assert "do not establish successful authentication" in finding
+
+    assert len(result.evidence) == 6
+    assert all(
+        event["evidence_scope"] == "source_internal_smb_rdp"
+        for event in result.evidence
+    )
+
+    finding_refs = next(
+        item["evidence_ids"]
+        for item in result.details["finding_evidence_refs"]
+        if item["text"] == finding
+    )
+
+    assert set(finding_refs) == {
+        "lateral-001",
+        "lateral-002",
+        "lateral-003",
+        "lateral-004",
+        "lateral-005",
+        "lateral-006",
+    }

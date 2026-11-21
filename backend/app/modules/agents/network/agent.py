@@ -220,7 +220,17 @@ def investigate_network(
             ),
         )
 
-
+    @tool
+    def get_internal_lateral_statistics() -> dict:
+        """Summarize internal SMB/RDP connections in the last five minutes."""
+        return network_tools.get_internal_lateral_statistics(
+            source_ip=source_ip,
+            alert_time=alert_time,
+            internal_cidr=os.getenv(
+                "NETWORK_INTERNAL_CIDR",
+                "192.168.1.0/24",
+            ),
+        )
 
     available_tools = [
         search_network_connections,
@@ -230,6 +240,7 @@ def investigate_network(
         get_connection_statistics,
         get_traffic_rate_statistics,
         get_outbound_byte_statistics,
+        get_internal_lateral_statistics,
     ]
 
     allowed_tools = {
@@ -265,6 +276,13 @@ def investigate_network(
             "A traffic volume increase alone does not prove data exfiltration. "
             "When enough evidence has been collected, "
             "respond without any tool calls."
+            "For lateral_movement alerts, use "
+            "get_internal_lateral_statistics to investigate "
+            "internal TCP connections on ports 445 and 3389. "
+            "Report the observed destination hosts, ports, "
+            "and connection states. Do not claim successful "
+            "authentication, remote execution, or confirmed "
+            "lateral movement from network metadata alone. "
         )),
         HumanMessage(content=json.dumps({
             "alert_id": alert.alert_id,
@@ -488,6 +506,30 @@ def investigate_network(
 
         collected_events = scoped_events
 
+    if alert.alert_type == "lateral_movement":
+        lateral_stats = tool_statistics.get(
+            "get_internal_lateral_statistics"
+        )
+
+        if lateral_stats is None:
+            raise NetworkEvidenceError(
+                "Internal lateral statistics are required "
+                "for a lateral movement investigation"
+            )
+
+        # Only include internal SMB/RDP events verified by the tool.
+        verified_ids = set(lateral_stats["evidence_ids"])
+        scoped_events = {}
+
+        for event in lateral_stats["events"]:
+            if event["event_id"] in verified_ids:
+                scoped_event = dict(event)
+                scoped_event["_evidence_scope"] = (
+                    "source_internal_smb_rdp"
+                )
+                scoped_events[event["event_id"]] = scoped_event
+
+        collected_events = scoped_events
 
     if not collected_events:
         raise NetworkEvidenceError(

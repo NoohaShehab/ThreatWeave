@@ -433,3 +433,92 @@ def test_outbound_bytes_does_not_assume_missing_is_zero(tmp_path):
         "current-known",
         "current-unknown",
     ]
+
+def test_internal_lateral_statistics_counts_internal_smb_rdp():
+    from datetime import datetime, timezone
+    from pathlib import Path
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+
+    fixture_path = (
+        Path(__file__).resolve().parent
+        / "fixtures"
+        / "network"
+        / "lateral_movement.json"
+    )
+
+    repository = DummyNetworkRepository(fixture_path)
+    tools = NetworkTools(repository)
+
+    result = tools.get_internal_lateral_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime(2026, 11, 20, 16, 0, tzinfo=timezone.utc),
+    )
+
+    assert result["evidence_scope"] == "source_internal_smb_rdp"
+    assert result["connection_count"] == 6
+    assert result["unique_internal_destination_count"] == 6
+
+    assert result["destination_port_counts"] == {
+        "445": 4,
+        "3389": 2,
+    }
+
+    assert result["connection_state_counts"] == {
+        "SF": 3,
+        "S0": 2,
+        "REJ": 1,
+    }
+
+    assert set(result["evidence_ids"]) == {
+        "lateral-001",
+        "lateral-002",
+        "lateral-003",
+        "lateral-004",
+        "lateral-005",
+        "lateral-006",
+    }
+
+def test_internal_lateral_statistics_excludes_unrelated_connections(tmp_path):
+    import json
+    from datetime import datetime, timezone
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+
+    def make_event(event_id, destination_ip, destination_port, protocol="tcp"):
+        return {
+            "event_id": event_id,
+            "timestamp": "2026-11-20T15:58:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": destination_ip,
+            "destination_port": destination_port,
+            "protocol": protocol,
+            "connection_state": "SF",
+        }
+
+    events = [
+        make_event("valid-001", "192.168.1.20", 445),
+        make_event("external-001", "203.0.113.50", 445),
+        make_event("web-001", "192.168.1.30", 443),
+        make_event("udp-001", "192.168.1.40", 445, "udp"),
+        make_event("self-001", "192.168.1.10", 3389),
+    ]
+
+    fixture_path = tmp_path / "lateral_filter_test.json"
+    fixture_path.write_text(json.dumps(events), encoding="utf-8")
+
+    repository = DummyNetworkRepository(fixture_path)
+    tools = NetworkTools(repository)
+
+    result = tools.get_internal_lateral_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime(2026, 11, 20, 16, 0, tzinfo=timezone.utc),
+    )
+
+    assert result["connection_count"] == 1
+    assert result["unique_internal_destination_count"] == 1
+    assert result["unique_internal_destination_ips"] == ["192.168.1.20"]
+    assert result["evidence_ids"] == ["valid-001"]
+    assert result["destination_port_counts"] == {"445": 1, "3389": 0}

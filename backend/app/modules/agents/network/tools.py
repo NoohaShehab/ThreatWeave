@@ -344,3 +344,76 @@ class NetworkTools:
             "baseline_events": baseline_events,
             "current_events": current_events,
         }
+
+    def get_internal_lateral_statistics(
+        self,
+        source_ip: str,
+        alert_time: datetime,
+        internal_cidr: str = "192.168.1.0/24",
+    ) -> dict:
+        """Summarize internal SMB/RDP connections in the preceding 5 minutes."""
+
+        source = ip_address(source_ip)
+        internal_network = ip_network(internal_cidr, strict=False)
+
+        if source not in internal_network:
+            raise ValueError(
+                "Source IP must belong to the configured internal network"
+            )
+
+        if alert_time.tzinfo is None or alert_time.utcoffset() is None:
+            raise ValueError("Alert time must include timezone")
+
+        start_time = alert_time - timedelta(minutes=5)
+        end_time = alert_time
+        relevant_ports = {445, 3389}
+
+        source_events = self.repository.search_source_connections(
+            source_ip=source_ip,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+        internal_events = [
+            event
+            for event in source_events
+            if ip_address(event["destination_ip"]) in internal_network
+            and event["destination_ip"] != source_ip
+            and event["destination_port"] in relevant_ports
+            and event["protocol"].lower() == "tcp"
+        ]
+
+        destination_ips = sorted({
+            event["destination_ip"] for event in internal_events
+        })
+
+        port_counts = {
+            str(port): sum(
+                event["destination_port"] == port
+                for event in internal_events
+            )
+            for port in sorted(relevant_ports)
+        }
+
+        state_counts = {}
+        for event in internal_events:
+            state = event["connection_state"]
+            state_counts[state] = state_counts.get(state, 0) + 1
+
+        return {
+            "source_ip": source_ip,
+            "internal_cidr": str(internal_network),
+            "evidence_scope": "source_internal_smb_rdp",
+            "window_minutes": 5.0,
+            "start_time": start_time.isoformat(),
+            "end_time": end_time.isoformat(),
+            "connection_count": len(internal_events),
+            "unique_internal_destination_count": len(destination_ips),
+            "unique_internal_destination_ips": destination_ips,
+            "destination_port_counts": port_counts,
+            "connection_state_counts": dict(sorted(state_counts.items())),
+            "evidence_ids": [
+                event["event_id"] for event in internal_events
+            ],
+            "events": internal_events,
+        }

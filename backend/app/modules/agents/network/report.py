@@ -122,6 +122,17 @@ def build_network_report(
                     "These verified facts are already provided separately "
                     "in the structured report details. "
                     "Do not invent or recalculate numerical values. "
+                    "For lateral_movement alerts, describe only "
+                    "observed internal SMB/RDP connection behavior. "
+                    "Explain connection states accurately: SF indicates "
+                    "normal establishment and termination, S0 indicates "
+                    "no reply was observed, and REJ indicates rejection. "
+                    "Do not claim successful authentication, remote "
+                    "execution, credential theft, or confirmed lateral "
+                    "movement from connection metadata alone. "
+                    "Do not invent or repeat destination counts, port "
+                    "counts, or state counts in narrative findings. "
+                    "Python provides verified statistics separately. "
                     "For possible_exfiltration alerts, describe observed "
                     "connection behavior only. Do not compare current traffic "
                     "with baseline traffic in narrative findings. "
@@ -391,6 +402,55 @@ def build_network_report(
             EvidenceFinding(
                 text=comparison_text,
                 evidence_ids=comparison_ids,
+            )
+        )
+
+    lateral_stats = stats.get("tool_statistics", {}).get(
+        "get_internal_lateral_statistics"
+    )
+
+    if lateral_stats is not None:
+        destination_count = lateral_stats[
+            "unique_internal_destination_count"
+        ]
+        connection_count = lateral_stats["connection_count"]
+        destination_ips = lateral_stats[
+            "unique_internal_destination_ips"
+        ]
+        port_counts = lateral_stats["destination_port_counts"]
+        state_counts = lateral_stats["connection_state_counts"]
+        evidence_ids = lateral_stats["evidence_ids"]
+
+        destination_text = ", ".join(destination_ips)
+
+        port_text = ", ".join(
+            f"TCP/{port}: {count}"
+            for port, count in sorted(port_counts.items())
+        )
+
+        state_text = ", ".join(
+            f"{state}: {count}"
+            for state, count in sorted(state_counts.items())
+        ) or "none observed"
+
+        lateral_finding = (
+            "Verified internal SMB/RDP activity: "
+            f"{connection_count} connections to "
+            f"{destination_count} distinct internal destinations "
+            f"({destination_text}). "
+            f"Destination port counts: {port_text}. "
+            f"Connection state counts: {state_text}. "
+            "These observations may warrant investigation, "
+            "but do not establish successful authentication, "
+            "remote execution, or confirmed lateral movement."
+        )
+
+        findings.append(lateral_finding)
+
+        draft.findings.append(
+            EvidenceFinding(
+                text=lateral_finding,
+                evidence_ids=evidence_ids,
             )
         )
 
