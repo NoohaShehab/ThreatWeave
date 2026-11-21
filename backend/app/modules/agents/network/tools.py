@@ -1,5 +1,5 @@
 
-from datetime import datetime
+from datetime import datetime, timedelta
 from ipaddress import ip_address
 
 from app.modules.agents.network.repository import (
@@ -146,3 +146,74 @@ class NetworkTools:
                 event["event_id"] for event in events
             ],
         }
+
+    
+    def get_traffic_rate_statistics(
+        self,
+        source_ip: str,
+        alert_time: datetime,
+    ) -> dict:
+        """Compare source connection rates in adjacent 5-minute windows."""
+
+        ip_address(source_ip)
+
+        if (
+            alert_time.tzinfo is None
+            or alert_time.utcoffset() is None
+        ):
+            raise ValueError("Alert time must include timezone")
+
+        window = timedelta(minutes=5)
+
+        current_start = alert_time - window
+        current_end = alert_time
+
+        baseline_start = current_start - window
+        baseline_end = current_start
+
+        baseline_events = self.repository.search_source_connections(
+            source_ip=source_ip,
+            start_time=baseline_start,
+            end_time=baseline_end,
+        )
+
+        current_events = self.repository.search_source_connections(
+            source_ip=source_ip,
+            start_time=current_start,
+            end_time=current_end,
+        )
+
+        baseline_count = len(baseline_events)
+        current_count = len(current_events)
+
+        window_minutes = window.total_seconds() / 60
+
+        baseline_rate = baseline_count / window_minutes
+        current_rate = current_count / window_minutes
+
+        rate_ratio = (
+            current_rate / baseline_rate
+            if baseline_rate > 0
+            else None
+        )
+
+        return {
+            "source_ip": source_ip,
+            "window_minutes": window_minutes,
+            "baseline_start": baseline_start.isoformat(),
+            "baseline_end": baseline_end.isoformat(),
+            "current_start": current_start.isoformat(),
+            "current_end": current_end.isoformat(),
+            "baseline_connections": baseline_count,
+            "current_connections": current_count,
+            "baseline_rate_per_minute": baseline_rate,
+            "current_rate_per_minute": current_rate,
+            "rate_ratio": rate_ratio,
+            "baseline_evidence_ids": [
+                event["event_id"] for event in baseline_events
+            ],
+            "current_evidence_ids": [
+                event["event_id"] for event in current_events
+            ],
+        }
+

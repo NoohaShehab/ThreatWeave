@@ -433,3 +433,63 @@ def test_agent_investigates_suspicious_connections():
             "susp-002",
             "susp-003",
         }
+
+
+def test_agent_investigates_unusual_traffic():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "unusual_traffic.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "get_traffic_rate_statistics",
+        "search_source_connections",
+    ])
+
+    alert = make_alert(
+        alert_type="unusual_traffic",
+        timestamp=datetime(
+            2026, 11, 20, 12, 0,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-traffic-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-traffic-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "unusual_traffic"
+
+        # Only current-window events are included as raw evidence.
+        assert {
+            event["event_id"]
+            for event in kwargs["events"]
+        } == {
+            "traffic-003",
+            "traffic-004",
+            "traffic-005",
+            "traffic-006",
+        }
+
+        stats = kwargs["stats"]
+
+        assert stats["total_connections"] == 4
+
+        rate_stats = stats["tool_statistics"][
+            "get_traffic_rate_statistics"
+        ]
+
+        assert rate_stats["baseline_connections"] == 2
+        assert rate_stats["current_connections"] == 4
+        assert rate_stats["rate_ratio"] == 2.0
+

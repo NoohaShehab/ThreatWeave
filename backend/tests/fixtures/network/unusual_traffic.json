@@ -1,0 +1,66 @@
+
+[
+  {
+    "event_id": "traffic-001",
+    "timestamp": "2026-11-20T11:51:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-002",
+    "timestamp": "2026-11-20T11:54:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-003",
+    "timestamp": "2026-11-20T11:55:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-004",
+    "timestamp": "2026-11-20T11:56:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.21",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-005",
+    "timestamp": "2026-11-20T11:58:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.22",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-006",
+    "timestamp": "2026-11-20T11:59:00Z",
+    "source_ip": "192.0.2.10",
+    "destination_ip": "192.0.2.23",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "traffic-007",
+    "timestamp": "2026-11-20T11:57:00Z",
+    "source_ip": "192.0.2.99",
+    "destination_ip": "192.0.2.20",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  }
+]

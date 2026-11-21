@@ -90,7 +90,20 @@ def build_network_report(
                 "Do not describe S1 as an unanswered SYN or a failed handshake. "
                 "Do not infer firewall blocking, service availability, "
                 "or malicious intent without supporting evidence. "
-
+                "For unusual_traffic investigations, when verified traffic "
+                "rate statistics are available, explicitly compare the "
+                "baseline and current connection counts, rates per minute, "
+                "and rate ratio in the findings. "
+                "Copy these numerical values exactly from the verified "
+                "tool statistics; do not calculate or invent new values. "
+                "The preceding five-minute window is only a short-term "
+                "comparison, not an established normal traffic baseline. "
+                "Do not infer application protocols solely from port numbers. "
+                "For example, TCP port 443 does not prove HTTPS traffic. "
+                "Describe connection state SF as normal TCP establishment "
+                "and termination, not proof of application-level success. "
+                "Do not label a traffic increase as malicious without "
+                "additional supporting evidence. "
             )),
             HumanMessage(content=json.dumps({
                 "alert_id": alert_id,

@@ -186,3 +186,76 @@ def test_connection_statistics():
         "susp-002",
         "susp-003",
     ]
+
+
+
+def test_traffic_rate_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "unusual_traffic.json"
+    )
+
+    network_tools = NetworkTools(repository)
+
+    stats = network_tools.get_traffic_rate_statistics(
+        source_ip="192.0.2.10",
+        alert_time=datetime(
+            2026, 11, 20, 12, 0,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["baseline_connections"] == 2
+    assert stats["current_connections"] == 4
+
+    assert stats["baseline_rate_per_minute"] == 0.4
+    assert stats["current_rate_per_minute"] == 0.8
+    assert stats["rate_ratio"] == 2.0
+
+    assert stats["baseline_evidence_ids"] == [
+        "traffic-001",
+        "traffic-002",
+    ]
+
+    assert stats["current_evidence_ids"] == [
+        "traffic-003",
+        "traffic-004",
+        "traffic-005",
+        "traffic-006",
+    ]
+
+
+def test_traffic_rate_statistics_with_zero_baseline(tmp_path):
+    import json
+
+    fixture = tmp_path / "zero_baseline.json"
+    fixture.write_text(
+        json.dumps([
+            {
+                "event_id": "traffic-zero-001",
+                "timestamp": "2026-11-20T11:58:00Z",
+                "source_ip": "192.0.2.10",
+                "destination_ip": "192.0.2.20",
+                "destination_port": 443,
+                "protocol": "tcp",
+                "connection_state": "SF",
+            }
+        ]),
+        encoding="utf-8",
+    )
+
+    repository = DummyNetworkRepository(fixture)
+    network_tools = NetworkTools(repository)
+
+    stats = network_tools.get_traffic_rate_statistics(
+        source_ip="192.0.2.10",
+        alert_time=datetime(
+            2026, 11, 20, 12, 0,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert stats["baseline_connections"] == 0
+    assert stats["current_connections"] == 1
+    assert stats["baseline_rate_per_minute"] == 0.0
+    assert stats["current_rate_per_minute"] == 0.2
+    assert stats["rate_ratio"] is None

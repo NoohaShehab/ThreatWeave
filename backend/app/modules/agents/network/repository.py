@@ -39,7 +39,7 @@ class DummyNetworkRepository:
             if (
                 log["source_ip"] == source_ip
                 and log["destination_ip"] == destination_ip
-                and start_time <= event_time <= end_time
+                and start_time <= event_time < end_time
             ):
                 matched.append(log)
 
@@ -72,7 +72,7 @@ class DummyNetworkRepository:
 
             if (
                 log["source_ip"] == source_ip
-                and start_time <= event_time <= end_time
+                and start_time <= event_time < end_time
             ):
                 matched.append(log)
 
