@@ -609,3 +609,115 @@ def test_agent_enforces_total_tool_call_limit(monkeypatch):
             llm=mock_llm,
         )
 
+
+def test_agent_investigates_possible_exfiltration():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "possible_exfiltration.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-EXFIL-001",
+        rule_id="RULE-EXFIL",
+        rule_type="network",
+        alert_type="possible_exfiltration",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 14, 0, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.50"),
+    )
+
+    mock_llm = make_mock_llm([
+        "get_outbound_byte_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-exfil-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-exfil-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "possible_exfiltration"
+
+        assert [
+            event["event_id"]
+            for event in kwargs["events"]
+        ] == [
+            "exfil-003",
+            "exfil-004",
+            "exfil-005",
+            "exfil-006",
+        ]
+
+        assert [
+            event["event_id"]
+            for event in kwargs["baseline_events"]
+        ] == [
+            "exfil-001",
+            "exfil-002",
+        ]
+
+        assert all(
+            event["_evidence_scope"]
+            == "source_external_destinations"
+            for event in kwargs["events"]
+        )
+
+        byte_stats = kwargs["stats"]["tool_statistics"][
+            "get_outbound_byte_statistics"
+        ]
+
+        assert byte_stats["baseline_outbound_bytes"] == 250_000
+        assert byte_stats["current_outbound_bytes"] == 10_000_000
+        assert byte_stats["volume_ratio"] == 40.0
+
+
+def test_exfiltration_requires_byte_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "possible_exfiltration.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-EXFIL-001",
+        rule_id="RULE-EXFIL",
+        rule_type="network",
+        alert_type="possible_exfiltration",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 14, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.50"),
+    )
+
+    # The LLM selects a search tool, but not the byte statistics tool.
+    mock_llm = make_mock_llm([
+        "search_source_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        with pytest.raises(
+            NetworkEvidenceError,
+            match="Outbound byte statistics are required",
+        ):
+            investigate_network(
+                alert=alert,
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        mock_report.assert_not_called()

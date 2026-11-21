@@ -268,3 +268,58 @@ def test_repository_rejects_naive_query_times():
             ),
         )
 
+
+def test_repository_validates_orig_bytes(tmp_path):
+    import json
+
+    base_event = {
+        "event_id": "exfil-test",
+        "timestamp": "2026-11-20T13:55:00Z",
+        "source_ip": "192.168.1.10",
+        "destination_ip": "203.0.113.50",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }
+
+    records = []
+
+    for index, value in enumerate([1000, 0, -100, "unknown", True]):
+        records.append({
+            **base_event,
+            "event_id": f"exfil-{index}",
+            "orig_bytes": value,
+        })
+
+    records.append({
+        **base_event,
+        "event_id": "exfil-missing",
+    })
+
+    file_path = tmp_path / "exfil_validation.json"
+    file_path.write_text(json.dumps(records), encoding="utf-8")
+
+    repository = DummyNetworkRepository(file_path)
+
+    events = repository.search_source_connections(
+        source_ip="192.168.1.10",
+        start_time=datetime.fromisoformat("2026-11-20T13:50:00+00:00"),
+        end_time=datetime.fromisoformat("2026-11-20T14:00:00+00:00"),
+    )
+
+    assert len(events) == 3
+    assert [event["event_id"] for event in events] == [
+        "exfil-0",
+        "exfil-1",
+        "exfil-missing",
+    ]
+    assert events[0]["orig_bytes"] == 1000
+    assert events[1]["orig_bytes"] == 0
+    assert "orig_bytes" not in events[2]
+
+    quality = repository.get_data_quality()
+    assert quality["malformed_records"] == 3
+    assert all(
+        issue["code"] == "invalid_orig_bytes"
+        for issue in quality["issues"]
+    )

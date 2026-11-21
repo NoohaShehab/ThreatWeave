@@ -122,6 +122,12 @@ def build_network_report(
                     "These verified facts are already provided separately "
                     "in the structured report details. "
                     "Do not invent or recalculate numerical values. "
+                    "For possible_exfiltration alerts, describe observed "
+                    "connection behavior only. Do not compare current traffic "
+                    "with baseline traffic in narrative findings. "
+                    "Do not describe traffic volume as higher or lower than "
+                    "the preceding window. Python adds the verified outbound "
+                    "byte comparison separately to the final report. "
                     "For unusual_traffic alerts, do not report baseline, "
                     "current, or ratio numbers in narrative findings; "
                     "the verified deterministic comparison is added separately "
@@ -334,6 +340,56 @@ def build_network_report(
         draft.findings.append(
             EvidenceFinding(
                 text=deterministic_finding,
+                evidence_ids=comparison_ids,
+            )
+        )
+
+    byte_stats = stats.get("tool_statistics", {}).get(
+        "get_outbound_byte_statistics"
+    )
+
+    if byte_stats is not None:
+        baseline_bytes = byte_stats["baseline_outbound_bytes"]
+        current_bytes = byte_stats["current_outbound_bytes"]
+        volume_ratio = byte_stats["volume_ratio"]
+        complete_data = byte_stats["complete_byte_data"]
+
+        comparison_ids = list(dict.fromkeys(
+            byte_stats["baseline_evidence_ids"]
+            + byte_stats["current_evidence_ids"]
+        ))
+
+        if complete_data:
+            ratio_text = (
+                f"{volume_ratio:.15g}x"
+                if volume_ratio is not None
+                else "unavailable because the baseline is zero"
+            )
+
+            comparison_text = (
+                "Verified outbound traffic comparison: "
+                f"the preceding 5-minute window recorded "
+                f"{baseline_bytes} originator bytes; "
+                f"the current 5-minute window recorded "
+                f"{current_bytes} originator bytes; "
+                f"the volume ratio is {ratio_text}. "
+                "This is a short-term comparison, "
+                "not proof of data exfiltration."
+            )
+        else:
+            comparison_text = (
+                "Outbound byte data is incomplete. "
+                f"Known baseline bytes: {baseline_bytes}; "
+                f"known current bytes: {current_bytes}. "
+                "A reliable volume ratio cannot be calculated. "
+                "Missing byte values must not be treated as zero."
+            )
+
+        findings.append(comparison_text)
+
+        draft.findings.append(
+            EvidenceFinding(
+                text=comparison_text,
                 evidence_ids=comparison_ids,
             )
         )

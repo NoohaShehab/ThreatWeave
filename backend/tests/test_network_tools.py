@@ -281,3 +281,155 @@ def test_tool_statistics_include_evidence_scope(network_tools):
         "source_destination_pair"
     )
     assert host_stats["evidence_scope"] == "source_wide"
+
+
+
+def test_outbound_byte_statistics():
+    from datetime import datetime
+    from pathlib import Path
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+
+    fixture_path = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "possible_exfiltration.json"
+    )
+
+    repository = DummyNetworkRepository(fixture_path)
+    tools = NetworkTools(repository)
+
+    result = tools.get_outbound_byte_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime.fromisoformat(
+            "2026-11-20T14:00:00+00:00"
+        ),
+        internal_cidr="192.168.1.0/24",
+    )
+
+    assert result["baseline_outbound_bytes"] == 250_000
+    assert result["current_outbound_bytes"] == 10_000_000
+    assert result["volume_ratio"] == 40.0
+
+    assert result["baseline_connection_count"] == 2
+    assert result["current_connection_count"] == 4
+
+    assert result["complete_byte_data"] is True
+    assert result["baseline_missing_bytes_count"] == 0
+    assert result["current_missing_bytes_count"] == 0
+
+    assert result["baseline_evidence_ids"] == [
+        "exfil-001",
+        "exfil-002",
+    ]
+    assert result["current_evidence_ids"] == [
+        "exfil-003",
+        "exfil-004",
+        "exfil-005",
+        "exfil-006",
+    ]
+
+
+
+def test_outbound_bytes_excludes_internal_connections(tmp_path):
+    import json
+    from datetime import datetime
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+
+    events = [
+        {
+            "event_id": "internal-001",
+            "timestamp": "2026-11-20T13:56:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": "192.168.1.20",
+            "destination_port": 445,
+            "connection_state": "SF",
+            "orig_bytes": 9000000,
+        },
+        {
+            "event_id": "external-001",
+            "timestamp": "2026-11-20T13:57:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": "203.0.113.50",
+            "destination_port": 443,
+            "connection_state": "SF",
+            "orig_bytes": 1000,
+        },
+    ]
+
+    path = tmp_path / "mixed_traffic.json"
+    path.write_text(json.dumps(events), encoding="utf-8")
+
+    tools = NetworkTools(DummyNetworkRepository(path))
+
+    result = tools.get_outbound_byte_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime.fromisoformat(
+            "2026-11-20T14:00:00+00:00"
+        ),
+    )
+
+    assert result["current_outbound_bytes"] == 1000
+    assert result["current_connection_count"] == 1
+    assert result["current_evidence_ids"] == ["external-001"]
+
+def test_outbound_bytes_does_not_assume_missing_is_zero(tmp_path):
+    import json
+    from datetime import datetime
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+
+    events = [
+        {
+            "event_id": "baseline-001",
+            "timestamp": "2026-11-20T13:52:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": "203.0.113.50",
+            "destination_port": 443,
+            "connection_state": "SF",
+            "orig_bytes": 1000,
+        },
+        {
+            "event_id": "current-known",
+            "timestamp": "2026-11-20T13:56:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": "203.0.113.50",
+            "destination_port": 443,
+            "connection_state": "SF",
+            "orig_bytes": 5000,
+        },
+        {
+            "event_id": "current-unknown",
+            "timestamp": "2026-11-20T13:58:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": "203.0.113.50",
+            "destination_port": 443,
+            "connection_state": "SF"
+        },
+    ]
+
+    path = tmp_path / "missing_bytes.json"
+    path.write_text(json.dumps(events), encoding="utf-8")
+
+    tools = NetworkTools(DummyNetworkRepository(path))
+
+    result = tools.get_outbound_byte_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime.fromisoformat(
+            "2026-11-20T14:00:00+00:00"
+        ),
+    )
+
+    assert result["current_outbound_bytes"] == 5000
+    assert result["complete_byte_data"] is False
+    assert result["current_missing_bytes_count"] == 1
+    assert result["volume_ratio"] is None
+    assert result["current_evidence_ids"] == [
+        "current-known",
+        "current-unknown",
+    ]

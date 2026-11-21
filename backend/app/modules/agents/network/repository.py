@@ -162,6 +162,22 @@ class DummyNetworkRepository:
             )
             return None
 
+        # Validate optional Zeek originator byte count.
+        if "orig_bytes" in log:
+            orig_bytes = log["orig_bytes"]
+
+            if (
+                isinstance(orig_bytes, bool)
+                or not isinstance(orig_bytes, int)
+                or orig_bytes < 0
+            ):
+                self._record_issue(
+                    "invalid_orig_bytes",
+                    record_index,
+                    "orig_bytes must be a non-negative integer",
+                )
+                return None
+
         normalized = dict(log)
         normalized["source_ip"] = str(log["source_ip"])
         normalized["destination_ip"] = str(log["destination_ip"])
@@ -175,6 +191,7 @@ class DummyNetworkRepository:
             port,
             log.get("protocol"),
             log.get("connection_state"),
+            log.get("orig_bytes"),
         )
         return normalized, event_time, canonical
 

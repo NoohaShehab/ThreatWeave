@@ -133,7 +133,7 @@ def investigate_network(
 
     alert_time = alert.timestamp.astimezone(timezone.utc)
 
-    if alert.alert_type == "unusual_traffic":
+    if alert.alert_type in ("unusual_traffic", "possible_exfiltration"):
         # Current observation window: [T-5min, T)
         start_time = alert_time - timedelta(minutes=5)
         end_time = alert_time
@@ -208,6 +208,20 @@ def investigate_network(
         )
 
 
+    @tool
+    def get_outbound_byte_statistics() -> dict:
+        """Compare observed outbound bytes in adjacent five-minute windows."""
+        return network_tools.get_outbound_byte_statistics(
+            source_ip=source_ip,
+            alert_time=alert_time,
+            internal_cidr=os.getenv(
+                "NETWORK_INTERNAL_CIDR",
+                "192.168.1.0/24",
+            ),
+        )
+
+
+
     available_tools = [
         search_network_connections,
         get_port_statistics,
@@ -215,6 +229,7 @@ def investigate_network(
         get_host_statistics,
         get_connection_statistics,
         get_traffic_rate_statistics,
+        get_outbound_byte_statistics,
     ]
 
     allowed_tools = {
@@ -243,6 +258,11 @@ def investigate_network(
             "The preceding window is only a short-term comparison, "
             "not a reliable historical baseline. "
             "Do not claim malicious activity solely from a rate increase. "
+            "For possible_exfiltration, use get_outbound_byte_statistics "
+            "to compare outbound bytes in adjacent windows. "
+            "Inspect current connections from the source. "
+            "Missing orig_bytes values must not be treated as zero. "
+            "A traffic volume increase alone does not prove data exfiltration. "
             "When enough evidence has been collected, "
             "respond without any tool calls."
         )),
@@ -413,7 +433,11 @@ def investigate_network(
     # Ensure raw evidence exists even if the LLM selected
     # statistics-only tools.
     if not collected_events and tool_statistics:
-        if alert.alert_type in ("host_scan", "unusual_traffic"):
+        if alert.alert_type in (
+            "host_scan",
+            "unusual_traffic",
+            "possible_exfiltration",
+        ):
             fallback_events = repository.search_source_connections(
                 source_ip=source_ip,
                 start_time=start_time,
@@ -433,6 +457,37 @@ def investigate_network(
             scoped_event = dict(event)
             scoped_event["_evidence_scope"] = evidence_scope
             collected_events[event["event_id"]] = scoped_event
+
+
+    if alert.alert_type == "possible_exfiltration":
+        byte_stats = tool_statistics.get(
+            "get_outbound_byte_statistics"
+        )
+
+        if byte_stats is None:
+            raise NetworkEvidenceError(
+                "Outbound byte statistics are required "
+                "for an exfiltration investigation"
+            )
+
+        # Keep only current outbound events verified by the tool.
+        current_ids = set(byte_stats["current_evidence_ids"])
+        scoped_events = {}
+
+        for event in repository.search_source_connections(
+            source_ip=source_ip,
+            start_time=start_time,
+            end_time=end_time,
+        ):
+            if event["event_id"] in current_ids:
+                scoped_event = dict(event)
+                scoped_event["_evidence_scope"] = (
+                    "source_external_destinations"
+                )
+                scoped_events[event["event_id"]] = scoped_event
+
+        collected_events = scoped_events
+
 
     if not collected_events:
         raise NetworkEvidenceError(
@@ -467,6 +522,11 @@ def investigate_network(
             "baseline_events",
             [],
         )
+
+    if alert.alert_type == "possible_exfiltration":
+        baseline_events = tool_statistics[
+            "get_outbound_byte_statistics"
+        ].get("baseline_events", [])
 
     return build_network_report(
         alert_id=alert.alert_id,

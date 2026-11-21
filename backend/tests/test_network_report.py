@@ -467,3 +467,101 @@ def test_report_accepts_technical_evidence_numbers(alert_type):
 
     assert result.alert_id == "ALT-NET-001"
     assert result.evidence[0]["destination_port"] == 443
+
+
+def test_exfiltration_report_uses_verified_byte_statistics():
+    from datetime import datetime
+    from pathlib import Path
+    from unittest.mock import MagicMock, patch
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.tools import NetworkTools
+    from app.modules.agents.network.report import (
+        build_network_report,
+        EvidenceFinding,
+        NetworkDraft,
+    )
+
+    fixture = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "possible_exfiltration.json"
+    )
+
+    tools = NetworkTools(DummyNetworkRepository(fixture))
+
+    byte_stats = tools.get_outbound_byte_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime.fromisoformat(
+            "2026-11-20T14:00:00+00:00"
+        ),
+    )
+
+    current_events = byte_stats["current_events"]
+    baseline_events = byte_stats["baseline_events"]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Outbound traffic volume warrants further investigation.",
+                evidence_ids=["exfil-003", "exfil-004"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-EXFIL-001",
+            alert_type="possible_exfiltration",
+            events=current_events,
+            baseline_events=baseline_events,
+            stats={
+                "tool_statistics": {
+                    "get_outbound_byte_statistics": byte_stats
+                }
+            },
+        )
+
+    comparison = next(
+        finding
+        for finding in result.findings
+        if finding.startswith("Verified outbound traffic comparison:")
+    )
+
+    assert "250000 originator bytes" in comparison
+    assert "10000000 originator bytes" in comparison
+    assert "40x" in comparison
+    assert "not proof of data exfiltration" in comparison
+
+    evidence_scopes = {
+        item["event_id"]: item["evidence_scope"]
+        for item in result.evidence
+    }
+
+    assert evidence_scopes["exfil-001"] == "baseline"
+    assert evidence_scopes["exfil-002"] == "baseline"
+
+    comparison_refs = next(
+        item["evidence_ids"]
+        for item in result.details["finding_evidence_refs"]
+        if item["text"] == comparison
+    )
+
+    assert set(comparison_refs) == {
+        "exfil-001",
+        "exfil-002",
+        "exfil-003",
+        "exfil-004",
+        "exfil-005",
+        "exfil-006",
+    }
