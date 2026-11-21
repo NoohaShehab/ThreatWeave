@@ -822,3 +822,61 @@ def test_lateral_movement_requires_internal_statistics():
             )
 
         mock_report.assert_not_called()
+
+def test_agent_normal_traffic_collects_all_source_connections():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "normal_traffic.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-NORMAL-001",
+        rule_id="RULE-NORMAL",
+        rule_type="network",
+        alert_type="normal_traffic",
+        severity="low",
+        timestamp=datetime(
+            2026, 11, 20, 17, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.10"),
+    )
+
+    # Simulate the LLM selecting a source-target-only tool.
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-normal-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-normal-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "normal_traffic"
+
+        assert {
+            event["event_id"]
+            for event in kwargs["events"]
+        } == {
+            "normal-001",
+            "normal-002",
+            "normal-003",
+        }
+
+        assert all(
+            event["_evidence_scope"] == "source_wide"
+            for event in kwargs["events"]
+        )
+
+        assert kwargs["stats"]["total_connections"] == 3
+        assert kwargs["stats"]["unique_destination_count"] == 3

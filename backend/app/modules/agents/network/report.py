@@ -133,6 +133,25 @@ def build_network_report(
                     "Do not invent or repeat destination counts, port "
                     "counts, or state counts in narrative findings. "
                     "Python provides verified statistics separately. "
+                    "For normal_traffic alerts, describe the observed "
+                    "connections factually and acknowledge uncertainty. "
+                    "The absence of obvious attack indicators in the "
+                    "provided network events is not proof of safety. "
+                    "Do not label activity as confirmed benign, safe, "
+                    "clean, or harmless based only on connection metadata. "
+                    "Do not invent malicious behavior, compromise, "
+                    "or exfiltration without supporting evidence. "
+                    "If evidence is insufficient, explicitly state that "
+                    "the available data does not establish malicious activity. "
+                    "Identify missing context needed for a stronger conclusion. "
+                    "Destination ports suggest possible services but do "
+                    "not verify application protocols. Do not identify "
+                    "a DNS query, TLS session, or HTTPS request without "
+                    "application-layer evidence. Do not describe UDP "
+                    "traffic as an established TCP-style connection. "
+                    "Explicitly state that the observed evidence is "
+                    "insufficient to establish malicious activity or "
+                    "confirm that the traffic is benign. "
                     "For possible_exfiltration alerts, describe observed "
                     "connection behavior only. Do not compare current traffic "
                     "with baseline traffic in narrative findings. "
@@ -451,6 +470,35 @@ def build_network_report(
             EvidenceFinding(
                 text=lateral_finding,
                 evidence_ids=evidence_ids,
+            )
+        )
+
+    if alert_type == "normal_traffic":
+        # Use a deterministic conclusion instead of an
+        # LLM interpretation that may overstate certainty.
+        findings.clear()
+        draft.findings.clear()
+
+        normal_finding = (
+            "The observed network events are insufficient "
+            "to establish malicious activity or confirm "
+            "that the traffic is benign. "
+            "Destination ports and connection states alone "
+            "do not verify application-layer behavior, "
+            "authorization, or endpoint security. "
+            "Additional endpoint, authentication, and "
+            "network context is needed for a conclusion."
+        )
+
+        findings.append(normal_finding)
+
+        draft.findings.append(
+            EvidenceFinding(
+                text=normal_finding,
+                evidence_ids=[
+                    event["event_id"]
+                    for event in events
+                ],
             )
         )
 

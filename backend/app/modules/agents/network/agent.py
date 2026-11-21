@@ -133,7 +133,7 @@ def investigate_network(
 
     alert_time = alert.timestamp.astimezone(timezone.utc)
 
-    if alert.alert_type in ("unusual_traffic", "possible_exfiltration"):
+    if alert.alert_type in ("unusual_traffic", "possible_exfiltration", "normal_traffic"):
         # Current observation window: [T-5min, T)
         start_time = alert_time - timedelta(minutes=5)
         end_time = alert_time
@@ -275,7 +275,7 @@ def investigate_network(
             "Missing orig_bytes values must not be treated as zero. "
             "A traffic volume increase alone does not prove data exfiltration. "
             "When enough evidence has been collected, "
-            "respond without any tool calls."
+            "respond without any tool calls. "
             "For lateral_movement alerts, use "
             "get_internal_lateral_statistics to investigate "
             "internal TCP connections on ports 445 and 3389. "
@@ -283,6 +283,12 @@ def investigate_network(
             "and connection states. Do not claim successful "
             "authentication, remote execution, or confirmed "
             "lateral movement from network metadata alone. "
+            "For normal_traffic alerts, use search_source_connections "
+            "to inspect all observed connections from the source host. "
+            "Do not restrict the investigation to the alert target. "
+            "Do not assume that common ports or SF connection states "
+            "prove benign activity. Report uncertainty and missing "
+            "context instead of inventing a threat. "
         )),
         HumanMessage(content=json.dumps({
             "alert_id": alert.alert_id,
@@ -455,6 +461,7 @@ def investigate_network(
             "host_scan",
             "unusual_traffic",
             "possible_exfiltration",
+            "normal_traffic",
         ):
             fallback_events = repository.search_source_connections(
                 source_ip=source_ip,
@@ -528,6 +535,22 @@ def investigate_network(
                     "source_internal_smb_rdp"
                 )
                 scoped_events[event["event_id"]] = scoped_event
+
+        collected_events = scoped_events
+
+    if alert.alert_type == "normal_traffic":
+        source_events = repository.search_source_connections(
+            source_ip=source_ip,
+            start_time=start_time,
+            end_time=end_time,
+        )
+
+        scoped_events = {}
+
+        for event in source_events:
+            scoped_event = dict(event)
+            scoped_event["_evidence_scope"] = "source_wide"
+            scoped_events[event["event_id"]] = scoped_event
 
         collected_events = scoped_events
 

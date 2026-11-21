@@ -668,3 +668,122 @@ def test_lateral_movement_report_uses_verified_internal_statistics():
         "lateral-005",
         "lateral-006",
     }
+
+def test_normal_traffic_report_preserves_uncertainty_and_evidence():
+    from pathlib import Path
+    from unittest.mock import MagicMock, patch
+
+    from app.modules.agents.network.repository import DummyNetworkRepository
+    from app.modules.agents.network.report import (
+        build_network_report,
+        EvidenceFinding,
+        NetworkDraft,
+    )
+
+    fixture = (
+        Path(__file__).parent
+        / "fixtures"
+        / "network"
+        / "normal_traffic.json"
+    )
+
+    repository = DummyNetworkRepository(fixture)
+
+    from datetime import datetime, timezone
+
+    events = repository.search_source_connections(
+        source_ip="192.168.1.10",
+        start_time=datetime(2026, 11, 20, 16, 55, tzinfo=timezone.utc),
+        end_time=datetime(2026, 11, 20, 17, 0, tzinfo=timezone.utc),
+    )
+
+    scoped_events = [
+        {**event, "_evidence_scope": "source_wide"}
+        for event in events
+    ]
+
+    cautious_finding = (
+        "The observed network connections do not establish "
+        "malicious activity. Connection metadata alone is "
+        "insufficient to confirm that the activity is benign."
+    )
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=cautious_finding,
+                evidence_ids=[
+                    "normal-001",
+                    "normal-002",
+                    "normal-003",
+                ],
+            )
+        ],
+        confidence=0.5,
+        missing_evidence=[
+            "Endpoint process context",
+            "Destination reputation and authorization context",
+        ],
+        recommended_actions=[
+            "Correlate network activity with endpoint logs.",
+        ],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NORMAL-001",
+            alert_type="normal_traffic",
+            events=scoped_events,
+            stats={
+                "total_connections": 3,
+                "unique_destination_count": 3,
+                "unique_port_count": 2,
+            },
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+
+    finding = result.findings[0]
+
+    assert (
+        "insufficient to establish malicious activity"
+        in finding
+    )
+    assert "or confirm that the traffic is benign" in finding
+
+    # The LLM's narrative must not replace the verified conclusion.
+    assert cautious_finding not in result.findings
+
+    assert {
+        event["event_id"] for event in result.evidence
+    } == {
+        "normal-001",
+        "normal-002",
+        "normal-003",
+    }
+
+    assert all(
+        event["evidence_scope"] == "source_wide"
+        for event in result.evidence
+    )
+
+    assert "Endpoint process context" in result.details["missing_evidence"]
+
+    finding_refs = next(
+        item["evidence_ids"]
+        for item in result.details["finding_evidence_refs"]
+        if item["text"] == finding
+    )
+
+    assert set(finding_refs) == {
+        "normal-001",
+        "normal-002",
+        "normal-003",
+    }
