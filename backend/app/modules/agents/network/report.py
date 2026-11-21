@@ -1,7 +1,8 @@
-import re
-
 import json
+import re
 from uuid import uuid4
+
+from groq import BadRequestError
 
 from pydantic import BaseModel, Field
 from langchain_core.messages import (
@@ -84,69 +85,90 @@ def build_network_report(
         method="json_schema",
         strict=True,
     )
-    try:
-        draft = structured_llm.invoke([
-            SystemMessage(content=(
-                "You are a read-only Network Security Investigator. "
-                "Analyze the supplied events and statistics. "
-                "The alert type is an investigation hint, not proof. "
-                "Recognize different patterns such as port scans "
-                "and host scans, but do not assume malicious intent. "
-                "Every finding must cite valid event IDs. "
-                "Use the provided calculated statistics exactly. "
-                "Never invent timestamps, durations, counts, "
-                "connection states, or evidence. "
-                "S0 indicates that no reply was observed. "
-                "Do not claim confirmed compromise or exploitation "
-                "without supporting evidence. "
-                "State relevant missing investigation context. "
-                "Recommend investigation, not automatic remediation. "
-                "Do not repeat numerical statistics in your findings. "
-                "Do not state connection counts, host counts, port counts, "
-                "or time durations in findings. "
-                "These verified facts are already provided separately "
-                "in the structured report details. "
-                "Do not invent or recalculate numerical values. "
-                "For unusual_traffic alerts, do not report baseline, "
-                "current, or ratio numbers in narrative findings; "
-                "the verified deterministic comparison is added separately "
-                "to the final report. "
-                "Focus findings on evidence-grounded behavioral "
-                "interpretation and uncertainty. "
-                "Interpret Zeek connection_state values accurately: "
-                "S0 means a connection attempt was observed with no reply. "
-                "Never interpret S0 as proof that the destination "
-                "rejected connections or had no listening services. "
-                "An explicit rejection requires supporting evidence "
-                "such as a REJ connection state. "
-                "S1 means a connection was established but its termination "
-                "was not observed. "
-                "SF means normal establishment and termination. "
-                "REJ means the connection attempt was rejected. "
-                "Do not describe S1 as an unanswered SYN or a failed handshake. "
-                "Do not infer firewall blocking, service availability, "
-                "or malicious intent without supporting evidence. "
-                "The preceding five-minute window is only a short-term "
-                "comparison, not an established normal traffic baseline. "
-                "Do not infer application protocols solely from port numbers. "
-                "For example, TCP port 443 does not prove HTTPS traffic. "
-                "Describe connection state SF as normal TCP establishment "
-                "and termination, not proof of application-level success. "
-                "Do not label a traffic increase as malicious without "
-                "additional supporting evidence. "
-            )),
-            HumanMessage(content=json.dumps({
-                "alert_id": alert_id,
-                "alert_type": alert_type,
-                "events": events,
-                "baseline_events": baseline_events,
-                "statistics": stats,
-            }))
-        ])
-    except Exception as exc:
-        raise NetworkLLMError(
-            "Network report LLM request failed"
-        ) from exc
+    # Keep complete evidence in final output, but remove duplicate raw events
+    # from the statistics supplied to the reporting model.
+    report_stats = dict(stats)
+    report_tool_stats = {
+        name: dict(value)
+        for name, value in stats.get("tool_statistics", {}).items()
+    }
+    if "get_traffic_rate_statistics" in report_tool_stats:
+        traffic = report_tool_stats["get_traffic_rate_statistics"]
+        traffic.pop("baseline_events", None)
+        traffic.pop("current_events", None)
+    report_stats["tool_statistics"] = report_tool_stats
+
+    for attempt in range(2):
+        try:
+            draft = structured_llm.invoke([
+                SystemMessage(content=(
+                    "You are a read-only Network Security Investigator. "
+                    "Analyze the supplied events and statistics. "
+                    "The alert type is an investigation hint, not proof. "
+                    "Recognize different patterns such as port scans "
+                    "and host scans, but do not assume malicious intent. "
+                    "Every finding must cite valid event IDs. "
+                    "Use the provided calculated statistics exactly. "
+                    "Never invent timestamps, durations, counts, "
+                    "connection states, or evidence. "
+                    "S0 indicates that no reply was observed. "
+                    "Do not claim confirmed compromise or exploitation "
+                    "without supporting evidence. "
+                    "State relevant missing investigation context. "
+                    "Recommend investigation, not automatic remediation. "
+                    "Do not repeat numerical statistics in your findings. "
+                    "Do not state connection counts, host counts, port counts, "
+                    "or time durations in findings. "
+                    "These verified facts are already provided separately "
+                    "in the structured report details. "
+                    "Do not invent or recalculate numerical values. "
+                    "For unusual_traffic alerts, do not report baseline, "
+                    "current, or ratio numbers in narrative findings; "
+                    "the verified deterministic comparison is added separately "
+                    "to the final report. "
+                    "Focus findings on evidence-grounded behavioral "
+                    "interpretation and uncertainty. "
+                    "Interpret Zeek connection_state values accurately: "
+                    "S0 means a connection attempt was observed with no reply. "
+                    "Never interpret S0 as proof that the destination "
+                    "rejected connections or had no listening services. "
+                    "An explicit rejection requires supporting evidence "
+                    "such as a REJ connection state. "
+                    "S1 means a connection was established but its termination "
+                    "was not observed. "
+                    "SF means normal establishment and termination. "
+                    "REJ means the connection attempt was rejected. "
+                    "Do not describe S1 as an unanswered SYN or a failed handshake. "
+                    "Do not infer firewall blocking, service availability, "
+                    "or malicious intent without supporting evidence. "
+                    "The preceding five-minute window is only a short-term "
+                    "comparison, not an established normal traffic baseline. "
+                    "Do not infer application protocols solely from port numbers. "
+                    "For example, TCP port 443 does not prove HTTPS traffic. "
+                    "Describe connection state SF as normal TCP establishment "
+                    "and termination, not proof of application-level success. "
+                    "Do not label a traffic increase as malicious without "
+                    "additional supporting evidence. "
+                )),
+                HumanMessage(content=json.dumps({
+                    "alert_id": alert_id,
+                    "alert_type": alert_type,
+                    "events": events,
+                    "baseline_events": baseline_events,
+                    "statistics": report_stats,
+                }))
+            ])
+            break
+        except BadRequestError as exc:
+            if attempt == 0 and "json_validate_failed" in str(exc):
+                continue
+            raise NetworkLLMError(
+                "Network report LLM request failed"
+            ) from exc
+        except Exception as exc:
+            raise NetworkLLMError(
+                "Network report LLM request failed"
+            ) from exc
 
     if not draft.findings:
         raise ValueError(
