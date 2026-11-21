@@ -71,6 +71,7 @@ class NetworkTools:
         return {
             "source_ip": source_ip,
             "destination_ip": destination_ip,
+            "evidence_scope": "source_destination_pair",
             "total_connections": len(events),
             "unique_destination_ports": unique_ports,
             "unique_port_count": len(unique_ports),
@@ -103,6 +104,7 @@ class NetworkTools:
 
         return {
             "source_ip": source_ip,
+            "evidence_scope": "source_wide",
             "total_connections": len(events),
             "unique_destination_ips": destinations,
             "unique_destination_count": len(destinations),
@@ -142,6 +144,7 @@ class NetworkTools:
             "total_connections": len(events),
             "port_counts": port_counts,
             "connection_state_counts": state_counts,
+            "evidence_scope": "source_destination_pair",
             "evidence_ids": [
                 event["event_id"] for event in events
             ],
@@ -199,6 +202,7 @@ class NetworkTools:
 
         return {
             "source_ip": source_ip,
+            "evidence_scope": "source_wide",
             "window_minutes": window_minutes,
             "baseline_start": baseline_start.isoformat(),
             "baseline_end": baseline_end.isoformat(),
@@ -214,6 +218,30 @@ class NetworkTools:
             ],
             "current_evidence_ids": [
                 event["event_id"] for event in current_events
+            ],
+            "baseline_events": [
+                {
+                    "event_id": event["event_id"],
+                    "timestamp": event["timestamp"],
+                    "source_ip": event["source_ip"],
+                    "destination_ip": event["destination_ip"],
+                    "destination_port": event["destination_port"],
+                    "protocol": event.get("protocol"),
+                    "connection_state": event.get("connection_state"),
+                }
+                for event in baseline_events
+            ],
+            "current_events": [
+                {
+                    "event_id": event["event_id"],
+                    "timestamp": event["timestamp"],
+                    "source_ip": event["source_ip"],
+                    "destination_ip": event["destination_ip"],
+                    "destination_port": event["destination_port"],
+                    "protocol": event.get("protocol"),
+                    "connection_state": event.get("connection_state"),
+                }
+                for event in current_events
             ],
         }
 

@@ -20,8 +20,11 @@ from app.modules.agents.network.tools import NetworkTools
 
 from app.modules.agents.network.exceptions import (
     NetworkEvidenceError,
+    NetworkRepositoryError,
     NetworkToolLimitError,
-    NetworkLLMError
+    NetworkToolArgumentError,
+    NetworkToolExecutionError,
+    NetworkLLMError,
 )
 
 class NetworkRepository(Protocol):
@@ -140,6 +143,9 @@ def investigate_network(
         end_time = alert_time + timedelta(minutes=5)
 
     network_tools = NetworkTools(repository)
+
+    if hasattr(repository, "reset_data_quality"):
+        repository.reset_data_quality()
 
     # The model cannot choose arbitrary IPs or time windows.
 
@@ -261,13 +267,21 @@ def investigate_network(
     max_rounds = int(
         os.getenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "4")
     )
+    max_tool_calls = int(
+        os.getenv("NETWORK_LLM_MAX_TOOL_CALLS", "12")
+    )
 
     if max_rounds < 1:
         raise ValueError(
             "NETWORK_LLM_MAX_TOOL_ROUNDS must be >= 1"
         )
+    if max_tool_calls < 1:
+        raise ValueError(
+            "NETWORK_LLM_MAX_TOOL_CALLS must be >= 1"
+        )
 
     investigation_finished = False
+    tool_call_count = 0
 
     for round_number in range(max_rounds):
 
@@ -302,22 +316,51 @@ def investigate_network(
                     f"Unapproved network tool: {tool_name}"
                 )
 
+            if tool_call_count >= max_tool_calls:
+                raise NetworkToolLimitError(
+                    "Maximum network tool calls reached"
+                )
+            tool_call_count += 1
+
+            call_args = call.get("args")
+
+            if not isinstance(call_args, dict):
+                raise NetworkToolArgumentError(
+                    f"Invalid arguments for network tool {tool_name}"
+                )
+
+            # Tools receive their scope from the alert, not from the LLM.
+            # Ignore any LLM-supplied arguments.
+            safe_args = {}
 
             print(f"\nTOOL REQUEST: {tool_name}")
 
             # Cache key = tool name + arguments
             cache_key = (
                 tool_name,
-                json.dumps(call["args"], sort_keys=True),
+                json.dumps(safe_args, sort_keys=True),
             )
 
             if cache_key in tool_cache:
                 result = tool_cache[cache_key]
                 print("CACHE HIT: Reusing previous tool result")
             else:
-                result = selected_tool.invoke(call["args"])
-                tool_cache[cache_key] = result
-                print(f"TOOL RESULT: {result}")
+                try:
+                    result = selected_tool.invoke(safe_args)
+                    tool_cache[cache_key] = result
+                    print(f"TOOL RESULT: {result}")
+                except NetworkRepositoryError as exc:
+                    raise NetworkToolExecutionError(
+                        f"Network tool {tool_name} failed safely"
+                    ) from exc
+                except (TypeError, ValueError) as exc:
+                    raise NetworkToolArgumentError(
+                        f"Invalid arguments for network tool {tool_name}"
+                    ) from exc
+                except Exception as exc:
+                    raise NetworkToolExecutionError(
+                        f"Network tool {tool_name} failed unexpectedly"
+                    ) from exc
 
             messages.append(
                 ToolMessage(
@@ -332,7 +375,15 @@ def investigate_network(
                 "search_source_connections",
             ):
                 for event in result:
-                    collected_events[event["event_id"]] = event
+                    scoped_event = dict(event)
+                    scoped_event["_evidence_scope"] = (
+                        "source_wide"
+                        if tool_name == "search_source_connections"
+                        else "source_destination_pair"
+                    )
+                    collected_events[
+                        event["event_id"]
+                    ] = scoped_event
 
             else:
                 tool_statistics[tool_name] = result
@@ -358,10 +409,36 @@ def investigate_network(
         messages.append(final_response)
         investigation_finished = True
 
+
+    # Ensure raw evidence exists even if the LLM selected
+    # statistics-only tools.
+    if not collected_events and tool_statistics:
+        if alert.alert_type in ("host_scan", "unusual_traffic"):
+            fallback_events = repository.search_source_connections(
+                source_ip=source_ip,
+                start_time=start_time,
+                end_time=end_time,
+            )
+            evidence_scope = "source_wide"
+        else:
+            fallback_events = repository.search_connections(
+                source_ip=source_ip,
+                destination_ip=destination_ip,
+                start_time=start_time,
+                end_time=end_time,
+            )
+            evidence_scope = "source_destination_pair"
+
+        for event in fallback_events:
+            scoped_event = dict(event)
+            scoped_event["_evidence_scope"] = evidence_scope
+            collected_events[event["event_id"]] = scoped_event
+
     if not collected_events:
         raise NetworkEvidenceError(
             "No network events retrieved for this investigation"
         )
+
 
     events = sorted(
         collected_events.values(),
@@ -376,10 +453,25 @@ def investigate_network(
     )
 
     stats["tool_statistics"] = tool_statistics
+    if hasattr(repository, "get_data_quality"):
+        stats["data_quality"] = (
+            repository.get_data_quality()
+        )
+
+    baseline_events = []
+    traffic_stats = tool_statistics.get(
+        "get_traffic_rate_statistics"
+    )
+    if traffic_stats:
+        baseline_events = traffic_stats.get(
+            "baseline_events",
+            [],
+        )
 
     return build_network_report(
         alert_id=alert.alert_id,
         alert_type=alert.alert_type,
         events=events,
         stats=stats,
+        baseline_events=baseline_events,
     )

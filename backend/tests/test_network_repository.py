@@ -2,9 +2,17 @@
 from datetime import datetime, timezone
 from pathlib import Path
 
+import pytest
+
 from app.modules.agents.network.repository import (
     DummyNetworkRepository,
 )
+from app.modules.agents.network.exceptions import (
+    NetworkRepositoryError,
+)
+
+
+FIXTURE_DIR = Path(__file__).parent / "fixtures" / "network"
 
 
 def test_search_connections():
@@ -55,12 +63,14 @@ def test_adjacent_windows_do_not_duplicate_events(tmp_path):
             "timestamp": "2026-11-20T11:54:59Z",
             "source_ip": "192.0.2.10",
             "destination_ip": "192.0.2.20",
+            "destination_port": 443,
         },
         {
             "event_id": "at-boundary",
             "timestamp": "2026-11-20T11:55:00Z",
             "source_ip": "192.0.2.10",
             "destination_ip": "192.0.2.20",
+            "destination_port": 443,
         },
     ]
 
@@ -96,4 +106,165 @@ def test_adjacent_windows_do_not_duplicate_events(tmp_path):
         assert [event["event_id"] for event in current] == [
             "at-boundary"
         ]
+
+
+def test_repository_skips_malformed_and_naive_records(tmp_path):
+    import json
+
+    fixture = tmp_path / "malformed_logs.json"
+    fixture.write_text(json.dumps([
+        {
+            "event_id": "valid-001",
+            "timestamp": "2026-11-20T12:00:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+        },
+        {
+            "event_id": "missing-port",
+            "timestamp": "2026-11-20T12:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+        },
+        {
+            "event_id": "naive",
+            "timestamp": "2026-11-20T12:00:02",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+        },
+        {
+            "event_id": "bad-time",
+            "timestamp": "not-a-timestamp",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+        },
+    ]))
+
+    repository = DummyNetworkRepository(fixture)
+    results = repository.search_source_connections(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 11, 55, tzinfo=timezone.utc
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5, tzinfo=timezone.utc
+        ),
+    )
+
+    assert [event["event_id"] for event in results] == ["valid-001"]
+    quality = repository.get_data_quality()
+    assert quality["malformed_records"] == 3
+    assert {issue["code"] for issue in quality["issues"]} == {
+        "missing_required_fields",
+        "naive_timestamp",
+        "invalid_timestamp",
+    }
+
+    repository.search_source_connections(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 11, 55, tzinfo=timezone.utc
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5, tzinfo=timezone.utc
+        ),
+    )
+    repeated_quality = repository.get_data_quality()
+    assert repeated_quality["malformed_records"] == 3
+    assert len(repeated_quality["issues"]) == 3
+
+
+def test_repository_duplicate_policy_keeps_first_record(tmp_path):
+    import json
+
+    duplicate = {
+        "event_id": "duplicate-001",
+        "timestamp": "2026-11-20T12:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }
+    conflict = dict(duplicate)
+    conflict["destination_port"] = 444
+
+    fixture = tmp_path / "duplicates.json"
+    fixture.write_text(json.dumps([
+        duplicate,
+        duplicate,
+        conflict,
+    ]))
+
+    repository = DummyNetworkRepository(fixture)
+    results = repository.search_source_connections(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 11, 55, tzinfo=timezone.utc
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5, tzinfo=timezone.utc
+        ),
+    )
+
+    assert [event["event_id"] for event in results] == ["duplicate-001"]
+    quality = repository.get_data_quality()
+    assert quality["duplicates_removed"] == 1
+    assert quality["duplicate_id_conflicts"] == 1
+
+    repository.search_source_connections(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 11, 55, tzinfo=timezone.utc
+        ),
+        end_time=datetime(
+            2026, 11, 20, 12, 5, tzinfo=timezone.utc
+        ),
+    )
+    repeated_quality = repository.get_data_quality()
+    assert repeated_quality["duplicates_removed"] == 1
+    assert repeated_quality["duplicate_id_conflicts"] == 1
+
+
+def test_repository_rejects_invalid_json(tmp_path):
+    fixture = tmp_path / "invalid.json"
+    fixture.write_text("{not json", encoding="utf-8")
+
+    repository = DummyNetworkRepository(fixture)
+
+    with pytest.raises(
+        NetworkRepositoryError,
+        match="Network log JSON is invalid",
+    ):
+        repository.search_source_connections(
+            source_ip="192.0.2.10",
+            start_time=datetime(
+                2026, 11, 20, 11, 55, tzinfo=timezone.utc
+            ),
+            end_time=datetime(
+                2026, 11, 20, 12, 5, tzinfo=timezone.utc
+            ),
+        )
+
+
+def test_repository_rejects_naive_query_times():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    with pytest.raises(
+        NetworkRepositoryError,
+        match="Times must include timezone",
+    ):
+        repository.search_connections(
+            source_ip="192.0.2.10",
+            destination_ip="192.0.2.20",
+            start_time=datetime(2026, 11, 20, 12, 0),
+            end_time=datetime(
+                2026, 11, 20, 12, 5,
+                tzinfo=timezone.utc,
+            ),
+        )
 

@@ -214,3 +214,256 @@ def test_report_handles_llm_timeout():
             )
 
     assert isinstance(exc_info.value.__cause__, TimeoutError)
+
+
+def test_report_rejects_unsupported_numerical_finding():
+    events = [
+        {
+            "event_id": "zeek-001",
+            "timestamp": "2026-11-20T10:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 22,
+            "protocol": "tcp",
+            "connection_state": "S0",
+        }
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The source made 99 connections to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="unsupported numerical claims",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-001",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+
+def test_unusual_traffic_report_adds_verified_rate_comparison():
+    baseline_events = [
+        {
+            "event_id": "traffic-001",
+            "timestamp": "2026-11-20T11:51:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+    ]
+    current_events = [
+        {
+            "event_id": "traffic-003",
+            "timestamp": "2026-11-20T11:55:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The traffic pattern warrants further review.",
+                evidence_ids=["traffic-003"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    traffic_stats = {
+        "baseline_connections": 1,
+        "current_connections": 2,
+        "baseline_rate_per_minute": 0.2,
+        "current_rate_per_minute": 0.4,
+        "rate_ratio": 2.0,
+        "baseline_evidence_ids": ["traffic-001"],
+        "current_evidence_ids": ["traffic-003"],
+    }
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-TRAFFIC-001",
+            alert_type="unusual_traffic",
+            events=current_events,
+            baseline_events=baseline_events,
+            stats={
+                "total_connections": 2,
+                "tool_statistics": {
+                    "get_traffic_rate_statistics": traffic_stats,
+                },
+            },
+        )
+
+    assert any(
+        "baseline 5-minute window has 1 connections" in finding
+        or "preceding 5-minute window has 1 connections" in finding
+        for finding in result.findings
+    )
+    assert any(
+        "rate ratio is 2" in finding
+        for finding in result.findings
+    )
+    assert {
+        evidence["evidence_scope"]
+        for evidence in result.evidence
+    } == {"baseline", "current"}
+
+
+def test_report_rejects_baseline_claim_without_baseline_evidence():
+    baseline_events = [
+        {
+            "event_id": "traffic-001",
+            "timestamp": "2026-11-20T11:51:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+    ]
+    current_events = [
+        {
+            "event_id": "traffic-003",
+            "timestamp": "2026-11-20T11:55:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The baseline pattern appears stable.",
+                evidence_ids=["traffic-003"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Baseline finding does not cite baseline evidence",
+        ):
+            build_network_report(
+                alert_id="ALT-TRAFFIC-001",
+                alert_type="unusual_traffic",
+                events=current_events,
+                baseline_events=baseline_events,
+                stats={
+                    "tool_statistics": {
+                        "get_traffic_rate_statistics": {
+                            "baseline_connections": 1,
+                            "current_connections": 1,
+                            "baseline_rate_per_minute": 0.2,
+                            "current_rate_per_minute": 0.2,
+                            "rate_ratio": 1.0,
+                            "baseline_evidence_ids": ["traffic-001"],
+                            "current_evidence_ids": ["traffic-003"],
+                        },
+                    },
+                },
+            )
+
+
+@pytest.mark.parametrize(
+    "alert_type",
+    [
+        "port_scan",
+        "host_scan",
+        "suspicious_connection",
+        "unusual_traffic",
+    ],
+)
+def test_report_accepts_technical_evidence_numbers(alert_type):
+    events = [
+        {
+            "event_id": "evidence-001",
+            "timestamp": "2026-11-20T12:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "S1",
+        }
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "Traffic from 192.0.2.10 reached destination "
+                    "192.0.2.20 on port 443 while Zeek state S1 "
+                    "was recorded."
+                ),
+                evidence_ids=["evidence-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NET-001",
+            alert_type=alert_type,
+            events=events,
+            stats={
+                "total_connections": 1,
+                "unique_destination_ports": [443],
+                "unique_port_count": 1,
+            },
+        )
+
+    assert result.alert_id == "ALT-NET-001"
+    assert result.evidence[0]["destination_port"] == 443

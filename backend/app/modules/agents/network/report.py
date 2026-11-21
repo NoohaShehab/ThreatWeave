@@ -32,11 +32,33 @@ class NetworkDraft(BaseModel):
         default_factory=list
     )
 
+
+def contains_unsupported_numerical_claim(text: str) -> bool:
+    """Detect fabricated statistical claims without rejecting evidence labels."""
+    statistical_patterns = (
+        r"\b\d+(?:\.\d+)?\s+(?:connections?|events?|hosts?|"
+        r"destinations?|unique\s+ports?)\b",
+        r"\b(?:made|observed|has|have)\s+\d+(?:\.\d+)?\s+"
+        r"(?:connections?|events?|hosts?|destinations?)\b",
+        r"\b(?:connection|event|host|destination|port)\s*(?:count|"
+        r"rate|ratio)\s*(?:of|is|was|=)?\s*\d+(?:\.\d+)?\b",
+        r"\b(?:counts?|rates?|ratios?)\b.{0,20}\b\d+(?:\.\d+)?\b",
+        r"\b\d+(?:\.\d+)?\s*(?:connections?|events?|hosts?|"
+        r"destinations?)\s*(?:per\s+minute|/min)\b",
+        r"\b\d+(?:\.\d+)?x\b",
+    )
+    return any(
+        re.search(pattern, text, re.IGNORECASE)
+        for pattern in statistical_patterns
+    )
+
+
 def build_network_report(
     alert_id: str,
     events: list[dict],
     stats: dict,
     alert_type: str = "network",
+    baseline_events: list[dict] | None = None,
 ) -> InvestigationResultSchema:
     """Generate a structured report for network investigations."""
 
@@ -45,9 +67,14 @@ def build_network_report(
             "Cannot build a completed report without evidence"
         )
 
+    baseline_events = baseline_events or []
+
     valid_ids = {
         event["event_id"]
         for event in events
+    } | {
+        event["event_id"]
+        for event in baseline_events
     }
 
     llm = build_network_llm()
@@ -79,10 +106,19 @@ def build_network_report(
                 "or time durations in findings. "
                 "These verified facts are already provided separately "
                 "in the structured report details. "
+                "Do not invent or recalculate numerical values. "
+                "For unusual_traffic alerts, do not report baseline, "
+                "current, or ratio numbers in narrative findings; "
+                "the verified deterministic comparison is added separately "
+                "to the final report. "
                 "Focus findings on evidence-grounded behavioral "
                 "interpretation and uncertainty. "
                 "Interpret Zeek connection_state values accurately: "
                 "S0 means a connection attempt was observed with no reply. "
+                "Never interpret S0 as proof that the destination "
+                "rejected connections or had no listening services. "
+                "An explicit rejection requires supporting evidence "
+                "such as a REJ connection state. "
                 "S1 means a connection was established but its termination "
                 "was not observed. "
                 "SF means normal establishment and termination. "
@@ -90,12 +126,6 @@ def build_network_report(
                 "Do not describe S1 as an unanswered SYN or a failed handshake. "
                 "Do not infer firewall blocking, service availability, "
                 "or malicious intent without supporting evidence. "
-                "For unusual_traffic investigations, when verified traffic "
-                "rate statistics are available, explicitly compare the "
-                "baseline and current connection counts, rates per minute, "
-                "and rate ratio in the findings. "
-                "Copy these numerical values exactly from the verified "
-                "tool statistics; do not calculate or invent new values. "
                 "The preceding five-minute window is only a short-term "
                 "comparison, not an established normal traffic baseline. "
                 "Do not infer application protocols solely from port numbers. "
@@ -109,6 +139,7 @@ def build_network_report(
                 "alert_id": alert_id,
                 "alert_type": alert_type,
                 "events": events,
+                "baseline_events": baseline_events,
                 "statistics": stats,
             }))
         ])
@@ -120,6 +151,30 @@ def build_network_report(
     if not draft.findings:
         raise ValueError(
             "LLM returned no investigation findings"
+        )
+
+    traffic_stats = (
+        stats.get("tool_statistics", {}).get(
+            "get_traffic_rate_statistics"
+        )
+    )
+
+    baseline_ids = {
+        event["event_id"]
+        for event in baseline_events
+    }
+    if traffic_stats:
+        baseline_ids.update(
+            traffic_stats.get("baseline_evidence_ids", [])
+        )
+
+    current_ids = {
+        event["event_id"]
+        for event in events
+    }
+    if traffic_stats:
+        current_ids.update(
+            traffic_stats.get("current_evidence_ids", [])
         )
 
     for finding in draft.findings:
@@ -143,6 +198,18 @@ def build_network_report(
                 f"Unknown evidence IDs: {sorted(unknown)}"
             )
 
+        finding_text = finding.text.lower()
+        if "baseline" in finding_text:
+            if not (set(finding.evidence_ids) & baseline_ids):
+                raise ValueError(
+                    "Baseline finding does not cite baseline evidence"
+                )
+        if "current" in finding_text:
+            if not (set(finding.evidence_ids) & current_ids):
+                raise ValueError(
+                    "Current-period finding does not cite current evidence"
+                )
+
     # Check duration claims against Python-calculated statistics
     verified_span = stats.get("observed_span_seconds")
 
@@ -164,9 +231,14 @@ def build_network_report(
                         f"verified duration is {verified_span} seconds"
                     )
 
+    for finding in draft.findings:
+        if contains_unsupported_numerical_claim(finding.text):
+            raise ValueError(
+                "LLM finding contains unsupported numerical claims"
+            )
+
     # Build evidence from retrieved network events
     evidence = [
-
         {
             "event_id": event["event_id"],
             "timestamp": event["timestamp"],
@@ -177,9 +249,72 @@ def build_network_report(
             "connection_state": event.get(
                 "connection_state"
             ),
+            "evidence_scope": "baseline",
+        }
+        for event in baseline_events
+    ] + [
+        {
+            "event_id": event["event_id"],
+            "timestamp": event["timestamp"],
+            "source_ip": event["source_ip"],
+            "destination_ip": event["destination_ip"],
+            "destination_port": event["destination_port"],
+            "protocol": event.get("protocol"),
+            "connection_state": event.get(
+                "connection_state"
+            ),
+            "evidence_scope": (
+                "current"
+                if alert_type == "unusual_traffic"
+                else event.get(
+                    "_evidence_scope",
+                    "investigation_window",
+                )
+            ),
         }
         for event in events
     ]
+
+    findings = [
+        finding.text
+        for finding in draft.findings
+    ]
+
+    if traffic_stats:
+        baseline_count = traffic_stats["baseline_connections"]
+        current_count = traffic_stats["current_connections"]
+        baseline_rate = traffic_stats["baseline_rate_per_minute"]
+        current_rate = traffic_stats["current_rate_per_minute"]
+        rate_ratio = traffic_stats["rate_ratio"]
+
+        ratio_text = (
+            f"{rate_ratio:.15g}"
+            if rate_ratio is not None
+            else "unavailable because the baseline is zero"
+        )
+        comparison_ids = list(dict.fromkeys(
+            traffic_stats.get("baseline_evidence_ids", [])
+            + traffic_stats.get("current_evidence_ids", [])
+        ))
+
+        deterministic_finding = (
+            "Verified short-term traffic comparison: the preceding "
+            f"5-minute window has {baseline_count} connections "
+            f"and a rate of {baseline_rate:.15g} connections per minute; "
+            f"the current 5-minute window has {current_count} connections "
+            f"and a rate of {current_rate:.15g} connections per minute; "
+            f"the rate ratio is {ratio_text}. "
+            "This is an adjacent-window comparison, not an established "
+            "historical baseline."
+        )
+        findings.append(deterministic_finding)
+
+        draft.findings.append(
+            EvidenceFinding(
+                text=deterministic_finding,
+                evidence_ids=comparison_ids,
+            )
+        )
 
     required_context = [
         "Historical network traffic baseline",
@@ -204,10 +339,7 @@ def build_network_report(
         alert_id=alert_id,
         agent_id="network_agent",
         status="completed",
-        findings=[
-            finding.text
-            for finding in draft.findings
-        ],
+        findings=findings,
         evidence=evidence,
         confidence=draft.confidence,
         recommended_actions=safe_recommendations,

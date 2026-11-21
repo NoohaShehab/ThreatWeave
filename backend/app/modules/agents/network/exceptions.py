@@ -19,3 +19,24 @@ class NetworkToolLimitError(
 
 class NetworkLLMError(NetworkInvestigationError):
     """The language model failed during investigation."""
+
+
+class NetworkRepositoryError(
+    NetworkInvestigationError,
+    RuntimeError,
+):
+    """The network repository could not safely provide evidence."""
+
+
+class NetworkToolArgumentError(
+    NetworkInvestigationError,
+    ValueError,
+):
+    """An LLM generated invalid arguments for a network tool."""
+
+
+class NetworkToolExecutionError(
+    NetworkInvestigationError,
+    RuntimeError,
+):
+    """A network tool could not be executed safely."""

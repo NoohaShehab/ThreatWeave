@@ -259,3 +259,25 @@ def test_traffic_rate_statistics_with_zero_baseline(tmp_path):
     assert stats["baseline_rate_per_minute"] == 0.0
     assert stats["current_rate_per_minute"] == 0.2
     assert stats["rate_ratio"] is None
+
+
+def test_tool_statistics_include_evidence_scope(network_tools):
+    pair_stats = network_tools.get_port_statistics(
+        **search_window()
+    )
+    host_stats = network_tools.get_host_statistics(
+        source_ip="192.0.2.10",
+        start_time=datetime(
+            2026, 11, 20, 10, 0,
+            tzinfo=timezone.utc,
+        ),
+        end_time=datetime(
+            2026, 11, 20, 10, 1,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    assert pair_stats["evidence_scope"] == (
+        "source_destination_pair"
+    )
+    assert host_stats["evidence_scope"] == "source_wide"

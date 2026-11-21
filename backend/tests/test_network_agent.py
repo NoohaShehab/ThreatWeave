@@ -18,6 +18,8 @@ from app.modules.agents.network.exceptions import (
     NetworkEvidenceError,
     NetworkLLMError,
     NetworkToolLimitError,
+    NetworkToolArgumentError,
+    NetworkToolExecutionError,
 )
 
 FIXTURE_DIR = (
@@ -480,6 +482,13 @@ def test_agent_investigates_unusual_traffic():
             "traffic-005",
             "traffic-006",
         }
+        assert {
+            event["event_id"]
+            for event in kwargs["baseline_events"]
+        } == {
+            "traffic-001",
+            "traffic-002",
+        }
 
         stats = kwargs["stats"]
 
@@ -492,4 +501,111 @@ def test_agent_investigates_unusual_traffic():
         assert rate_stats["baseline_connections"] == 2
         assert rate_stats["current_connections"] == 4
         assert rate_stats["rate_ratio"] == 2.0
+
+
+
+def test_agent_ignores_llm_supplied_tool_arguments():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = make_mock_llm([])
+
+    mock_llm.bind_tools.return_value.invoke.side_effect = [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_network_connections",
+                    "args": {
+                        "source_ip": "203.0.113.99",
+                        "destination_ip": "203.0.113.88",
+                    },
+                    "id": "call-untrusted-args",
+                }
+            ],
+        ),
+        AIMessage(
+            content="Investigation finished.",
+        ),
+    ]
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-result"
+
+        result = investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-result"
+
+        events = mock_report.call_args.kwargs["events"]
+
+        assert len(events) == 6
+        assert all(
+            event["source_ip"] == "192.0.2.10"
+            and event["destination_ip"] == "192.0.2.20"
+            for event in events
+        )
+
+
+def test_agent_converts_unexpected_tool_failure():
+    repository = MagicMock()
+    repository.search_connections.side_effect = (
+        RuntimeError("repository unavailable")
+    )
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+    ])
+
+    with pytest.raises(
+        NetworkToolExecutionError,
+        match="failed unexpectedly",
+    ):
+        investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+
+def test_agent_enforces_total_tool_call_limit(monkeypatch):
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value.invoke.return_value = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "search_network_connections",
+                "args": {},
+                "id": "call-1",
+            },
+            {
+                "name": "get_port_statistics",
+                "args": {},
+                "id": "call-2",
+            },
+        ],
+    )
+    monkeypatch.setenv(
+        "NETWORK_LLM_MAX_TOOL_CALLS",
+        "1",
+    )
+
+    with pytest.raises(
+        NetworkToolLimitError,
+        match="Maximum network tool calls reached",
+    ):
+        investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
 
