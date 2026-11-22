@@ -229,3 +229,5 @@ frontend/build/
 frontend/coverage/
 
 .vscode/
+AGENTS.md
+Agentic_Ai_SIEM_Solution.md
