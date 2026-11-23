@@ -1,8 +1,7 @@
 import json
+import os
 import re
 from uuid import uuid4
-
-from groq import BadRequestError
 
 from pydantic import BaseModel, Field
 from langchain_core.messages import (
@@ -34,6 +33,77 @@ class NetworkDraft(BaseModel):
     )
 
 
+SAFE_RECOMMENDATIONS = [
+    "Review whether the observed activity is authorized.",
+    "Correlate the network findings with other security logs.",
+    "Review related events before proposing a response action.",
+]
+
+
+def _is_structured_output_validation_error(exc: Exception) -> bool:
+    message = str(exc).lower()
+    indicators = (
+        "json_validate_failed",
+        "invalid_json",
+        "failed to parse",
+        "structured output",
+        "validation error",
+    )
+    return any(indicator in message for indicator in indicators)
+
+
+def validate_recommended_actions(
+    recommendations: object,
+    *,
+    max_count: int = 5,
+) -> list[str]:
+    """Keep recommendations investigative and non-executing."""
+    if not isinstance(recommendations, list):
+        return list(SAFE_RECOMMENDATIONS)
+
+    unsafe_patterns = (
+        r"\b(?:automatically|immediately)\s+(?:block|isolate|disable|"
+        r"disconnect|quarantine|terminate|shutdown|reset|delete|wipe)\b",
+        r"\b(?:delete|wipe|erase|terminate|shutdown|reboot|kill)\b",
+        r"\b(?:block|isolate|disable|disconnect|quarantine|"
+        r"drop traffic|sinkhole)\b.{0,40}\b(?:host|source|destination|"
+        r"address|ip|traffic|account|service|system|endpoint|domain)\b",
+        r"\btake\s+(?:the\s+)?(?:host|source|destination|address|"
+        r"server|service|system)\s+(?:offline|down)\b",
+        r"\b(?:cut\s+off|contain)\s+(?:the\s+)?(?:host|source|"
+        r"destination|address|server|service|system)\b",
+    )
+    investigative_verbs = (
+        "analyze", "check", "collect", "compare", "confirm", "correlate",
+        "document", "examine", "identify", "inspect", "investigate",
+        "monitor", "obtain", "preserve", "review", "search", "verify",
+    )
+
+    accepted = []
+    seen = set()
+    for item in recommendations:
+        if not isinstance(item, str):
+            continue
+        text = " ".join(item.split())
+        if len(text) < 10 or len(text) > 300:
+            continue
+        lowered = text.lower()
+        if any(re.search(pattern, lowered) for pattern in unsafe_patterns):
+            continue
+        if not any(re.search(rf"\b{re.escape(verb)}\b", lowered)
+                   for verb in investigative_verbs):
+            continue
+        key = lowered
+        if key in seen:
+            continue
+        seen.add(key)
+        accepted.append(text)
+        if len(accepted) >= max_count:
+            break
+
+    return accepted or list(SAFE_RECOMMENDATIONS)
+
+
 def contains_unsupported_numerical_claim(text: str) -> bool:
     """Detect fabricated statistical claims without rejecting evidence labels."""
     statistical_patterns = (
@@ -51,6 +121,21 @@ def contains_unsupported_numerical_claim(text: str) -> bool:
     return any(
         re.search(pattern, text, re.IGNORECASE)
         for pattern in statistical_patterns
+    )
+
+
+def contains_relative_comparison_claim(text: str) -> bool:
+    """Detect narrative claims that compare one network window with another."""
+    patterns = (
+        r"\b(?:higher|lower|elevated|increased|decreased|"
+        r"rose|fell|grew|dropped|surpassed|exceeded)\b",
+        r"\b(?:compared|relative)\s+(?:with|to|against)\b",
+        r"\b(?:prior|previous|recent prior|earlier)\s+"
+        r"(?:activity|traffic|window|period)\b",
+    )
+    return any(
+        re.search(pattern, text, re.IGNORECASE)
+        for pattern in patterns
     )
 
 
@@ -80,11 +165,18 @@ def build_network_report(
 
     llm = build_network_llm()
 
-    structured_llm = llm.with_structured_output(
-        NetworkDraft,
-        method="json_schema",
-        strict=True,
-    )
+    provider = os.getenv("NETWORK_LLM_PROVIDER", "groq").lower()
+    try:
+        if provider == "groq":
+            structured_llm = llm.with_structured_output(
+                NetworkDraft,
+                method="json_schema",
+                strict=True,
+            )
+        else:
+            structured_llm = llm.with_structured_output(NetworkDraft)
+    except (TypeError, NotImplementedError):
+        structured_llm = llm.with_structured_output(NetworkDraft)
     # Keep complete evidence in final output, but remove duplicate raw events
     # from the statistics supplied to the reporting model.
     report_stats = dict(stats)
@@ -156,10 +248,14 @@ def build_network_report(
                     "connection behavior only. Do not compare current traffic "
                     "with baseline traffic in narrative findings. "
                     "Do not describe traffic volume as higher or lower than "
-                    "the preceding window. Python adds the verified outbound "
+                    "the preceding window, and do not use elevated, increased, "
+                    "decreased, compared-with, or relative-to language. "
+                    "Python adds the verified outbound "
                     "byte comparison separately to the final report. "
                     "For unusual_traffic alerts, do not report baseline, "
                     "current, or ratio numbers in narrative findings; "
+                    "do not describe the current window as higher, lower, "
+                    "increased, decreased, elevated, or relative to baseline. "
                     "the verified deterministic comparison is added separately "
                     "to the final report. "
                     "Focus findings on evidence-grounded behavioral "
@@ -195,13 +291,12 @@ def build_network_report(
                 }))
             ])
             break
-        except BadRequestError as exc:
-            if attempt == 0 and "json_validate_failed" in str(exc):
-                continue
-            raise NetworkLLMError(
-                "Network report LLM request failed"
-            ) from exc
         except Exception as exc:
+            if (
+                attempt == 0
+                and _is_structured_output_validation_error(exc)
+            ):
+                continue
             raise NetworkLLMError(
                 "Network report LLM request failed"
             ) from exc
@@ -235,6 +330,7 @@ def build_network_report(
             traffic_stats.get("current_evidence_ids", [])
         )
 
+    retained_findings = []
     for finding in draft.findings:
         if not finding.text.strip():
             raise ValueError(
@@ -256,11 +352,25 @@ def build_network_report(
                 f"Unknown evidence IDs: {sorted(unknown)}"
             )
 
+        if (
+            alert_type in (
+                "possible_exfiltration",
+                "unusual_traffic",
+            )
+            and contains_relative_comparison_claim(finding.text)
+        ):
+            continue
+
+        retained_findings.append(finding)
+
+    for finding in retained_findings:
         finding_text = finding.text.lower()
         if "baseline" in finding_text:
             if not (set(finding.evidence_ids) & baseline_ids):
                 raise ValueError(
-                    "Baseline finding does not cite baseline evidence"
+                    "Baseline finding does not cite baseline evidence. "
+                    f"Finding: {finding.text!r}. "
+                    f"Evidence IDs: {finding.evidence_ids!r}"
                 )
         if "current" in finding_text:
             if not (set(finding.evidence_ids) & current_ids):
@@ -278,7 +388,7 @@ def build_network_report(
             re.IGNORECASE,
         )
 
-        for finding in draft.findings:
+        for finding in retained_findings:
             durations = duration_pattern.findall(finding.text)
 
             for duration in durations:
@@ -289,11 +399,14 @@ def build_network_report(
                         f"verified duration is {verified_span} seconds"
                     )
 
-    for finding in draft.findings:
+    for finding in retained_findings:
         if contains_unsupported_numerical_claim(finding.text):
             raise ValueError(
                 "LLM finding contains unsupported numerical claims"
             )
+
+    draft.findings = retained_findings
+    valid_llm_findings = list(retained_findings)
 
     # Build evidence from retrieved network events
     evidence = [
@@ -424,6 +537,44 @@ def build_network_report(
             )
         )
 
+    if not valid_llm_findings:
+        fallback_ids = []
+        fallback_text = None
+        fallback_added = False
+
+        if traffic_stats:
+            fallback_ids = list(dict.fromkeys(
+                traffic_stats.get("baseline_evidence_ids", [])
+                + traffic_stats.get("current_evidence_ids", [])
+            ))
+            fallback_text = (
+                "The observed traffic warrants further investigation."
+            )
+        elif byte_stats is not None:
+            fallback_ids = list(dict.fromkeys(
+                byte_stats["baseline_evidence_ids"]
+                + byte_stats["current_evidence_ids"]
+            ))
+            fallback_text = (
+                "The observed network activity warrants further "
+                "investigation."
+            )
+
+        if fallback_text and fallback_ids:
+            findings.append(fallback_text)
+            draft.findings.append(
+                EvidenceFinding(
+                    text=fallback_text,
+                    evidence_ids=fallback_ids,
+                )
+            )
+            fallback_added = True
+
+        if not fallback_added:
+            raise ValueError(
+                "LLM returned no valid investigation findings"
+            )
+
     lateral_stats = stats.get("tool_statistics", {}).get(
         "get_internal_lateral_statistics"
     )
@@ -512,13 +663,9 @@ def build_network_report(
         draft.missing_evidence + required_context
     ))
 
-    # Safe read-only recommendations for the MVP.
-    # Do not execute response actions automatically.
-    safe_recommendations = [
-        "Review whether the observed activity is authorized.",
-        "Correlate the network findings with other security logs.",
-        "Review related events before proposing a response action.",
-    ]
+    recommended_actions = validate_recommended_actions(
+        draft.recommended_actions
+    )
 
     return InvestigationResultSchema(
         result_id=f"RES-NET-{uuid4().hex[:8]}",
@@ -528,7 +675,7 @@ def build_network_report(
         findings=findings,
         evidence=evidence,
         confidence=draft.confidence,
-        recommended_actions=safe_recommendations,
+        recommended_actions=recommended_actions,
         details={
             "investigation_type": alert_type,
             **stats,

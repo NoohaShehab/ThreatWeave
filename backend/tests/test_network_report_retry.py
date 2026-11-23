@@ -12,8 +12,8 @@ from app.modules.agents.network.report import (
 )
 
 
-class FakeBadRequestError(Exception):
-    """Stand-in for Groq's BadRequestError in the retry unit tests."""
+class FakeProviderError(Exception):
+    """Stand-in for a provider-specific validation or API error."""
 
 
 @pytest.fixture
@@ -58,13 +58,13 @@ def test_report_retries_json_validation_once_then_succeeds(
     model = MagicMock()
     invoke = model.with_structured_output.return_value.invoke
     invoke.side_effect = [
-        FakeBadRequestError("json_validate_failed"),
+        FakeProviderError("json_validate_failed"),
         valid_draft,
     ]
 
-    with (
-        patch("app.modules.agents.network.report.build_network_llm", return_value=model),
-        patch("app.modules.agents.network.report.BadRequestError", FakeBadRequestError),
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=model,
     ):
         result = build_network_report(**report_inputs)
 
@@ -76,30 +76,30 @@ def test_report_retries_json_validation_once_then_succeeds(
 def test_report_stops_after_two_json_validation_failures(report_inputs):
     model = MagicMock()
     invoke = model.with_structured_output.return_value.invoke
-    invoke.side_effect = FakeBadRequestError("json_validate_failed")
+    invoke.side_effect = FakeProviderError("json_validate_failed")
 
-    with (
-        patch("app.modules.agents.network.report.build_network_llm", return_value=model),
-        patch("app.modules.agents.network.report.BadRequestError", FakeBadRequestError),
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=model,
     ):
         with pytest.raises(NetworkLLMError) as exc_info:
             build_network_report(**report_inputs)
 
-    assert isinstance(exc_info.value.__cause__, FakeBadRequestError)
+    assert isinstance(exc_info.value.__cause__, FakeProviderError)
     assert invoke.call_count == 2
 
 
 def test_report_does_not_retry_other_bad_requests(report_inputs):
     model = MagicMock()
     invoke = model.with_structured_output.return_value.invoke
-    invoke.side_effect = FakeBadRequestError("invalid_api_key")
+    invoke.side_effect = FakeProviderError("invalid_api_key")
 
-    with (
-        patch("app.modules.agents.network.report.build_network_llm", return_value=model),
-        patch("app.modules.agents.network.report.BadRequestError", FakeBadRequestError),
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=model,
     ):
         with pytest.raises(NetworkLLMError) as exc_info:
             build_network_report(**report_inputs)
 
-    assert isinstance(exc_info.value.__cause__, FakeBadRequestError)
+    assert isinstance(exc_info.value.__cause__, FakeProviderError)
     assert invoke.call_count == 1
