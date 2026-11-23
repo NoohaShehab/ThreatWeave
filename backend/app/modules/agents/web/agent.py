@@ -1,105 +1,63 @@
 
-import re
+import logging
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 from app.schemas.alerts import AlertSchema
 from app.schemas.investigations import InvestigationResultSchema
-
-from app.modules.agents.web.analyzers.sqli import analyze_sqli
-from app.modules.agents.web.analyzers.xss import analyze_xss
-from app.modules.agents.web.analyzers.path_traversal import analyze_path_traversal
-from app.modules.agents.web.analyzers.lfi import analyze_lfi
-from app.modules.agents.web.analyzers.http_behavior import analyze_http_behavior
-
+from app.modules.agents.web.tools.event_tools import get_related_events
+from app.modules.agents.web.services.ai_analyzer import analyze_events_with_ai
 from app.modules.agents.web.services.investigation import (
     build_investigation_result,
 )
-from app.modules.agents.web.services.evidence import build_evidence
-from app.modules.agents.web.services.llm_investigation import (
-    generate_web_investigation,
+from app.modules.agents.web.services.confidence import (
+    evaluate_investigation_strength,
 )
 
 
-ANALYZERS = {
-    "SQLI": analyze_sqli,
-    "SQL_INJECTION": analyze_sqli,
-    "XSS": analyze_xss,
-    "PATH_TRAVERSAL": analyze_path_traversal,
-    "LFI": analyze_lfi,
-    "LOCAL_FILE_INCLUSION": analyze_lfi,
-    "HTTP_BEHAVIOR": analyze_http_behavior,
-}
+def _validate_input(
+    alert: AlertSchema,
+    events: list[dict[str, Any]],
+) -> None:
+    if not isinstance(alert, AlertSchema):
+        raise ValueError("alert must be an AlertSchema object.")
 
-ALL_ANALYZERS = [
-    analyze_sqli,
-    analyze_xss,
-    analyze_path_traversal,
-    analyze_lfi,
-    analyze_http_behavior,
-]
+    if not isinstance(events, list):
+        raise ValueError("events must be a list.")
+
+    if not all(isinstance(event, dict) for event in events):
+        raise ValueError("Every event must be a dictionary.")
 
 
-def _normalize_alert_type(alert: AlertSchema) -> str:
-    values = [
-        alert.rule_type,
-        alert.alert_type,
-    ]
+def _build_findings(ai_result: dict[str, Any]) -> list[str]:
+    findings = []
 
-    return " ".join(
-        str(value).upper().replace("-", "_").replace(" ", "_")
-        for value in values
-        if value
-    )
+    summary = ai_result.get("summary")
+    attack_assessment = ai_result.get("attack_assessment")
 
+    if summary:
+        findings.append(summary)
 
-def _select_analyzers(alert: AlertSchema) -> list:
-    alert_type = _normalize_alert_type(alert)
+    if attack_assessment:
+        findings.append(attack_assessment)
 
-    selected = []
-
-    for analyzer_name, analyzer_function in ANALYZERS.items():
-        pattern = rf"(?<![A-Z0-9]){re.escape(analyzer_name)}(?![A-Z0-9])"
-
-        if (
-            re.search(pattern, alert_type)
-            and analyzer_function not in selected
-        ):
-            selected.append(analyzer_function)
-
-    if not selected:
-        return ALL_ANALYZERS.copy()
-
-    return selected
-
-
-def _get_analyzer_name(analyzer) -> str:
-    return next(
-        name
-        for name, function in ANALYZERS.items()
-        if function is analyzer
-    )
-
-
-def _collect_matched_events(analyzer_events: list[dict]) -> tuple:
-    events_with_id = {}
-    events_without_id = []
-
-    for event in analyzer_events:
-        if not isinstance(event, dict):
+    for assessment in ai_result.get("assessments", []):
+        if assessment.get("verdict") != "suspicious":
             continue
 
-        event_id = event.get("event_id")
+        indicators = assessment.get("indicators", [])
+        reasoning = assessment.get("reasoning")
 
-        if isinstance(event_id, str) and event_id:
-            events_with_id[event_id] = event
-        elif event not in events_without_id:
-            events_without_id.append(event)
+        if indicators:
+            findings.append(
+                "Suspicious indicators: " + "; ".join(indicators)
+            )
 
-    matched_events = (
-        list(events_with_id.values()) + events_without_id
-    )
+        if reasoning:
+            findings.append(reasoning)
 
-    return matched_events
+    return list(dict.fromkeys(findings))
 
 
 def investigate_web_alert(
@@ -107,102 +65,133 @@ def investigate_web_alert(
     events: list[dict[str, Any]],
 ) -> InvestigationResultSchema:
 
-    if not isinstance(alert, AlertSchema):
-        raise ValueError("alert must be an AlertSchema object.")
+    _validate_input(alert, events)
 
-    if not isinstance(events, list):
-        raise ValueError("events must be a list.")
+    # Step 1: Retrieve related events.
+    related_events = get_related_events(
+        alert,
+        source_events=events,
+    )
 
-    selected_analyzers = _select_analyzers(alert)
-
-    analyzer_events = []
-    all_findings = []
-    all_evidence_strengths = []
-    analyzer_results = {}
-
-    # Step 1: Run the selected analyzers.
-    for analyzer in selected_analyzers:
-        result = analyzer(events)
-
-        analyzer_name = _get_analyzer_name(analyzer)
-
-        analyzer_results[analyzer_name] = {
-            "findings": result["findings"],
-            "details": result["details"],
-            "evidence_strengths": [
-                getattr(strength, "value", str(strength))
-                for strength in result["evidence_strengths"]
+    # Step 2: Handle missing related events.
+    if not related_events:
+        ai_result = {
+            "status": "SKIPPED",
+            "assessments": [],
+            "matched_event_indices": [],
+            "evidence": [],
+            "summary": "",
+            "attack_assessment": "",
+            "attack_chain": [],
+            "impact_assessment": "",
+            "recommended_actions": [],
+            "limitations": [
+                "No related events were found for this alert."
             ],
+            "assessment_status": "SKIPPED",
+            "unassessed_event_references": [],
         }
 
-        analyzer_events.extend(result["events"])
-
-        for finding in result["findings"]:
-            if finding not in all_findings:
-                all_findings.append(finding)
-
-        all_evidence_strengths.extend(
-            result["evidence_strengths"]
-        )
-
-    # Step 2: Collect unique matched events.
-    matched_events = _collect_matched_events(analyzer_events)
-
-    # Step 3: Prepare sanitized evidence once.
-    evidence = build_evidence(matched_events)
-
-    recommended_actions = []
-    llm_details = {
-        "status": "SKIPPED",
-    }
-
-    status = "COMPLETED"
-
-    # Step 4: Run the LLM only when findings and evidence exist.
-    if all_findings and evidence:
+    else:
+        # Step 3: Run one AI investigation.
         try:
-            llm_result = generate_web_investigation(
+            ai_result = analyze_events_with_ai(
                 alert=alert,
-                analyzer_results={
-                    "analyzers": analyzer_results,
-                    "evidence": evidence,
-                },
+                events=related_events,
             )
 
-            recommended_actions = llm_result["recommended_actions"]
-
-            llm_details = {
-                "status": "COMPLETED",
-                "summary": llm_result["summary"],
-                "attack_assessment": llm_result["attack_assessment"],
-                "attack_chain": llm_result["attack_chain"],
-                "limitations": llm_result["limitations"],
-            }
-
-        except Exception:
-            # Keep rule-based results if the LLM fails.
-            status = "PARTIAL"
-
-            llm_details = {
+        except Exception as exc:
+            logger.exception(
+                "AI investigation failed for alert_id=%s, alert_type=%s, rule_type=%s, event_count=%d: %s",
+                getattr(alert, "alert_id", None),
+                getattr(alert, "alert_type", None),
+                getattr(alert, "rule_type", None),
+                len(related_events),
+                type(exc).__name__,
+            )
+            # Keep the agent operational if AI investigation fails.
+            ai_result = {
                 "status": "FAILED",
-                "error": "LLM investigation could not be completed.",
+                "assessments": [],
+                "matched_event_indices": [],
+                "evidence": [],
+                "summary": "",
+                "attack_assessment": "",
+                "attack_chain": [],
+                "impact_assessment": "",
+                "recommended_actions": [],
+                "limitations": [
+                    "AI investigation failed due to an internal error."
+                ],
+                "assessment_status": "FAILED",
+                "unassessed_event_references": [],
             }
 
-    # Step 5: Build the final investigation result.
+    ai_status = ai_result.get("status", "FAILED")
+
+    # Step 4: Preserve valid findings from complete and partial results.
+    if ai_status in {"COMPLETED", "PARTIAL"}:
+        findings = _build_findings(ai_result)
+    else:
+        findings = []
+
+    # Step 5: Evaluate evidence strength.
+    evidence_strengths = evaluate_investigation_strength(
+        ai_result=ai_result,
+        events=related_events,
+    )
+
+    # Step 6: Build investigation details.
+    details = {
+        "alert_type": alert.alert_type,
+        "rule_type": alert.rule_type,
+        "ai_investigation": {
+            "status": ai_status,
+            "assessment_status": ai_result.get(
+                "assessment_status",
+                ai_status,
+            ),
+            "summary": ai_result.get("summary", ""),
+            "attack_assessment": ai_result.get(
+                "attack_assessment", ""
+            ),
+            "attack_chain": ai_result.get("attack_chain", []),
+            "impact_assessment": ai_result.get(
+                "impact_assessment", ""
+            ),
+            "assessments": ai_result.get("assessments", []),
+            "unassessed_event_references": ai_result.get(
+                "unassessed_event_references", []
+            ),
+            "limitations": ai_result.get("limitations", []),
+        },
+    }
+
+    # Step 7: Determine final investigation status.
+    status = (
+        "COMPLETED"
+        if ai_status == "COMPLETED"
+        else "PARTIAL"
+    )
+
+    # Step 8: Preserve sanitized evidence from complete or partial results.
+    evidence = (
+        ai_result.get("evidence")
+        if ai_status in {"COMPLETED", "PARTIAL"}
+        else None
+    )
+
     return build_investigation_result(
         alert=alert,
-        findings=all_findings,
-        events=matched_events,
-        evidence_strengths=all_evidence_strengths,
-        recommended_actions=recommended_actions,
-        details={
-            "selected_analyzers": [
-                analyzer.__name__
-                for analyzer in selected_analyzers
-            ],
-            "analyzer_results": analyzer_results,
-            "llm_investigation": llm_details,
-        },
+        findings=findings,
+        events=related_events,
+        evidence_strengths=evidence_strengths,
+        recommended_actions=(
+            ai_result.get("recommended_actions", [])
+            if ai_status in {"COMPLETED", "PARTIAL"}
+            else []
+        ),
+        details=details,
         status=status,
         evidence=evidence,
     )

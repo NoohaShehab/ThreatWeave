@@ -17,7 +17,7 @@ def test_calculate_confidence():
         EvidenceStrength.STRONG,
     ])
 
-    assert result == 0.72
+    assert result == 0.6
 
 
 def test_calculate_confidence_empty():

@@ -1,21 +1,45 @@
 
-from datetime import datetime, timezone
-from ipaddress import ip_address, AddressValueError
+from typing import Any
+from datetime import datetime, timezone, timedelta
+from ipaddress import ip_address
 from urllib.parse import urlsplit
 
 from app.modules.agents.web.data.Http_events import DUMMY_HTTP_EVENTS
 from app.schemas.alerts import AlertSchema
 
+
+# Event correlation configuration
+CORRELATION_WINDOW_MINUTES = 5
+MAX_RELATED_EVENTS = 100
+
+
+def _get_source(source_events: list[dict] | None) -> list[dict]:
+    source = (
+        DUMMY_HTTP_EVENTS
+        if source_events is None
+        else source_events
+    )
+
+    if not isinstance(source, list):
+        raise ValueError("source_events must be a list.")
+
+    return [event for event in source if isinstance(event, dict)]
+
+
 def _validate_text(value: str, field_name: str) -> str:
     if not isinstance(value, str) or not value.strip():
         raise ValueError(f"{field_name} must be a non-empty string.")
+
     return value.strip()
 
 
 def _parse_datetime(value: str | datetime) -> datetime:
     if isinstance(value, str):
         try:
-            value = datetime.fromisoformat(value.replace("Z", "+00:00"))
+            value = datetime.fromisoformat(
+                value.replace("Z", "+00:00")
+            )
+
         except ValueError:
             raise ValueError("Invalid datetime format.")
 
@@ -24,6 +48,7 @@ def _parse_datetime(value: str | datetime) -> datetime:
 
     if value.tzinfo is None:
         raise ValueError("Datetime must include a timezone.")
+
     return value.astimezone(timezone.utc)
 
 
@@ -34,17 +59,16 @@ def _get_event_timestamp(event: dict) -> datetime | None:
         return None
 
 
-# -------------------------
-# 1. Get Event by ID
-# -------------------------
-
-def get_event_by_id(event_id: str) -> dict | None:
+def get_event_by_id(
+    event_id: str,
+    source_events: list[dict] | None = None,
+) -> dict | None:
     event_id = _validate_text(event_id, "event_id")
+    events = _get_source(source_events)
 
     matches = [
-        event for event in DUMMY_HTTP_EVENTS
-        if isinstance(event, dict)
-        and event.get("event_id") == event_id
+        event for event in events
+        if event.get("event_id") == event_id
     ]
 
     if len(matches) > 1:
@@ -53,44 +77,53 @@ def get_event_by_id(event_id: str) -> dict | None:
     return matches[0] if matches else None
 
 
-# -------------------------
-# 2. Get Multiple Events by IDs
-# -------------------------
-
-def get_events_by_ids(event_ids: list[str]) -> dict:
+def get_events_by_ids(
+    event_ids: list[str],
+    source_events: list[dict] | None = None,
+) -> dict:
     if not isinstance(event_ids, list):
         raise ValueError("event_ids must be a list.")
 
-    validated_ids = []
+    validated_ids = [
+        _validate_text(event_id, "event_id")
+        for event_id in event_ids
+    ]
 
-    for event_id in event_ids:
-        validated_ids.append(_validate_text(event_id, "event_id"))
-
-    # Remove duplicate requested IDs while preserving order
     validated_ids = list(dict.fromkeys(validated_ids))
+    events = _get_source(source_events)
 
-    events = []
-    missing_ids = []
+    events_by_id = {}
+
+    for event in events:
+        event_id = event.get("event_id")
+
+        if isinstance(event_id, str):
+            if event_id in events_by_id:
+                raise ValueError(f"Duplicate event ID: {event_id}")
+
+            events_by_id[event_id] = event
+
+    matched = []
+    missing = []
 
     for event_id in validated_ids:
-        event = get_event_by_id(event_id)
+        event = events_by_id.get(event_id)
 
         if event is None:
-            missing_ids.append(event_id)
+            missing.append(event_id)
         else:
-            events.append(event)
+            matched.append(event)
 
     return {
-        "events": events,
-        "missing_ids": missing_ids
+        "events": matched,
+        "missing_ids": missing,
     }
 
 
-# -------------------------
-# 3. Get Events by Source IP
-# -------------------------
-
-def get_events_by_source_ip(source_ip: str) -> list[dict]:
+def get_events_by_source_ip(
+    source_ip: str,
+    source_events: list[dict] | None = None,
+) -> list[dict]:
     source_ip = _validate_text(source_ip, "source_ip")
 
     try:
@@ -100,10 +133,7 @@ def get_events_by_source_ip(source_ip: str) -> list[dict]:
 
     results = []
 
-    for event in DUMMY_HTTP_EVENTS:
-        if not isinstance(event, dict):
-            continue
-
+    for event in _get_source(source_events):
         try:
             event_ip = ip_address(event.get("source_ip", ""))
         except ValueError:
@@ -114,17 +144,18 @@ def get_events_by_source_ip(source_ip: str) -> list[dict]:
 
     return sorted(
         results,
-        key=lambda event: _get_event_timestamp(event) or datetime.min.replace(tzinfo=timezone.utc)
+        key=lambda event: (
+            _get_event_timestamp(event)
+            or datetime.min.replace(tzinfo=timezone.utc)
+        ),
     )
 
 
-# -------------------------
-# 4. Get Events by Endpoint
-# -------------------------
-
-def get_events_by_endpoint(endpoint: str) -> list[dict]:
+def get_events_by_endpoint(
+    endpoint: str,
+    source_events: list[dict] | None = None,
+) -> list[dict]:
     endpoint = _validate_text(endpoint, "endpoint")
-
     path = urlsplit(endpoint).path
 
     if not path.startswith("/"):
@@ -132,10 +163,7 @@ def get_events_by_endpoint(endpoint: str) -> list[dict]:
 
     results = []
 
-    for event in DUMMY_HTTP_EVENTS:
-        if not isinstance(event, dict):
-            continue
-
+    for event in _get_source(source_events):
         request = event.get("request")
 
         if not isinstance(request, dict):
@@ -146,23 +174,17 @@ def get_events_by_endpoint(endpoint: str) -> list[dict]:
         if not isinstance(url, str):
             continue
 
-        event_path = urlsplit(url).path
-
-        if event_path == path:
+        if urlsplit(url).path == path:
             results.append(event)
 
     return results
 
 
-# -------------------------
-# 5. Get Events by Time Range
-# -------------------------
-
 def get_events_by_time_range(
     start_time: str | datetime,
-    end_time: str | datetime
+    end_time: str | datetime,
+    source_events: list[dict] | None = None,
 ) -> list[dict]:
-
     start = _parse_datetime(start_time)
     end = _parse_datetime(end_time)
 
@@ -171,74 +193,229 @@ def get_events_by_time_range(
 
     results = []
 
-    for event in DUMMY_HTTP_EVENTS:
-        if not isinstance(event, dict):
-            continue
-
+    for event in _get_source(source_events):
         timestamp = _get_event_timestamp(event)
 
-        if timestamp is None:
-            continue
-
-        if start <= timestamp <= end:
+        if timestamp is not None and start <= timestamp <= end:
             results.append(event)
 
     return sorted(
         results,
-        key=lambda event: _get_event_timestamp(event)
+        key=lambda event: _get_event_timestamp(event),
     )
 
 
-# -------------------------
-# 6. Get Events by Target
-# -------------------------
-
-def get_events_by_target(target: str) -> list[dict]:
+def get_events_by_target(
+    target: str,
+    source_events: list[dict] | None = None,
+) -> list[dict]:
     target = _validate_text(target, "target")
 
     return [
-        event for event in DUMMY_HTTP_EVENTS
-        if isinstance(event, dict)
-        and event.get("target") == target
+        event
+        for event in _get_source(source_events)
+        if event.get("target") == target
     ]
 
 
-# -------------------------
-# 7. Get Related Events for an Alert
-# -------------------------
+def _matches_source_ip(
+    event_source_ip: Any,
+    alert_source_ip: Any,
+) -> bool:
+    if event_source_ip is None or alert_source_ip is None:
+        return False
+    event_str = str(event_source_ip).strip()
+    alert_str = str(alert_source_ip).strip()
+    if not event_str or not alert_str:
+        return False
+    if event_str == alert_str:
+        return True
+    try:
+        return ip_address(event_str) == ip_address(alert_str)
+    except ValueError:
+        return False
 
-def get_related_events(alert: AlertSchema) -> list[dict]:
+
+def _matches_target(alert: AlertSchema, event: dict) -> bool:
+    alert_target = getattr(alert, "target", None)
+    if alert_target is None:
+        return True
+
+    alert_ip = str(alert_target.ip) if getattr(alert_target, "ip", None) is not None else None
+    alert_asset = alert_target.asset if getattr(alert_target, "asset", None) is not None else None
+
+    # Missing target on alert: no target filter
+    if alert_ip is None and alert_asset is None:
+        return True
+
+    event_target = event.get("target")
+    event_target_ip = event.get("target_ip") or event.get("destination_ip")
+    event_target_asset = event.get("target_asset")
+
+    event_target_id = None
+    if isinstance(event_target, dict):
+        if not event_target_ip and event_target.get("ip"):
+            event_target_ip = event_target.get("ip")
+        if not event_target_asset and event_target.get("asset"):
+            event_target_asset = event_target.get("asset")
+    elif isinstance(event_target, str):
+        event_target_id = event_target.strip()
+
+    event_ips = set()
+    event_assets = set()
+
+    if event_target_ip and isinstance(event_target_ip, str):
+        try:
+            event_ips.add(str(ip_address(event_target_ip.strip())))
+        except ValueError:
+            pass
+
+    if event_target_asset and isinstance(event_target_asset, str):
+        event_assets.add(event_target_asset.strip())
+
+    if event_target_id:
+        try:
+            event_ips.add(str(ip_address(event_target_id)))
+        except ValueError:
+            event_assets.add(event_target_id)
+
+    # Reject if event target explicitly conflicts with alert target
+    if alert_ip is not None and event_ips:
+        if alert_ip not in event_ips:
+            return False
+
+    if alert_asset is not None and event_assets:
+        if alert_asset not in event_assets:
+            return False
+
+    # Check match against available alert target fields
+    matched = False
+    if alert_ip is not None and alert_ip in event_ips:
+        matched = True
+    if alert_asset is not None and alert_asset in event_assets:
+        matched = True
+    if event_target_id:
+        if alert_asset is not None and event_target_id == alert_asset:
+            matched = True
+        if alert_ip is not None and event_target_id == alert_ip:
+            matched = True
+
+    return matched
+
+
+def get_related_events(
+    alert: AlertSchema,
+    source_events: list[dict] | None = None,
+) -> list[dict]:
     if not isinstance(alert, AlertSchema):
         raise ValueError("alert must be an AlertSchema object.")
 
-    evidence_ids = {
+    events = _get_source(source_events)
+
+    alert_timestamp = _parse_datetime(alert.timestamp)
+
+    time_delta = timedelta(
+        minutes=CORRELATION_WINDOW_MINUTES
+    )
+
+    window_start = alert_timestamp - time_delta
+    window_end = alert_timestamp + time_delta
+
+    evidence_ids = [
         item for item in alert.evidence
         if isinstance(item, str)
+    ]
+
+    evidence_priority = {
+        event_id: index
+        for index, event_id in enumerate(evidence_ids)
     }
 
-    source_ip = str(alert.source.ip)
-    target = alert.target.asset
+    explicit_events = []
+    correlated_events = []
 
-    related_events = []
+    seen_ids = set()
+    seen_objects = set()
 
-    for event in DUMMY_HTTP_EVENTS:
-        if not isinstance(event, dict):
+    for event in events:
+        event_id = event.get("event_id")
+
+        # Skip duplicate event IDs.
+        if isinstance(event_id, str):
+            if event_id in seen_ids:
+                continue
+        else:
+            object_identity = id(event)
+
+            if object_identity in seen_objects:
+                continue
+
+        explicitly_referenced = (
+            isinstance(event_id, str)
+            and event_id in evidence_priority
+        )
+
+        if explicitly_referenced:
+            seen_ids.add(event_id)
+            explicit_events.append(event)
             continue
 
-        # Events explicitly referenced by the alert
-        if event.get("event_id") in evidence_ids:
-            related_events.append(event)
+        alert_source_ip = (
+            alert.source.ip if getattr(alert, "source", None) is not None else None
+        )
+        if not _matches_source_ip(event.get("source_ip"), alert_source_ip):
             continue
 
-        # Events from the same source and target
-        if (
-            event.get("source_ip") == source_ip
-            and (target is None or event.get("target") == target)
-        ):
-            related_events.append(event)
+        if not _matches_target(alert, event):
+            continue
 
+        event_timestamp = _get_event_timestamp(event)
+
+        # Correlated events require a valid timestamp.
+        if event_timestamp is None:
+            continue
+
+        if not window_start <= event_timestamp <= window_end:
+            continue
+
+        if isinstance(event_id, str):
+            seen_ids.add(event_id)
+        else:
+            seen_objects.add(id(event))
+
+        distance = abs(
+            (event_timestamp - alert_timestamp).total_seconds()
+        )
+
+        correlated_events.append(
+            (distance, event_timestamp, event)
+        )
+
+    # Explicit evidence keeps its original evidence order.
+    explicit_events.sort(
+        key=lambda event: evidence_priority[event["event_id"]]
+    )
+
+    # Select correlated events closest to the alert first.
+    correlated_events.sort(
+        key=lambda item: (item[0], item[1])
+    )
+
+    selected_events = explicit_events[:MAX_RELATED_EVENTS]
+
+    remaining_slots = MAX_RELATED_EVENTS - len(selected_events)
+
+    if remaining_slots > 0:
+        selected_events.extend(
+            event
+            for _, _, event in correlated_events[:remaining_slots]
+        )
+
+    # Return the selected events chronologically.
     return sorted(
-        related_events,
-        key=lambda event: _get_event_timestamp(event)
-        or datetime.min.replace(tzinfo=timezone.utc)
+        selected_events,
+        key=lambda event: (
+            _get_event_timestamp(event)
+            or datetime.min.replace(tzinfo=timezone.utc)
+        ),
     )
