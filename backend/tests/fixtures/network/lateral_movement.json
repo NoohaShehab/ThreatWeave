@@ -1,0 +1,56 @@
+[
+  {
+    "event_id": "lateral-001",
+    "timestamp": "2026-11-20T15:55:10Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.20",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "lateral-002",
+    "timestamp": "2026-11-20T15:56:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.30",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  },
+  {
+    "event_id": "lateral-003",
+    "timestamp": "2026-11-20T15:56:45Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.40",
+    "destination_port": 3389,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "lateral-004",
+    "timestamp": "2026-11-20T15:57:30Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.50",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "REJ"
+  },
+  {
+    "event_id": "lateral-005",
+    "timestamp": "2026-11-20T15:58:20Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.60",
+    "destination_port": 3389,
+    "protocol": "tcp",
+    "connection_state": "SF"
+  },
+  {
+    "event_id": "lateral-006",
+    "timestamp": "2026-11-20T15:59:10Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "192.168.1.70",
+    "destination_port": 445,
+    "protocol": "tcp",
+    "connection_state": "S0"
+  }
+]

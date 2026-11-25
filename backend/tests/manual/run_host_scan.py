@@ -9,27 +9,26 @@ from app.modules.agents.network.repository import DummyNetworkRepository
 
 def main():
     fixture_path = (
-        Path(__file__).resolve().parents[4]
-        / "tests"
+        Path(__file__).resolve().parents[1]
         / "fixtures"
         / "network"
-        / "suspicious_connections.json"
+        / "host_scan.json"
     )
 
     repository = DummyNetworkRepository(fixture_path)
 
     alert = AlertSchema(
-        alert_id="ALT-SUSP-001",
-        rule_id="RULE-SUSPICIOUS-CONNECTION",
+        alert_id="ALT-HOST-001",
+        rule_id="RULE-HOST-SCAN",
         rule_type="network",
-        alert_type="suspicious_connection",
+        alert_type="host_scan",
         severity="medium",
         timestamp=datetime(
-            2026, 11, 20, 12, 0, 5,
+            2026, 11, 20, 11, 0, 10,
             tzinfo=timezone.utc,
         ),
         source=Source(ip="192.0.2.10"),
-        target=Target(ip="192.0.2.20"),
+        target=Target(ip="192.0.2.21"),
     )
 
     result = investigate_network(
@@ -37,7 +36,7 @@ def main():
         repository=repository,
     )
 
-    print("\n=== INVESTIGATION RESULT ===")
+    print("\n=== HOST SCAN INVESTIGATION RESULT ===")
     print(result.model_dump_json(indent=2))
 
 
