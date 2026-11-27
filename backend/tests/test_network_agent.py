@@ -18,6 +18,8 @@ from app.modules.agents.network.exceptions import (
     NetworkEvidenceError,
     NetworkLLMError,
     NetworkToolLimitError,
+    NetworkToolArgumentError,
+    NetworkToolExecutionError,
 )
 
 FIXTURE_DIR = (
@@ -433,3 +435,448 @@ def test_agent_investigates_suspicious_connections():
             "susp-002",
             "susp-003",
         }
+
+
+def test_agent_investigates_unusual_traffic():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "unusual_traffic.json"
+    )
+
+    mock_llm = make_mock_llm([
+        "get_traffic_rate_statistics",
+        "search_source_connections",
+    ])
+
+    alert = make_alert(
+        alert_type="unusual_traffic",
+        timestamp=datetime(
+            2026, 11, 20, 12, 0,
+            tzinfo=timezone.utc,
+        ),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-traffic-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-traffic-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "unusual_traffic"
+
+        # Only current-window events are included as raw evidence.
+        assert {
+            event["event_id"]
+            for event in kwargs["events"]
+        } == {
+            "traffic-003",
+            "traffic-004",
+            "traffic-005",
+            "traffic-006",
+        }
+        assert {
+            event["event_id"]
+            for event in kwargs["baseline_events"]
+        } == {
+            "traffic-001",
+            "traffic-002",
+        }
+
+        stats = kwargs["stats"]
+
+        assert stats["total_connections"] == 4
+
+        rate_stats = stats["tool_statistics"][
+            "get_traffic_rate_statistics"
+        ]
+
+        assert rate_stats["baseline_connections"] == 2
+        assert rate_stats["current_connections"] == 4
+        assert rate_stats["rate_ratio"] == 2.0
+
+
+
+def test_agent_ignores_llm_supplied_tool_arguments():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+
+    mock_llm = make_mock_llm([])
+
+    mock_llm.bind_tools.return_value.invoke.side_effect = [
+        AIMessage(
+            content="",
+            tool_calls=[
+                {
+                    "name": "search_network_connections",
+                    "args": {
+                        "source_ip": "203.0.113.99",
+                        "destination_ip": "203.0.113.88",
+                    },
+                    "id": "call-untrusted-args",
+                }
+            ],
+        ),
+        AIMessage(
+            content="Investigation finished.",
+        ),
+    ]
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-result"
+
+        result = investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-result"
+
+        events = mock_report.call_args.kwargs["events"]
+
+        assert len(events) == 6
+        assert all(
+            event["source_ip"] == "192.0.2.10"
+            and event["destination_ip"] == "192.0.2.20"
+            for event in events
+        )
+
+
+def test_agent_converts_unexpected_tool_failure():
+    repository = MagicMock()
+    repository.search_connections.side_effect = (
+        RuntimeError("repository unavailable")
+    )
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+    ])
+
+    with pytest.raises(
+        NetworkToolExecutionError,
+        match="failed unexpectedly",
+    ):
+        investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+
+def test_agent_enforces_total_tool_call_limit(monkeypatch):
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "port_scan.json"
+    )
+    mock_llm = MagicMock()
+    mock_llm.bind_tools.return_value.invoke.return_value = AIMessage(
+        content="",
+        tool_calls=[
+            {
+                "name": "search_network_connections",
+                "args": {},
+                "id": "call-1",
+            },
+            {
+                "name": "get_port_statistics",
+                "args": {},
+                "id": "call-2",
+            },
+        ],
+    )
+    monkeypatch.setenv(
+        "NETWORK_LLM_MAX_TOOL_CALLS",
+        "1",
+    )
+
+    with pytest.raises(
+        NetworkToolLimitError,
+        match="Maximum network tool calls reached",
+    ):
+        investigate_network(
+            alert=make_alert(),
+            repository=repository,
+            llm=mock_llm,
+        )
+
+
+def test_agent_investigates_possible_exfiltration():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "possible_exfiltration.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-EXFIL-001",
+        rule_id="RULE-EXFIL",
+        rule_type="network",
+        alert_type="possible_exfiltration",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 14, 0, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.50"),
+    )
+
+    mock_llm = make_mock_llm([
+        "get_outbound_byte_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-exfil-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-exfil-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "possible_exfiltration"
+
+        assert [
+            event["event_id"]
+            for event in kwargs["events"]
+        ] == [
+            "exfil-003",
+            "exfil-004",
+            "exfil-005",
+            "exfil-006",
+        ]
+
+        assert [
+            event["event_id"]
+            for event in kwargs["baseline_events"]
+        ] == [
+            "exfil-001",
+            "exfil-002",
+        ]
+
+        assert all(
+            event["_evidence_scope"]
+            == "source_external_destinations"
+            for event in kwargs["events"]
+        )
+
+        byte_stats = kwargs["stats"]["tool_statistics"][
+            "get_outbound_byte_statistics"
+        ]
+
+        assert byte_stats["baseline_outbound_bytes"] == 250_000
+        assert byte_stats["current_outbound_bytes"] == 10_000_000
+        assert byte_stats["volume_ratio"] == 40.0
+
+
+def test_exfiltration_requires_byte_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "possible_exfiltration.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-EXFIL-001",
+        rule_id="RULE-EXFIL",
+        rule_type="network",
+        alert_type="possible_exfiltration",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 14, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.50"),
+    )
+
+    # The LLM selects a search tool, but not the byte statistics tool.
+    mock_llm = make_mock_llm([
+        "search_source_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        with pytest.raises(
+            NetworkEvidenceError,
+            match="Outbound byte statistics are required",
+        ):
+            investigate_network(
+                alert=alert,
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        mock_report.assert_not_called()
+
+def test_agent_investigates_lateral_movement():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "lateral_movement.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-LATERAL-001",
+        rule_id="RULE-LATERAL",
+        rule_type="network",
+        alert_type="lateral_movement",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 16, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="192.168.1.20"),
+    )
+
+    mock_llm = make_mock_llm([
+        "get_internal_lateral_statistics",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-lateral-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-lateral-result"
+
+        kwargs = mock_report.call_args.kwargs
+        assert kwargs["alert_type"] == "lateral_movement"
+
+        assert {
+            event["event_id"] for event in kwargs["events"]
+        } == {
+            "lateral-001",
+            "lateral-002",
+            "lateral-003",
+            "lateral-004",
+            "lateral-005",
+            "lateral-006",
+        }
+
+        assert all(
+            event["_evidence_scope"] == "source_internal_smb_rdp"
+            for event in kwargs["events"]
+        )
+
+        lateral_stats = kwargs["stats"]["tool_statistics"][
+            "get_internal_lateral_statistics"
+        ]
+
+        assert lateral_stats["connection_count"] == 6
+        assert lateral_stats["unique_internal_destination_count"] == 6
+
+
+def test_lateral_movement_requires_internal_statistics():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "lateral_movement.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-LATERAL-001",
+        rule_id="RULE-LATERAL",
+        rule_type="network",
+        alert_type="lateral_movement",
+        severity="medium",
+        timestamp=datetime(
+            2026, 11, 20, 16, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="192.168.1.20"),
+    )
+
+    mock_llm = make_mock_llm([
+        "search_source_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        with pytest.raises(
+            NetworkEvidenceError,
+            match="Internal lateral statistics are required",
+        ):
+            investigate_network(
+                alert=alert,
+                repository=repository,
+                llm=mock_llm,
+            )
+
+        mock_report.assert_not_called()
+
+def test_agent_normal_traffic_collects_all_source_connections():
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "normal_traffic.json"
+    )
+
+    alert = AlertSchema(
+        alert_id="ALT-NORMAL-001",
+        rule_id="RULE-NORMAL",
+        rule_type="network",
+        alert_type="normal_traffic",
+        severity="low",
+        timestamp=datetime(
+            2026, 11, 20, 17, 0,
+            tzinfo=timezone.utc,
+        ),
+        source=Source(ip="192.168.1.10"),
+        target=Target(ip="203.0.113.10"),
+    )
+
+    # Simulate the LLM selecting a source-target-only tool.
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+    ])
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-normal-result"
+
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+        assert result == "mock-normal-result"
+
+        kwargs = mock_report.call_args.kwargs
+
+        assert kwargs["alert_type"] == "normal_traffic"
+
+        assert {
+            event["event_id"]
+            for event in kwargs["events"]
+        } == {
+            "normal-001",
+            "normal-002",
+            "normal-003",
+        }
+
+        assert all(
+            event["_evidence_scope"] == "source_wide"
+            for event in kwargs["events"]
+        )
+
+        assert kwargs["stats"]["total_connections"] == 3
+        assert kwargs["stats"]["unique_destination_count"] == 3
