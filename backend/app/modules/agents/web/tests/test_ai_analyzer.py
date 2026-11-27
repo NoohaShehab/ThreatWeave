@@ -57,11 +57,13 @@ def create_ai_response(references=None):
             {
                 "event_reference": reference,
                 "verdict": "suspicious",
+                "confidence": 0.85,
                 "indicators": ["Suspicious SQL payload"],
                 "reasoning": "The request contains suspicious SQL syntax.",
             }
             for reference in references
         ],
+        "overall_confidence": 0.85,
         "summary": "Suspicious HTTP activity was observed.",
         "attack_assessment": "Possible SQL injection attempt.",
         "attack_chain": [

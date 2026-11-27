@@ -7,6 +7,7 @@ from langchain_core.messages import HumanMessage, SystemMessage
 
 from app.modules.agents.web.llm import build_web_llm
 from app.modules.agents.web.services.evidence import build_evidence
+from app.modules.agents.web.services.confidence import validate_confidence
 from app.schemas.alerts import AlertSchema
 
 
@@ -84,10 +85,12 @@ Return ONLY valid JSON with this exact structure:
         {
             "event_reference": "event-0",
             "verdict": "suspicious",
+            "confidence": 0.85,
             "indicators": ["Observed indicator"],
             "reasoning": "Evidence-based explanation"
         }
     ],
+    "overall_confidence": 0.85,
     "summary": "Short investigation summary",
     "attack_assessment": "Overall assessment of the activity",
     "attack_chain": [
@@ -101,6 +104,16 @@ Return ONLY valid JSON with this exact structure:
         "What cannot be concluded from available evidence"
     ]
 }
+
+Confidence instructions:
+- For each event assessment, provide a numeric "confidence" from 0.0 to 1.0 (or categorical: HIGH, MEDIUM, LOW, INCONCLUSIVE).
+- Provide "overall_confidence" as a numeric value from 0.0 to 1.0 (or categorical: HIGH, MEDIUM, LOW, INCONCLUSIVE).
+- Confidence represents Analytical Confidence: how strongly the available evidence supports your assessment, regardless of whether the activity is benign, suspicious, or inconclusive.
+- Confidence is NOT attack severity or threat probability. A benign event with clear normal evidence MUST receive HIGH confidence.
+- Use lower confidence when evidence is incomplete, ambiguous, truncated, or indirect.
+- Use higher confidence only when clear, direct, and consistent evidence supports the conclusion.
+- Do not use confidence as a substitute for evidence or reasoning.
+- Do not return confidence as a percentage, null, or boolean.
 
 Important:
 - Include one assessment for every supplied event when possible.
@@ -358,6 +371,20 @@ def _validate_string(value: Any, field_name: str) -> str:
     return value.strip()
 
 
+def _validate_confidence(value: Any, field_name: str) -> float:
+    """
+    Validate an LLM-provided analytical confidence score or categorical level.
+
+    Booleans are rejected explicitly because bool is a subclass of int.
+    """
+    try:
+        return validate_confidence(value)
+    except ValueError as exc:
+        raise ValueError(
+            f"{field_name} must be a numeric value between 0 and 1 or valid confidence level."
+        ) from exc
+
+
 def _validate_string_list(
     value: Any,
     field_name: str,
@@ -382,6 +409,7 @@ def _validate_ai_response(
 ) -> dict:
     required_fields = [
         "assessments",
+        "overall_confidence",
         "summary",
         "attack_assessment",
         "attack_chain",
@@ -395,6 +423,11 @@ def _validate_ai_response(
             raise ValueError(
                 f"Missing AI response field: {field}"
             )
+
+    overall_confidence = _validate_confidence(
+        data["overall_confidence"],
+        "overall_confidence",
+    )
 
     summary = _validate_string(
         data["summary"],
@@ -463,6 +496,11 @@ def _validate_ai_response(
         }:
             raise ValueError("Invalid AI verdict.")
 
+        confidence = _validate_confidence(
+            assessment.get("confidence"),
+            f"assessments[{reference}].confidence",
+        )
+
         indicators = _validate_string_list(
             assessment.get("indicators"),
             "indicators",
@@ -478,6 +516,7 @@ def _validate_ai_response(
         validated_assessments.append({
             "event_reference": reference,
             "verdict": verdict,
+            "confidence": confidence,
             "indicators": indicators,
             "reasoning": reasoning,
         })
@@ -500,6 +539,7 @@ def _validate_ai_response(
 
     return {
         "assessments": validated_assessments,
+        "overall_confidence": overall_confidence,
         "summary": summary,
         "attack_assessment": attack_assessment,
         "attack_chain": attack_chain,
@@ -563,6 +603,7 @@ def analyze_events_with_ai(
                 "No valid HTTP events were available."
             ],
             "assessment_status": "SKIPPED",
+            "overall_confidence": None,
             "unassessed_event_references": [],
         }
 

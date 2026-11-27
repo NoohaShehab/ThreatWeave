@@ -1,32 +1,10 @@
 import pytest
 from app.modules.agents.web.data.alerts import DUMMY_ALERTS
 from app.modules.agents.web.data.Http_events import DUMMY_HTTP_EVENTS
-from app.modules.agents.web.services.confidence import (
-    EvidenceStrength,
-    calculate_confidence,
-)
 from app.modules.agents.web.services.evidence import build_evidence
 from app.modules.agents.web.services.investigation import (
     build_investigation_result,
 )
-
-
-def test_calculate_confidence():
-    result = calculate_confidence([
-        EvidenceStrength.WEAK,
-        EvidenceStrength.STRONG,
-    ])
-
-    assert result == 0.6
-
-
-def test_calculate_confidence_empty():
-    assert calculate_confidence([]) == 0.0
-
-
-def test_calculate_confidence_invalid_strength():
-    with pytest.raises(ValueError):
-        calculate_confidence(["invalid"])
 
 
 def test_build_evidence():
@@ -62,7 +40,7 @@ def test_build_investigation_result():
         alert=alert,
         findings=["SQL_INJECTION_ATTEMPT"],
         events=[DUMMY_HTTP_EVENTS[0]],
-        evidence_strengths=[EvidenceStrength.STRONG],
+        confidence=0.6,
         recommended_actions=["Review suspicious request"],
         details={"attack_type": "SQL_INJECTION"},
     )
@@ -74,7 +52,7 @@ def test_build_investigation_result():
     assert result.confidence == 0.6
     assert len(result.evidence) == 1
     assert result.details["attack_type"] == "SQL_INJECTION"
-
+    
 
 def test_build_investigation_result_invalid_alert():
     with pytest.raises(ValueError):
@@ -82,5 +60,5 @@ def test_build_investigation_result_invalid_alert():
             alert="invalid",
             findings=[],
             events=[],
-            evidence_strengths=[],
+            confidence=0.5,
         )

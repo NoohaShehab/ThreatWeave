@@ -1,11 +1,13 @@
 
 from datetime import datetime, timezone
 from unittest.mock import patch
+import logging
 
 import pytest
 
 from app.schemas.alerts import AlertSchema
 from app.modules.agents.web.agent import investigate_web_alert
+
 
 TEST_TIMESTAMP = datetime(2026, 11, 22, 0, 0, tzinfo=timezone.utc)
 
@@ -47,23 +49,28 @@ def create_event(
             "headers": {},
         },
     }
+
+
 def create_ai_result(
     status="COMPLETED",
     assessments=None,
     evidence=None,
+    overall_confidence=0.3,
 ):
     return {
         "status": status,
-        "assessments": assessments or [
+        "overall_confidence": overall_confidence,
+        "assessments": assessments if assessments is not None else [
             {
                 "event_reference": "event-0",
                 "verdict": "suspicious",
+                "confidence": 0.3,
                 "indicators": ["Suspicious SQL payload"],
                 "reasoning": "The request contains suspicious SQL syntax.",
             }
         ],
         "matched_event_indices": [0],
-        "evidence": evidence or [
+        "evidence": evidence if evidence is not None else [
             {
                 "event_id": "EVENT-001",
                 "request": {
@@ -97,7 +104,6 @@ def test_investigates_alert_using_ai_once():
         "app.modules.agents.web.agent.analyze_events_with_ai",
         return_value=fake_result,
     ) as mock_ai:
-
         result = investigate_web_alert(alert, [event])
 
     assert result.agent_id == "WEB"
@@ -127,7 +133,6 @@ def test_ai_receives_only_related_events():
         "app.modules.agents.web.agent.analyze_events_with_ai",
         return_value=create_ai_result(),
     ) as mock_ai:
-
         investigate_web_alert(
             alert,
             [related_event, unrelated_event],
@@ -157,7 +162,6 @@ def test_explicit_alert_evidence_is_retrieved():
         "app.modules.agents.web.agent.analyze_events_with_ai",
         return_value=create_ai_result(),
     ) as mock_ai:
-
         investigate_web_alert(
             alert,
             [referenced_event, unrelated_event],
@@ -274,7 +278,6 @@ def test_no_related_events_skips_ai_investigation():
     with patch(
         "app.modules.agents.web.agent.analyze_events_with_ai"
     ) as mock_ai:
-
         result = investigate_web_alert(
             alert,
             [unrelated_event],
@@ -284,28 +287,27 @@ def test_no_related_events_skips_ai_investigation():
 
     assert result.findings == []
     assert result.confidence == 0.0
-    assert result.status == "PARTIAL"
+    assert result.status == "SKIPPED"
 
 
 def test_ai_skipped_result_has_no_findings():
     alert = create_alert()
 
-    skipped_result = create_ai_result(
-        status="SKIPPED",
-        assessments=[],
-        evidence=[],
-    )
-
     with patch(
         "app.modules.agents.web.agent.analyze_events_with_ai",
-        return_value=skipped_result,
+        return_value=create_ai_result(
+            status="SKIPPED",
+            assessments=[],
+            evidence=[],
+            overall_confidence=None,
+        ),
     ):
         result = investigate_web_alert(
             alert,
-            [],
+            [create_event()],
         )
 
-    assert result.status == "PARTIAL"
+    assert result.status == "SKIPPED"
     assert result.findings == []
     assert result.confidence == 0.0
     assert result.recommended_actions == []
@@ -329,6 +331,7 @@ def test_events_must_be_dictionaries():
     with pytest.raises(ValueError):
         investigate_web_alert(alert, ["invalid event"])
 
+
 def test_ai_failure_returns_partial_result():
     alert = create_alert()
 
@@ -341,7 +344,7 @@ def test_ai_failure_returns_partial_result():
             [create_event()],
         )
 
-    assert result.status == "PARTIAL"
+    assert result.status == "FAILED"
     assert result.findings == []
     assert result.confidence == 0.0
     assert result.details["ai_investigation"]["status"] == "FAILED"
@@ -356,10 +359,12 @@ def test_benign_assessments_do_not_increase_confidence():
             {
                 "event_reference": "event-0",
                 "verdict": "benign",
+                "confidence": 0.3,
                 "indicators": [],
                 "reasoning": "No suspicious behavior found.",
             }
-        ]
+        ],
+        overall_confidence=0.0,
     )
 
     with patch(
@@ -374,6 +379,7 @@ def test_benign_assessments_do_not_increase_confidence():
     assert result.status == "COMPLETED"
     assert result.confidence == 0.0
 
+
 def test_ai_failure_preserves_sanitized_evidence():
     alert = create_alert()
     event = create_event()
@@ -384,10 +390,10 @@ def test_ai_failure_preserves_sanitized_evidence():
     ):
         result = investigate_web_alert(alert, [event])
 
-    assert result.status == "PARTIAL"
+    assert result.status == "FAILED"
     assert len(result.evidence) == 1
     assert result.evidence[0]["event_id"] == event["event_id"]
-   
+
 
 def test_partial_ai_result_preserves_valid_findings_and_evidence():
     alert = create_alert()
@@ -426,34 +432,33 @@ def test_partial_ai_result_preserves_valid_findings_and_evidence():
     assert ai_details["status"] == "PARTIAL"
     assert ai_details["assessment_status"] == "PARTIAL"
     assert ai_details["unassessed_event_references"] == ["event-1"]
-   
-    
 
 
 # ---------------------------------------------------------
 # Safe error handling and logging tests
 # ---------------------------------------------------------
 
-import logging
-
 
 def test_ai_investigation_failure_is_logged_with_context(caplog):
     alert = create_alert()
     event = create_event()
 
-    with caplog.at_level(logging.ERROR, logger="app.modules.agents.web.agent"):
+    with caplog.at_level(
+        logging.ERROR,
+        logger="app.modules.agents.web.agent",
+    ):
         with patch(
             "app.modules.agents.web.agent.analyze_events_with_ai",
             side_effect=RuntimeError("LLM API connection timed out"),
         ):
             result = investigate_web_alert(alert, [event])
 
-    assert result.status == "PARTIAL"
+    assert result.status == "FAILED"
     assert result.details["ai_investigation"]["status"] == "FAILED"
 
-    # Verify diagnostic context is logged
     assert len(caplog.records) >= 1
     log_record = caplog.records[0]
+
     assert log_record.levelno == logging.ERROR
     assert alert.alert_id in log_record.message
     assert "RuntimeError" in log_record.message
@@ -488,6 +493,7 @@ def test_ai_investigation_failure_never_logs_sensitive_telemetry(caplog):
             investigate_web_alert(alert, [sensitive_event])
 
     all_logs = caplog.text
+
     assert sensitive_cookie not in all_logs
     assert sensitive_auth not in all_logs
     assert sensitive_password not in all_logs
@@ -500,12 +506,99 @@ def test_ai_investigation_failure_does_not_expose_exception_to_consumer():
 
     with patch(
         "app.modules.agents.web.agent.analyze_events_with_ai",
-        side_effect=RuntimeError("Secret internal database connection failed: postgres://user:pass@10.0.0.99"),
+        side_effect=RuntimeError(
+            "Secret internal database connection failed: "
+            "postgres://user:pass@10.0.0.99"
+        ),
     ):
         result = investigate_web_alert(alert, [event])
 
-    assert result.status == "PARTIAL"
+    assert result.status == "FAILED"
+
     limitations = result.details["ai_investigation"]["limitations"]
-    assert limitations == ["AI investigation failed due to an internal error."]
+
+    assert limitations == [
+        "AI investigation failed due to an internal error."
+    ]
+
     assert "Secret internal database" not in str(result.model_dump())
     assert "postgres://" not in str(result.model_dump())
+
+
+# ---------------------------------------------------------
+# Analytical Confidence Tests at Agent Level
+# ---------------------------------------------------------
+
+def test_high_confidence_benign_investigation_preserves_high_confidence():
+    """Analytical confidence in a benign verdict must remain high when evidence is clear."""
+    alert = create_alert()
+    benign_ai_result = create_ai_result(
+        status="COMPLETED",
+        overall_confidence=0.85,
+        assessments=[
+            {
+                "event_reference": "event-0",
+                "verdict": "benign",
+                "confidence": 0.85,
+                "indicators": [],
+                "reasoning": "Standard legitimate browsing without malicious indicators.",
+            }
+        ],
+    )
+    benign_ai_result["summary"] = "Legitimate static request verified."
+    benign_ai_result["attack_assessment"] = "Clean web traffic."
+
+    with patch(
+        "app.modules.agents.web.agent.analyze_events_with_ai",
+        return_value=benign_ai_result,
+    ):
+        result = investigate_web_alert(alert, [create_event()])
+
+    assert result.status == "COMPLETED"
+    assert result.confidence == 0.85
+    assert result.details["ai_investigation"]["confidence_status"] == "AVAILABLE"
+
+
+def test_categorical_confidence_level_propagation():
+    """Categorical confidence level 'HIGH' propagates to 0.85 in final InvestigationResultSchema."""
+    alert = create_alert()
+    categorical_result = create_ai_result(
+        status="COMPLETED",
+        overall_confidence="HIGH",
+        assessments=[
+            {
+                "event_reference": "event-0",
+                "verdict": "suspicious",
+                "confidence": "HIGH",
+                "indicators": ["Clear SQL injection payload"],
+                "reasoning": "Verified attack evidence.",
+            }
+        ],
+    )
+
+    with patch(
+        "app.modules.agents.web.agent.analyze_events_with_ai",
+        return_value=categorical_result,
+    ):
+        result = investigate_web_alert(alert, [create_event()])
+
+    assert result.status == "COMPLETED"
+    assert result.confidence == 0.85
+    assert isinstance(result.confidence, float)
+    assert result.details["ai_investigation"]["confidence_status"] == "AVAILABLE"
+
+
+def test_invalid_confidence_in_completed_investigation_raises_value_error():
+    """Invalid confidence in COMPLETED investigation raises ValueError."""
+    alert = create_alert()
+    invalid_result = create_ai_result(
+        status="COMPLETED",
+        overall_confidence="SUPER_HIGH_UNKNOWN",
+    )
+
+    with patch(
+        "app.modules.agents.web.agent.analyze_events_with_ai",
+        return_value=invalid_result,
+    ):
+        with pytest.raises(ValueError):
+            investigate_web_alert(alert, [create_event()])

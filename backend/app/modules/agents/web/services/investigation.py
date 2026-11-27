@@ -1,22 +1,16 @@
-
 from uuid import uuid4
 from typing import Any
-
 from app.schemas.alerts import AlertSchema
 from app.schemas.investigations import InvestigationResultSchema
-
-from app.modules.agents.web.services.confidence import (
-    EvidenceStrength,
-    calculate_confidence,
-)
 from app.modules.agents.web.services.evidence import build_evidence
+from app.modules.agents.web.services.confidence import validate_confidence
 
 
 def build_investigation_result(
     alert: AlertSchema,
     findings: list[str],
     events: list[dict],
-    evidence_strengths: list[EvidenceStrength],
+    confidence: float,
     recommended_actions: list[str] | None = None,
     details: dict[str, Any] | None = None,
     status: str = "COMPLETED",
@@ -27,8 +21,8 @@ def build_investigation_result(
     if not isinstance(alert, AlertSchema):
         raise ValueError("alert must be an AlertSchema object.")
 
-    # Reuse prepared evidence when provided.
-    # Otherwise, build it here.
+    validated_confidence = validate_confidence(confidence)
+
     final_evidence = (
         evidence if evidence is not None
         else build_evidence(events)
@@ -41,7 +35,7 @@ def build_investigation_result(
         status=status,
         findings=findings,
         evidence=final_evidence,
-        confidence=calculate_confidence(evidence_strengths),
+        confidence=float(validated_confidence),
         recommended_actions=recommended_actions or [],
         details=details or {},
     )

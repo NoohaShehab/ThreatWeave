@@ -1,9 +1,5 @@
-
 import logging
 from typing import Any
-
-logger = logging.getLogger(__name__)
-
 from app.schemas.alerts import AlertSchema
 from app.schemas.investigations import InvestigationResultSchema
 from app.modules.agents.web.tools.event_tools import get_related_events
@@ -12,9 +8,9 @@ from app.modules.agents.web.services.investigation import (
     build_investigation_result,
 )
 from app.modules.agents.web.services.confidence import (
-    evaluate_investigation_strength,
+    calculate_investigation_confidence,
 )
-
+logger = logging.getLogger(__name__)
 
 def _validate_input(
     alert: AlertSchema,
@@ -90,6 +86,7 @@ def investigate_web_alert(
             ],
             "assessment_status": "SKIPPED",
             "unassessed_event_references": [],
+            "overall_confidence": None,
         }
 
     else:
@@ -102,13 +99,15 @@ def investigate_web_alert(
 
         except Exception as exc:
             logger.exception(
-                "AI investigation failed for alert_id=%s, alert_type=%s, rule_type=%s, event_count=%d: %s",
+                "AI investigation failed for alert_id=%s, "
+                "alert_type=%s, rule_type=%s, event_count=%d: %s",
                 getattr(alert, "alert_id", None),
                 getattr(alert, "alert_type", None),
                 getattr(alert, "rule_type", None),
                 len(related_events),
                 type(exc).__name__,
             )
+
             # Keep the agent operational if AI investigation fails.
             ai_result = {
                 "status": "FAILED",
@@ -125,6 +124,7 @@ def investigate_web_alert(
                 ],
                 "assessment_status": "FAILED",
                 "unassessed_event_references": [],
+                "overall_confidence": None,
             }
 
     ai_status = ai_result.get("status", "FAILED")
@@ -135,13 +135,7 @@ def investigate_web_alert(
     else:
         findings = []
 
-    # Step 5: Evaluate evidence strength.
-    evidence_strengths = evaluate_investigation_strength(
-        ai_result=ai_result,
-        events=related_events,
-    )
-
-    # Step 6: Build investigation details.
+    # Step 5: Build investigation details.
     details = {
         "alert_type": alert.alert_type,
         "rule_type": alert.rule_type,
@@ -167,13 +161,23 @@ def investigate_web_alert(
         },
     }
 
-    # Step 7: Determine final investigation status.
-    status = (
-        "COMPLETED"
-        if ai_status == "COMPLETED"
-        else "PARTIAL"
+    # Step 6: Calculate evidence-based analytical confidence.
+    confidence, confidence_status = calculate_investigation_confidence(
+        ai_result=ai_result,
+        total_supplied_events=len(related_events),
     )
 
+    details["ai_investigation"]["confidence_status"] = (
+        confidence_status
+    )
+    
+    
+    # Step 7: Determine final investigation status.
+    status = (
+        ai_status
+        if ai_status in {"COMPLETED", "PARTIAL", "FAILED", "SKIPPED"}
+        else "FAILED"
+    )
     # Step 8: Preserve sanitized evidence from complete or partial results.
     evidence = (
         ai_result.get("evidence")
@@ -181,11 +185,12 @@ def investigate_web_alert(
         else None
     )
 
+    # Step 9: Build final investigation result.
     return build_investigation_result(
         alert=alert,
         findings=findings,
         events=related_events,
-        evidence_strengths=evidence_strengths,
+        confidence=confidence,
         recommended_actions=(
             ai_result.get("recommended_actions", [])
             if ai_status in {"COMPLETED", "PARTIAL"}
