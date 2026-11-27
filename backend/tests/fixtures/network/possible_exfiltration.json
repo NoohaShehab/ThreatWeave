@@ -1,0 +1,63 @@
+
+[
+  {
+    "event_id": "exfil-001",
+    "timestamp": "2026-11-20T13:51:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 100000
+  },
+  {
+    "event_id": "exfil-002",
+    "timestamp": "2026-11-20T13:54:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 150000
+  },
+  {
+    "event_id": "exfil-003",
+    "timestamp": "2026-11-20T13:55:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 2000000
+  },
+  {
+    "event_id": "exfil-004",
+    "timestamp": "2026-11-20T13:56:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 3000000
+  },
+  {
+    "event_id": "exfil-005",
+    "timestamp": "2026-11-20T13:58:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 2500000
+  },
+  {
+    "event_id": "exfil-006",
+    "timestamp": "2026-11-20T13:59:00Z",
+    "source_ip": "192.168.1.10",
+    "destination_ip": "203.0.113.50",
+    "destination_port": 443,
+    "protocol": "tcp",
+    "connection_state": "SF",
+    "orig_bytes": 2500000
+  }
+]

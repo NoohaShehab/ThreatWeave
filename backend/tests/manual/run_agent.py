@@ -15,8 +15,7 @@ from app.modules.agents.network.repository import (
 def main():
     # Dummy logs for our current port-scan scenario
     fixture_path = (
-        Path(__file__).resolve().parents[4]
-        / "tests"
+        Path(__file__).resolve().parents[1]
         / "fixtures"
         / "network"
         / "port_scan.json"
