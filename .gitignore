@@ -229,5 +229,6 @@ frontend/build/
 frontend/coverage/
 
 .vscode/
+.zed/
+hidden/
 AGENTS.md
-Agentic_Ai_SIEM_Solution.md
