@@ -13,9 +13,10 @@ dependencies = [
     "pydantic>=2,<3",
     "langchain>=1,<2",
     "langchain-groq>=1.2.1",
-    "python-dotenv>=1.2.4",
-    "litellm>=1.111.0",
     "langchain-litellm>=0.11.2",
+    "litellm>=1.111.0",
+    "python-dotenv>=1.2.4",
+    "langgraph>=0.2,<2",
 ]
 
 [project.optional-dependencies]
