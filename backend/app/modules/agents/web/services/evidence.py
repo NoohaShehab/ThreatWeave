@@ -26,6 +26,11 @@ SENSITIVE_KEYS = {
     "credentials",
 }
 
+SENSITIVE_KEY_NAMES = {
+    item.replace("-", "_")
+    for item in SENSITIVE_KEYS
+}
+
 SENSITIVE_TEXT_PATTERN = re.compile(
     r"""(?ix)
     (
@@ -51,37 +56,63 @@ URL_SECRET_PATTERN = re.compile(
     r"password|secret|session_id|sessionid)=)[^&#\s]*"
 )
 
-# These patterns are used only to describe suspicious values
-# inside sensitive fields. They do NOT classify attacks.
+# These patterns identify suspicious attack indicators.
+# They do NOT confirm that an attack succeeded.
 SUSPICIOUS_VALUE_PATTERNS = {
     "sql_injection": (
-        re.compile(
-            r"(?i)\bunion\s+(?:all\s+)?select\b"
-        ),
-        re.compile(
-            r"(?i)\b(?:or|and)\s+['\"]?\w+['\"]?\s*="
-        ),
-        re.compile(
-            r"(?i)\b(?:sleep|benchmark)\s*\("
-        ),
-        re.compile(
-            r"(?i)(?:--|#)\s*$"
-        ),
+        re.compile(r"(?i)\bunion\s+(?:all\s+)?select\b"),
+        re.compile(r"(?i)\b(?:or|and)\s+['\"]?\w+['\"]?\s*="),
+        re.compile(r"(?i)\b(?:sleep|benchmark)\s*\("),
+        re.compile(r"(?i)(?:--|#)\s*$"),
         re.compile(
             r"(?i)['\"]\s*;\s*(?:select|insert|update|delete|drop)\b"
         ),
+        re.compile(r"(?i)\b(?:information_schema|xp_cmdshell)\b"),
     ),
+
+    "xss": (
+        re.compile(r"(?i)<\s*script\b"),
+        re.compile(r"(?i)javascript\s*:"),
+        re.compile(r"(?i)\bon\w+\s*=\s*['\"]?"),
+        re.compile(r"(?i)<\s*(?:iframe|svg|img)\b"),
+        re.compile(r"(?i)document\s*\.\s*cookie"),
+        re.compile(r"(?i)\b(?:alert|prompt|confirm)\s*\("),
+    ),
+
+    "path_traversal": (
+        re.compile(r"(?i)(?:\.\./|\.\.\\){1,}"),
+        re.compile(r"(?i)(?:%2e%2e)(?:%2f|%5c)"),
+        re.compile(r"(?i)(?:%252e%252e)(?:%252f|%255c)"),
+        re.compile(r"(?i)(?:\.\.%2f|\.\.%5c)"),
+    ),
+
+    "lfi": (
+        re.compile(
+            r"(?i)(?:/etc/passwd|/etc/shadow|/proc/self/environ)"
+        ),
+        re.compile(r"(?i)\bphp://(?:filter|input|expect)"),
+        re.compile(r"(?i)\bfile://"),
+        re.compile(r"(?i)\b(?:include|require)(?:_once)?\s*\("),
+    ),
+
     "command_injection": (
         re.compile(
             r"(?i)(?:;|&&|\|\|)\s*(?:whoami|id|uname|cat|"
             r"curl|wget|nc|netcat|bash|sh|powershell|cmd)\b"
         ),
-        re.compile(
-            r"(?i)\b(?:bash|sh|powershell|cmd)\s+-c\b"
-        ),
+        re.compile(r"(?i)\b(?:bash|sh|powershell|cmd)\s+-c\b"),
         re.compile(
             r"(?i)(?:\||;)\s*(?:whoami|id|uname|cat|curl|wget)\b"
         ),
+        re.compile(r"(?i)\$\([^)]*\)"),
+        re.compile(r"(?i)`[^`]+`"),
+    ),
+
+    "ssti": (
+        re.compile(r"\{\{.*?\}\}"),
+        re.compile(r"\$\{.*?\}"),
+        re.compile(r"<%.*?%>"),
+        re.compile(r"(?i)\b(?:__class__|__mro__|__subclasses__)\b"),
     ),
 }
 
@@ -90,6 +121,7 @@ def _normalize_key(key: Any) -> str:
     """Normalize field names for consistent sensitive-key matching."""
     if not isinstance(key, str):
         return ""
+
     return key.lower().replace("-", "_").strip()
 
 
@@ -100,23 +132,21 @@ def _is_sensitive_key(key: Any) -> bool:
     if not normalized:
         return False
 
-    if normalized in {
-        item.replace("-", "_")
-        for item in SENSITIVE_KEYS
-    }:
+    if normalized in SENSITIVE_KEY_NAMES:
         return True
 
     return any(
-        normalized.endswith("_" + item.replace("-", "_"))
-        for item in SENSITIVE_KEYS
+        normalized.endswith("_" + item)
+        for item in SENSITIVE_KEY_NAMES
     )
 
 
 def _get_suspicious_indicators(value: str) -> list[str]:
     """
-    Return conservative indicator names for suspicious sensitive values.
+    Return attack indicator names found in a value.
 
-    The original value is never returned by this function.
+    This function only identifies patterns.
+    It does not classify or confirm attacks.
     """
     indicators = []
 
@@ -129,8 +159,10 @@ def _get_suspicious_indicators(value: str) -> list[str]:
 
 def _redact_sensitive_value(value: Any) -> Any:
     """
-    Redact a sensitive value without losing safe metadata
-    when it contains recognizable suspicious patterns.
+    Redact sensitive values while preserving suspicious indicators.
+
+    Credentials are never exposed, even when their values
+    contain recognizable attack patterns.
     """
     if not isinstance(value, str):
         return REDACTED
@@ -165,7 +197,12 @@ def _redact_cookie(value: str) -> str:
 
 
 def _redact_text(value: str) -> str:
-    """Redact secrets embedded in URLs or free-text values."""
+    """
+    Redact credentials embedded in URLs or free-text values.
+
+    Attack payloads are preserved unless they contain actual
+    sensitive credentials.
+    """
     value = BEARER_PATTERN.sub(
         lambda match: match.group(1) + REDACTED,
         value,
@@ -242,7 +279,7 @@ def build_evidence(events: list[dict]) -> list[dict[str, Any]]:
         resp_body = response.get("body")
         resp_excerpt = response.get("body_excerpt")
 
-        # Avoid duplicating identical content when both fields exist.
+        # Avoid duplicating identical content.
         if (
             resp_body is not None
             and resp_excerpt is not None
