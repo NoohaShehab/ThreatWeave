@@ -18,7 +18,23 @@ from normalizer.normalizer import (
     normalize_event_detection,
 )
 
-DEFAULT_TARGET_URL = "http://100.119.107.99:8000/api/v1/alerts"
+def _load_dotenv() -> None:
+    for env_path in (os.path.join(os.path.dirname(ROOT), ".env"), os.path.join(ROOT, ".env")):
+        if not os.path.exists(env_path):
+            continue
+        with open(env_path, "r", encoding="utf-8") as f:
+            for line in f:
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                os.environ.setdefault(k.strip(), v.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+DEFAULT_TARGET_URL = os.getenv("SIEM_ALERT_INGEST_URL", "http://100.119.107.99:8000/api/v1/alerts")
+DEFAULT_INTERVAL = float(os.getenv("SIEM_FORWARDER_INTERVAL_SECONDS", "5.0"))
 DEFAULT_STATE_FILE = os.path.join(ROOT, "catalog", "forwarder_state.json")
 DEFAULT_QUARANTINE_FILE = os.path.join(ROOT, "catalog", "forwarder_quarantine.jsonl")
 DEFAULT_SENT_LOG_FILE = os.path.join(ROOT, "catalog", "forwarder_sent.jsonl")
@@ -239,7 +255,7 @@ def poll_once(
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--url", default=DEFAULT_TARGET_URL)
-    p.add_argument("--interval", type=float, default=5.0)
+    p.add_argument("--interval", type=float, default=DEFAULT_INTERVAL)
     p.add_argument("--state-file", default=DEFAULT_STATE_FILE)
     p.add_argument("--quarantine-file", default=DEFAULT_QUARANTINE_FILE)
     p.add_argument("--sent-log-file", default=DEFAULT_SENT_LOG_FILE)
@@ -250,11 +266,14 @@ def main() -> None:
     state = load_or_init_state(client, args.state_file)
     print(f"[START] Forwarding new alerts every {args.interval}s -> {args.url}", flush=True)
 
-    while True:
-        state = poll_once(client, args.url, args.state_file, args.quarantine_file, args.sent_log_file, state)
-        if args.once:
-            break
-        time.sleep(args.interval)
+    try:
+        while True:
+            state = poll_once(client, args.url, args.state_file, args.quarantine_file, args.sent_log_file, state)
+            if args.once:
+                break
+            time.sleep(args.interval)
+    except KeyboardInterrupt:
+        print("\n[STOP] Forwarder stopped by user.", flush=True)
 
 
 if __name__ == "__main__":
