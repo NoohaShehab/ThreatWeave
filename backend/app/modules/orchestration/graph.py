@@ -1,7 +1,9 @@
 """Explicit LangGraph workflow for the ThreatWeave Orchestrator."""
 from __future__ import annotations
 import asyncio
+from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+import logging
 import operator
 from typing import Annotated, Any, TypedDict
 from langgraph.graph import END, START, StateGraph
@@ -26,6 +28,35 @@ from app.modules.orchestration.routing import (
 )
 from app.schemas.alerts import AlertSchema
 from app.schemas.investigations import InvestigationResultSchema
+
+logger = logging.getLogger(__name__)
+
+ProgressCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
+
+_EXTERNAL_STATUS_MAP: dict[OrchestratorStatus, str] = {
+    "COMPLETED": "completed",
+    "PARTIAL": "partial",
+    "FAILED": "failed",
+    "PENDING_RETRY": "pending_retry",
+}
+
+
+async def _emit_progress(
+    on_progress: ProgressCallback | None,
+    event_name: str,
+    payload: dict[str, Any],
+) -> None:
+    """Deliver an async progress event without letting callback errors corrupt orchestration."""
+    if on_progress is None:
+        return
+    try:
+        await on_progress(event_name, payload)
+    except Exception:  # noqa: BLE001 - isolate external callback failures from graph state
+        logger.warning(
+            "Progress callback failed while delivering event %r.",
+            event_name,
+            exc_info=True,
+        )
 
 
 def _merge_results(
@@ -113,6 +144,8 @@ def _resolve_llm_router(
 
 def build_orchestrator_graph(
     dependencies: OrchestratorDependencies | None = None,
+    *,
+    on_progress: ProgressCallback | None = None,
 ):
     """Compile the fault-tolerant LangGraph Orchestrator workflow."""
     deps = dependencies or OrchestratorDependencies()
@@ -149,6 +182,11 @@ def build_orchestrator_graph(
             filtered = [
                 task for task in plan.tasks if task.dedup_key not in already_dispatched
             ]
+            await _emit_progress(
+                on_progress,
+                "routing_completed",
+                {"selected_agents": [task.agent_key for task in filtered]},
+            )
             return {
                 "pending_tasks": filtered,
                 "dispatched_keys": [task.dedup_key for task in filtered],
@@ -194,10 +232,21 @@ def build_orchestrator_graph(
         if task is None:
             return {}
 
-        adapter = ADAPTER_REGISTRY[agent_key]  # type: ignore[index]
+        await _emit_progress(
+            on_progress,
+            "agent_started",
+            {"agent": task.agent_key},
+        )
+
         try:
+            adapter = ADAPTER_REGISTRY[agent_key]  # type: ignore[index]
             result, outcome = await adapter.run(task, deps)
         except Exception as exc:  # noqa: BLE001 - absolute node exception boundary
+            await _emit_progress(
+                on_progress,
+                "agent_failed",
+                {"agent": task.agent_key, "status": "failed"},
+            )
             return {
                 "outcomes": [
                     AgentExecutionRecord(
@@ -215,6 +264,19 @@ def build_orchestrator_graph(
                     )
                 ]
             }
+
+        if outcome.execution_status == "COMPLETED":
+            await _emit_progress(
+                on_progress,
+                "agent_completed",
+                {"agent": task.agent_key, "status": "completed"},
+            )
+        elif outcome.execution_status == "FAILED":
+            await _emit_progress(
+                on_progress,
+                "agent_failed",
+                {"agent": task.agent_key, "status": "failed"},
+            )
 
         update: dict[str, Any] = {"outcomes": [outcome]}
         if result is not None:
@@ -303,6 +365,17 @@ def build_orchestrator_graph(
             }
 
         if plan.tasks and current_round < max_rounds:
+            for task in plan.tasks:
+                if AGENT_NODE_MAP.get(task.agent_key) is None:
+                    continue
+                await _emit_progress(
+                    on_progress,
+                    "pivot_triggered",
+                    {
+                        "target_agent": task.agent_key,
+                        "reason": task.reason or plan.decision.reason,
+                    },
+                )
             return {
                 "pending_tasks": plan.tasks,
                 "current_round": current_round + 1,
@@ -411,13 +484,15 @@ def _build_orchestrator_result(
 async def ainvestigate_alert(
     alert: AlertSchema,
     dependencies: OrchestratorDependencies | None = None,
+    *,
+    on_progress: ProgressCallback | None = None,
 ) -> OrchestratorResult:
     """Run the fault-tolerant LangGraph Orchestrator asynchronously."""
     if not isinstance(alert, AlertSchema):
         raise ValueError("alert must be an AlertSchema instance.")
 
     deps = dependencies or OrchestratorDependencies()
-    graph = build_orchestrator_graph(deps)
+    graph = build_orchestrator_graph(deps, on_progress=on_progress)
 
     initial_state: OrchestratorState = {
         "alert": alert,
@@ -440,7 +515,22 @@ async def ainvestigate_alert(
         initial_state,
         config={"recursion_limit": recursion_limit},
     )
-    return _build_orchestrator_result(alert, final_state)
+    await _emit_progress(on_progress, "synthesizing", {})
+    result = _build_orchestrator_result(alert, final_state)
+    await _emit_progress(on_progress, "investigation_completed", {})
+    return result
+
+
+async def run_orchestrator(
+    alert: AlertSchema,
+    on_progress: Callable[[str, dict[str, Any]], Awaitable[None]] | None = None,
+) -> dict[str, Any]:
+    """Official async public entry point for external Workers invoking the Orchestrator."""
+    result = await ainvestigate_alert(alert, on_progress=on_progress)
+    return {
+        "status": _EXTERNAL_STATUS_MAP[result.status],
+        "report": result.model_dump(mode="json"),
+    }
 
 
 def investigate_alert(

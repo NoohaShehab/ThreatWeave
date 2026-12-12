@@ -5,6 +5,7 @@ from app.modules.orchestration.graph import (
     ainvestigate_alert,
     build_orchestrator_graph,
     investigate_alert,
+    run_orchestrator,
 )
 from app.modules.orchestration.llm import (
     OrchestratorLLMConfig,
@@ -50,4 +51,5 @@ __all__ = [
     "ainvestigate_alert",
     "build_orchestrator_graph",
     "investigate_alert",
+    "run_orchestrator",
 ]

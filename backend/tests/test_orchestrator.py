@@ -22,9 +22,11 @@ from app.modules.orchestration import (
     OrchestratorDependencies,
     OrchestratorLLMConfig,
     OrchestratorLLMRouter,
+    OrchestratorResult,
     ainvestigate_alert,
     build_orchestrator_graph,
     investigate_alert,
+    run_orchestrator,
 )
 from app.schemas.alerts import AlertSchema, Source, Target
 from app.schemas.investigations import InvestigationResultSchema
@@ -3560,3 +3562,610 @@ def test_failure_scenario_f_all_dispatched_agents_fail_real_workflow(tmp_path):
     assert res.results[0].status == "FAILED"
     assert res.followup_decisions[-1].action == "stop"
     assert res.followup_decisions[-1].decision_source == "system"
+
+
+def test_run_orchestrator_public_import_and_default_dependency_path_without_callback(monkeypatch):
+    """Public run_orchestrator(alert) works with on_progress=None using default dependencies."""
+    from app.modules.orchestration import run_orchestrator as public_run
+
+    assert public_run is run_orchestrator
+
+    monkeypatch.setenv("GROQ_API_KEY_orchestrator", "test-groq-key")
+    monkeypatch.setenv("orchestrator_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("orchestrator_LITELLM_MODEL", raising=False)
+
+    fake_groq = _triage_client(["web"], reasoning="Web SQLi triage.")
+    fake_web_llm = MagicMock()
+    fake_web_llm.invoke.return_value = AIMessage(
+        content=json.dumps(
+            {
+                "assessments": [
+                    {
+                        "event_reference": "event-0",
+                        "verdict": "suspicious",
+                        "confidence": 0.88,
+                        "indicators": ["SQL injection payload"],
+                        "reasoning": "Suspicious SQLi query observed.",
+                    }
+                ],
+                "overall_confidence": 0.88,
+                "summary": "SQLi probe detected.",
+                "attack_assessment": "Active SQLi attempt.",
+                "attack_chain": ["GET /products?id=1 OR 1=1"],
+                "impact_assessment": "Potential DB exposure.",
+                "recommended_actions": ["Block source IP."],
+                "limitations": [],
+            }
+        )
+    )
+
+    alert = make_alert(
+        alert_id="ALT-PUB-DEFAULT-001",
+        rule_type="web_attack",
+        alert_type="SQLI_ATTEMPT",
+    )
+
+    with (
+        patch("app.modules.orchestration.llm._build_groq_client", return_value=fake_groq),
+        patch("app.modules.agents.web.services.ai_analyzer.build_web_llm", return_value=fake_web_llm),
+    ):
+        output = asyncio.run(run_orchestrator(alert))
+
+    assert set(output.keys()) == {"status", "report"}
+    assert output["status"] == "completed"
+    report = output["report"]
+    assert isinstance(report, dict)
+    validated = OrchestratorResult.model_validate(report)
+    assert validated.alert_id == "ALT-PUB-DEFAULT-001"
+    assert validated.status == "COMPLETED"
+    assert validated.retry_required is False
+    assert validated.stopped_at_stage == "completed"
+    assert [r.agent_id for r in validated.results] == ["WEB"]
+    assert len(validated.outcomes) == 1
+    assert validated.outcomes[0].execution_status == "COMPLETED"
+
+
+def test_run_orchestrator_invokes_existing_compiled_graph_and_preserves_full_report():
+    """run_orchestrator invokes build_orchestrator_graph/ainvoke once and returns full serialized report."""
+    groq_client = _triage_client(["web", "network"], reasoning="Run web and network.")
+    deps = _simple_deps(
+        groq_client=groq_client,
+        web_runner=lambda alert, _ev: make_result(agent_id="WEB", alert_id=alert.alert_id),
+        network_runner=lambda alert, _repo: make_result(
+            agent_id="network_agent",
+            alert_id=alert.alert_id,
+            status="completed",
+        ),
+        max_followup_rounds=0,
+    )
+
+    compile_calls = 0
+    ainvoke_calls = 0
+    real_builder = build_orchestrator_graph
+
+    def _spied_builder(passed_deps=None, *, on_progress=None):
+        nonlocal compile_calls
+        compile_calls += 1
+        compiled = real_builder(passed_deps, on_progress=on_progress)
+        orig_ainvoke = compiled.ainvoke
+
+        async def _spied_ainvoke(*args, **kwargs):
+            nonlocal ainvoke_calls
+            ainvoke_calls += 1
+            return await orig_ainvoke(*args, **kwargs)
+
+        compiled.ainvoke = _spied_ainvoke  # type: ignore[method-assign]
+        return compiled
+
+    alert = make_alert(alert_id="ALT-PUB-GRAPH-001")
+    with (
+        patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps),
+        patch("app.modules.orchestration.graph.build_orchestrator_graph", side_effect=_spied_builder),
+    ):
+        output = asyncio.run(run_orchestrator(alert))
+
+    assert compile_calls == 1
+    assert ainvoke_calls == 1
+    assert output["status"] == "completed"
+    expected_keys = set(OrchestratorResult.model_fields.keys())
+    assert set(output["report"].keys()) == expected_keys
+    assert output["report"]["alert_id"] == "ALT-PUB-GRAPH-001"
+    assert output["report"]["status"] == "COMPLETED"
+    assert output["report"]["rounds_executed"] == 1
+    assert output["report"]["followup_rounds_executed"] == 0
+    assert output["report"]["retry_required"] is False
+    assert output["report"]["stopped_at_stage"] == "completed"
+    assert len(output["report"]["results"]) == 2
+    assert len(output["report"]["outcomes"]) == 2
+    assert len(output["report"]["followup_decisions"]) == 1
+    assert len(output["report"]["llm_events"]) >= 1
+
+
+def test_run_orchestrator_progress_events_lifecycle_parallel_and_pivots():
+    """Verify exact progress event names, payloads, awaiting, ordering, parallel identities, and pivots."""
+    events: list[tuple[str, dict]] = []
+    awaited_markers: list[str] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        await asyncio.sleep(0)
+        awaited_markers.append(event_name)
+        json.dumps(payload)
+        events.append((event_name, dict(payload)))
+
+    net_evidence = [
+        {
+            "event_id": "net-ev-100",
+            "timestamp": "2026-11-20T10:02:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "198.51.100.44",
+            "destination_port": 22,
+        }
+    ]
+
+    groq_client = MagicMock()
+
+    def _groq_side_effect(messages):
+        sys_text = messages[0].content
+        if "Alert Triage Router" in sys_text:
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "selected_agents": ["web", "network"],
+                        "is_ambiguous": False,
+                        "reasoning": "Start with web and network in parallel.",
+                    }
+                )
+            )
+        payload = json.loads(messages[1].content)
+        if payload["current_round"] == 0:
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "should_followup": True,
+                        "requests": [
+                            {
+                                "agent_key": "os_agent",
+                                "reason": "Inspect SSH activity on 198.51.100.44 from net-ev-100.",
+                                "source_ip": "192.0.2.10",
+                                "target_ip": "198.51.100.44",
+                                "alert_type_hint": "ssh_brute_force",
+                                "evidence_ids": ["net-ev-100"],
+                            }
+                        ],
+                        "reasoning": "Follow up on SSH connection to secondary host.",
+                    }
+                )
+            )
+        return AIMessage(
+            content=json.dumps(
+                {
+                    "should_followup": False,
+                    "requests": [],
+                    "reasoning": "Investigation complete.",
+                }
+            )
+        )
+
+    groq_client.invoke.side_effect = _groq_side_effect
+
+    async def slow_web_runner(alert, _ev):
+        await asyncio.sleep(0.03)
+        return make_result(agent_id="WEB", alert_id=alert.alert_id)
+
+    async def slow_net_runner(alert, _repo):
+        await asyncio.sleep(0.01)
+        return make_result(
+            agent_id="network_agent",
+            alert_id=alert.alert_id,
+            status="completed",
+            evidence=net_evidence,
+        )
+
+    async def os_runner(alert, _repo):
+        return make_result(
+            agent_id="os_agent",
+            alert_id=alert.alert_id,
+            status="completed",
+        )
+
+    deps = _simple_deps(
+        groq_client=groq_client,
+        web_runner=slow_web_runner,
+        network_runner=slow_net_runner,
+        os_runner=os_runner,
+        max_followup_rounds=2,
+    )
+
+    alert = make_alert(alert_id="ALT-PUB-EVENTS-001")
+    with patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps):
+        output = asyncio.run(run_orchestrator(alert, on_progress=on_progress))
+
+    assert output["status"] == "completed"
+    assert awaited_markers == [name for name, _ in events]
+
+    assert events[0] == ("routing_completed", {"selected_agents": ["web", "network"]})
+    assert events[-2] == ("synthesizing", {})
+    assert events[-1] == ("investigation_completed", {})
+    assert sum(1 for name, _ in events if name == "routing_completed") == 1
+
+    pivot_indices = [i for i, (name, _) in enumerate(events) if name == "pivot_triggered"]
+    assert len(pivot_indices) == 1
+    pivot_idx = pivot_indices[0]
+    assert events[pivot_idx] == (
+        "pivot_triggered",
+        {
+            "target_agent": "os_agent",
+            "reason": "Inspect SSH activity on 198.51.100.44 from net-ev-100.",
+        },
+    )
+
+    round0_events = events[1:pivot_idx]
+    assert {(n, p.get("agent")) for n, p in round0_events} == {
+        ("agent_started", "web"),
+        ("agent_started", "network"),
+        ("agent_completed", "web"),
+        ("agent_completed", "network"),
+    }
+    for name, payload in round0_events:
+        if name == "agent_started":
+            assert set(payload.keys()) == {"agent"}
+        elif name == "agent_completed":
+            assert set(payload.keys()) == {"agent", "status"}
+            assert payload["status"] == "completed"
+
+    round1_events = events[pivot_idx + 1 : -2]
+    assert round1_events == [
+        ("agent_started", {"agent": "os_agent"}),
+        ("agent_completed", {"agent": "os_agent", "status": "completed"}),
+    ]
+
+
+def test_run_orchestrator_invalid_followup_does_not_emit_pivot_triggered():
+    """Rejected/invalid LLM follow-up proposals must never emit pivot_triggered."""
+    events: list[tuple[str, dict]] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        events.append((event_name, payload))
+
+    groq_client = _triage_client(
+        ["web"],
+        should_followup=True,
+        followup_requests=[
+            {
+                "agent_key": "os_agent",
+                "reason": "Hallucinated evidence reference.",
+                "target_ip": "198.51.100.99",
+                "alert_type_hint": "ssh_brute_force",
+                "evidence_ids": ["DOES-NOT-EXIST-999"],
+            }
+        ],
+    )
+    deps = _simple_deps(
+        groq_client=groq_client,
+        web_runner=lambda alert, _ev: make_result(agent_id="WEB", alert_id=alert.alert_id),
+        max_followup_rounds=2,
+    )
+
+    with patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps):
+        output = asyncio.run(run_orchestrator(make_alert(), on_progress=on_progress))
+
+    assert output["status"] == "completed"
+    assert not any(name == "pivot_triggered" for name, _ in events)
+    assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
+
+
+def test_run_orchestrator_multiple_accepted_pivots_emit_for_each_task():
+    """When multiple valid follow-up tasks are accepted, pivot_triggered is emitted for each."""
+    events: list[tuple[str, dict]] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        events.append((event_name, payload))
+
+    web_evidence = [
+        {
+            "event_id": "web-ev-50",
+            "timestamp": "2026-11-20T10:03:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "198.51.100.50",
+            "destination_port": 22,
+        }
+    ]
+    groq_client = MagicMock()
+
+    def _groq_side_effect(messages):
+        if "Alert Triage Router" in messages[0].content:
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "selected_agents": ["web"],
+                        "is_ambiguous": False,
+                        "reasoning": "Run web first.",
+                    }
+                )
+            )
+        payload = json.loads(messages[1].content)
+        if payload["current_round"] == 0:
+            return AIMessage(
+                content=json.dumps(
+                    {
+                        "should_followup": True,
+                        "requests": [
+                            {
+                                "agent_key": "network",
+                                "reason": "Check flows to 198.51.100.50.",
+                                "source_ip": "192.0.2.10",
+                                "target_ip": "198.51.100.50",
+                                "alert_type_hint": "suspicious_connections",
+                                "evidence_ids": ["web-ev-50"],
+                            },
+                            {
+                                "agent_key": "os_agent",
+                                "reason": "Check SSH logs on 198.51.100.50.",
+                                "source_ip": "192.0.2.10",
+                                "target_ip": "198.51.100.50",
+                                "alert_type_hint": "ssh_brute_force",
+                                "evidence_ids": ["web-ev-50"],
+                            },
+                        ],
+                        "reasoning": "Pivot to both network and os_agent.",
+                    }
+                )
+            )
+        return AIMessage(
+            content=json.dumps(
+                {"should_followup": False, "requests": [], "reasoning": "Done."}
+            )
+        )
+
+    groq_client.invoke.side_effect = _groq_side_effect
+    deps = _simple_deps(
+        groq_client=groq_client,
+        web_runner=lambda alert, _ev: make_result(
+            agent_id="WEB", alert_id=alert.alert_id, evidence=web_evidence
+        ),
+        network_runner=lambda alert, _r: make_result(
+            agent_id="network_agent", alert_id=alert.alert_id, status="completed"
+        ),
+        os_runner=lambda alert, _r: make_result(
+            agent_id="os_agent", alert_id=alert.alert_id, status="completed"
+        ),
+        max_followup_rounds=2,
+    )
+
+    with patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps):
+        output = asyncio.run(run_orchestrator(make_alert(), on_progress=on_progress))
+
+    assert output["status"] == "completed"
+    pivots = [payload for name, payload in events if name == "pivot_triggered"]
+    assert pivots == [
+        {"target_agent": "network", "reason": "Check flows to 198.51.100.50."},
+        {"target_agent": "os_agent", "reason": "Check SSH logs on 198.51.100.50."},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("scenario", "expected_external", "expected_internal"),
+    [
+        ("partial_with_failure", "partial", "PARTIAL"),
+        ("partial_with_skip", "partial", "PARTIAL"),
+        ("partial_with_timeout", "partial", "PARTIAL"),
+        ("all_failed", "failed", "FAILED"),
+        ("triage_outage", "pending_retry", "PENDING_RETRY"),
+        ("review_outage", "pending_retry", "PENDING_RETRY"),
+    ],
+)
+def test_run_orchestrator_status_mapping_and_failure_semantics(
+    scenario: str,
+    expected_external: str,
+    expected_internal: str,
+):
+    """Verify exact status mapping, failure isolation, skipped/timed-out preservation, and retry semantics."""
+    events: list[tuple[str, dict]] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        events.append((event_name, payload))
+
+    alert = make_alert(alert_id=f"ALT-MAP-{scenario}")
+
+    if scenario == "partial_with_failure":
+        def failing_net(_a, _r):
+            raise NetworkLLMError("Network LLM down")
+
+        deps = _simple_deps(
+            groq_client=_triage_client(["web", "network"]),
+            web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+            network_runner=failing_net,
+            max_followup_rounds=0,
+        )
+    elif scenario == "partial_with_skip":
+        alert = make_alert(
+            alert_id=f"ALT-MAP-{scenario}",
+            target_ip=None,
+            target_asset="web-server-01",
+        )
+        deps = _simple_deps(
+            groq_client=_triage_client(["web", "network"]),
+            web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+            max_followup_rounds=0,
+        )
+    elif scenario == "partial_with_timeout":
+        def slow_net(_a, _r):
+            time.sleep(0.3)
+            return make_result(agent_id="network_agent", alert_id=alert.alert_id)
+
+        deps = _simple_deps(
+            groq_client=_triage_client(["web", "network"]),
+            agent_timeout_seconds=0.05,
+            web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+            network_runner=slow_net,
+            max_followup_rounds=0,
+        )
+    elif scenario == "all_failed":
+        def failing_os(_a, _r):
+            raise RuntimeError("OS boom")
+
+        deps = _simple_deps(
+            groq_client=_triage_client(["web", "os_agent"]),
+            web_runner=lambda a, _ev: make_result(
+                agent_id="WEB", alert_id=a.alert_id, status="FAILED"
+            ),
+            os_runner=failing_os,
+            max_followup_rounds=0,
+        )
+    elif scenario == "triage_outage":
+        deps = _simple_deps()
+    else:
+        groq_client = MagicMock()
+
+        def _groq_fail_review(messages):
+            if "Alert Triage Router" in messages[0].content:
+                return AIMessage(
+                    content=json.dumps(
+                        {
+                            "selected_agents": ["web"],
+                            "is_ambiguous": False,
+                            "reasoning": "Run web.",
+                        }
+                    )
+                )
+            raise RuntimeError("Groq review unavailable")
+
+        groq_client.invoke.side_effect = _groq_fail_review
+        deps = _simple_deps(
+            groq_client=groq_client,
+            web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+            max_followup_rounds=1,
+        )
+
+    with patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps):
+        output = asyncio.run(run_orchestrator(alert, on_progress=on_progress))
+
+    assert output["status"] == expected_external
+    assert output["report"]["status"] == expected_internal
+
+    if scenario == "partial_with_failure":
+        assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
+        assert ("agent_failed", {"agent": "network", "status": "failed"}) in events
+        assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
+    elif scenario == "partial_with_skip":
+        assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
+        assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
+        assert ("agent_failed", {"agent": "network", "status": "failed"}) not in events
+        net_out = next(o for o in output["report"]["outcomes"] if o["agent_key"] == "network")
+        assert net_out["execution_status"] == "SKIPPED"
+    elif scenario == "partial_with_timeout":
+        assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
+        assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
+        assert ("agent_failed", {"agent": "network", "status": "failed"}) not in events
+        net_out = next(o for o in output["report"]["outcomes"] if o["agent_key"] == "network")
+        assert net_out["execution_status"] == "TIMED_OUT"
+    elif scenario == "all_failed":
+        assert ("agent_failed", {"agent": "web", "status": "failed"}) in events
+        assert ("agent_failed", {"agent": "os_agent", "status": "failed"}) in events
+        assert not any(name == "agent_completed" for name, _ in events)
+    elif scenario == "triage_outage":
+        assert output["report"]["retry_required"] is True
+        assert output["report"]["stopped_at_stage"] == "triage"
+        assert not any(name == "routing_completed" for name, _ in events)
+        assert events == [("synthesizing", {}), ("investigation_completed", {})]
+    elif scenario == "review_outage":
+        assert output["report"]["retry_required"] is True
+        assert output["report"]["stopped_at_stage"] == "review"
+        assert len(output["report"]["results"]) == 1
+        assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
+
+
+def test_run_orchestrator_callback_error_isolated_and_logged(caplog):
+    """Exceptions raised by on_progress must be logged and must not corrupt investigation state."""
+    call_count = 0
+
+    async def failing_callback(event_name: str, payload: dict) -> None:
+        nonlocal call_count
+        call_count += 1
+        raise RuntimeError(f"Callback boom on {event_name}")
+
+    deps = _simple_deps(
+        groq_client=_triage_client(["web"]),
+        web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+        max_followup_rounds=0,
+    )
+
+    with (
+        patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps),
+        caplog.at_level("WARNING", logger="app.modules.orchestration.graph"),
+    ):
+        output = asyncio.run(run_orchestrator(make_alert(), on_progress=failing_callback))
+
+    assert call_count >= 5
+    assert output["status"] == "completed"
+    assert output["report"]["status"] == "COMPLETED"
+    assert len(output["report"]["results"]) == 1
+    assert "Progress callback failed" in caplog.text
+
+
+def test_run_orchestrator_does_not_swallow_unexpected_orchestrator_errors():
+    """Unexpected Orchestrator errors propagate without emitting investigation_completed."""
+    events: list[tuple[str, dict]] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        events.append((event_name, payload))
+
+    with pytest.raises(ValueError, match="AlertSchema"):
+        asyncio.run(run_orchestrator("not-an-alert", on_progress=on_progress))  # type: ignore[arg-type]
+    assert events == []
+
+    mock_graph = MagicMock()
+
+    async def _boom(*_args, **_kwargs):
+        raise RuntimeError("Unexpected LangGraph runtime failure")
+
+    mock_graph.ainvoke.side_effect = _boom
+    with (
+        patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=_simple_deps()),
+        patch("app.modules.orchestration.graph.build_orchestrator_graph", return_value=mock_graph),
+        pytest.raises(RuntimeError, match="Unexpected LangGraph runtime failure"),
+    ):
+        asyncio.run(run_orchestrator(make_alert(), on_progress=on_progress))
+
+    assert not any(name == "synthesizing" for name, _ in events)
+    assert not any(name == "investigation_completed" for name, _ in events)
+
+
+def test_run_orchestrator_missing_adapter_records_failure_and_isolates_other_agents():
+    """Missing adapter in ADAPTER_REGISTRY must record FAILED, emit agent_failed, and isolate other agents."""
+    from app.modules.orchestration.adapters import ADAPTER_REGISTRY
+
+    events: list[tuple[str, dict]] = []
+
+    async def on_progress(event_name: str, payload: dict) -> None:
+        events.append((event_name, payload))
+
+    deps = _simple_deps(
+        groq_client=_triage_client(["web", "network"]),
+        web_runner=lambda a, _ev: make_result(agent_id="WEB", alert_id=a.alert_id),
+        max_followup_rounds=0,
+    )
+    partial_registry = {"web": ADAPTER_REGISTRY["web"]}
+
+    with (
+        patch("app.modules.orchestration.graph.OrchestratorDependencies", return_value=deps),
+        patch.dict("app.modules.orchestration.graph.ADAPTER_REGISTRY", partial_registry, clear=True),
+    ):
+        output = asyncio.run(run_orchestrator(make_alert(), on_progress=on_progress))
+
+    assert output["status"] == "partial"
+    assert output["report"]["status"] == "PARTIAL"
+    assert [r["agent_id"] for r in output["report"]["results"]] == ["WEB"]
+
+    by_key = {o["agent_key"]: o for o in output["report"]["outcomes"]}
+    assert by_key["web"]["execution_status"] == "COMPLETED"
+    assert by_key["network"]["execution_status"] == "FAILED"
+    assert by_key["network"]["error_category"] == "unexpected_error"
+    assert "KeyError" in (by_key["network"]["error_message"] or "")
+
+    assert ("agent_started", {"agent": "network"}) in events
+    assert ("agent_failed", {"agent": "network", "status": "failed"}) in events
+    assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
+    assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
+    assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
