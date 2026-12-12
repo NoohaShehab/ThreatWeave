@@ -64,6 +64,7 @@ python scripts/alert_forwarder.py --interval 5
 ```
 
 Useful options:
+- Configuration defaults are automatically loaded from `../.env` (`SIEM_ALERT_INGEST_URL`, `SIEM_FORWARDER_INTERVAL_SECONDS` — see `../.env.example`)
 - `--url http://<host>:<port>/api/v1/alerts` — override the target ingestion URL
 - `--once` — run a single poll cycle and exit
 - `--interval 5` — polling interval in seconds (default `5.0`)
