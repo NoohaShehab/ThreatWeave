@@ -230,6 +230,9 @@ frontend/coverage/
 
 .vscode/
 .zed/
+.agents/
+.opencode/
+.specify/
 hidden/
 AGENTS.md
 

@@ -271,11 +271,14 @@ def build_orchestrator_graph(
                 "agent_completed",
                 {"agent": task.agent_key, "status": "completed"},
             )
-        elif outcome.execution_status == "FAILED":
+        elif outcome.execution_status in ("FAILED", "TIMED_OUT", "SKIPPED"):
             await _emit_progress(
                 on_progress,
                 "agent_failed",
-                {"agent": task.agent_key, "status": "failed"},
+                {
+                    "agent": task.agent_key,
+                    "status": outcome.execution_status.lower(),
+                },
             )
 
         update: dict[str, Any] = {"outcomes": [outcome]}
@@ -515,9 +518,9 @@ async def ainvestigate_alert(
         initial_state,
         config={"recursion_limit": recursion_limit},
     )
-    await _emit_progress(on_progress, "synthesizing", {})
+    if not final_state.get("retry_required"):
+        await _emit_progress(on_progress, "synthesizing", {})
     result = _build_orchestrator_result(alert, final_state)
-    await _emit_progress(on_progress, "investigation_completed", {})
     return result
 
 
@@ -527,10 +530,11 @@ async def run_orchestrator(
 ) -> dict[str, Any]:
     """Official async public entry point for external Workers invoking the Orchestrator."""
     result = await ainvestigate_alert(alert, on_progress=on_progress)
-    return {
-        "status": _EXTERNAL_STATUS_MAP[result.status],
-        "report": result.model_dump(mode="json"),
-    }
+    payload = result.model_dump(mode="json")
+    payload["status"] = _EXTERNAL_STATUS_MAP[result.status]
+    if result.stop_reason:
+        payload["error"] = result.stop_reason
+    return payload
 
 
 def investigate_alert(

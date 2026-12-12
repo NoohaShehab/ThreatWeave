@@ -1,0 +1,1012 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ThreatWeave SOC — Investigations</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    }
+  </script>
+</head>
+<body class="bg-slate-950 text-slate-100 font-sans antialiased min-h-screen flex flex-col">
+
+  <!-- HEADER -->
+  <header class="border-b border-slate-800 bg-slate-900/80 backdrop-blur sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-cyan-600 flex items-center justify-center shadow">
+          <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-base font-semibold text-white">ThreatWeave SOC</h1>
+          <p class="text-xs text-slate-400">Automated Security Alert Investigations</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-3">
+        <div id="sse-badge" class="flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs">
+          <span id="sse-dot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+          <span id="sse-status-text">Connecting...</span>
+        </div>
+
+        <button onclick="toggleSettings()" class="text-xs text-slate-400 hover:text-white px-2.5 py-1 rounded-lg border border-slate-800 hover:border-slate-700 cursor-pointer">
+          Server Settings
+        </button>
+      </div>
+    </div>
+
+    <!-- Collapsible Server Settings -->
+    <div id="settings-panel" class="hidden border-t border-slate-800 bg-slate-950/70">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-2.5 flex flex-wrap items-center gap-2 text-xs">
+        <span class="text-slate-400">Backend URL:</span>
+        <input
+          id="api-base-input"
+          type="text"
+          class="bg-slate-900 border border-slate-700 rounded-md px-2.5 py-1 font-mono text-slate-200 focus:outline-none focus:border-cyan-500 w-56"
+          placeholder="http://127.0.0.1:8000"
+        />
+        <button onclick="applyApiBase()" class="px-3 py-1 rounded-md bg-cyan-600 hover:bg-cyan-500 text-white font-medium cursor-pointer">
+          Save &amp; Reconnect
+        </button>
+        <button onclick="refreshAll()" class="px-3 py-1 rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">
+          Refresh Now
+        </button>
+      </div>
+    </div>
+
+    <div id="error-banner" class="hidden bg-rose-950/80 border-t border-rose-500/30 px-4 sm:px-6 py-2 text-xs text-rose-200">
+      <div class="max-w-7xl mx-auto" id="error-banner-text"></div>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
+
+    <!-- TEST CONTROLS -->
+    <section class="bg-slate-900/70 border border-slate-800 rounded-xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3">
+      <div>
+        <h2 class="text-sm font-semibold text-white">Send a Test Alert</h2>
+        <p class="text-xs text-slate-400">Pick a scenario to see how ThreatWeave groups duplicates, queues work, and investigates.</p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select id="sample-alert-select" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-cyan-500">
+          <optgroup label="Linux Server Scenarios">
+            <option value="brute_force_sudo">SSH Brute Force &rarr; Root Sudo (Compromise)</option>
+            <option value="web_rce">Web RCE &rarr; Shell &amp; /etc/shadow (Compromise)</option>
+            <option value="failed_brute_force">Failed SSH Brute Force (Attempt Only)</option>
+            <option value="benign_publickey">Normal SSH Key Login (Benign)</option>
+            <option value="orphaned_logs">Incomplete / Orphaned Session Logs</option>
+          </optgroup>
+          <optgroup label="Web Attack Scenarios">
+            <option value="web_sqli">SQL Injection Attempt (/products)</option>
+            <option value="web_xss">Reflected XSS Attempt (/search)</option>
+            <option value="web_path_traversal">Path Traversal Attempt (/download)</option>
+            <option value="web_lfi">Local File Inclusion (/page)</option>
+          </optgroup>
+          <optgroup label="Network Scenarios">
+            <option value="net_lateral_movement">Internal Lateral Movement</option>
+            <option value="net_exfiltration">Possible Data Exfiltration</option>
+            <option value="net_port_scan">External Port Scan</option>
+          </optgroup>
+        </select>
+
+        <button onclick="injectSelectedSample()" class="px-4 py-2 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-semibold transition-colors cursor-pointer">
+          Send Alert
+        </button>
+
+        <button onclick="simulateBurst()" class="px-3.5 py-2 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 text-xs font-medium transition-colors cursor-pointer">
+          Send 5 Duplicates
+        </button>
+
+        <button onclick="simulateDistinctBatch()" class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-medium transition-colors cursor-pointer">
+          Send 4 Different Alerts
+        </button>
+      </div>
+    </section>
+
+    <!-- SIMPLE SUMMARY METRICS -->
+    <section class="grid grid-cols-2 md:grid-cols-4 gap-3">
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Total Alerts Received</p>
+        <p id="metric-received" class="text-2xl font-bold text-white mt-1">0</p>
+      </div>
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Duplicates Grouped</p>
+        <p id="metric-dedup" class="text-2xl font-bold text-amber-400 mt-1">0</p>
+      </div>
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">In Progress / Waiting</p>
+        <p id="metric-active" class="text-2xl font-bold text-cyan-400 mt-1">0 running &middot; 0 waiting</p>
+      </div>
+      <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+        <p class="text-xs text-slate-400">Finished Reports</p>
+        <p id="metric-completed" class="text-2xl font-bold text-emerald-400 mt-1">0</p>
+      </div>
+    </section>
+
+    <!-- MAIN 2-COLUMN WORKSPACE -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+      <!-- LEFT: WORKER SLOTS + INVESTIGATIONS LIST -->
+      <div class="lg:col-span-5 space-y-4">
+        <!-- Simple Worker Status -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-white">Investigation Workers</h2>
+            <span id="worker-summary" class="text-xs text-slate-400">0 of 2 busy</span>
+          </div>
+          <div id="worker-pool-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
+        </div>
+
+        <!-- Investigations List -->
+        <div class="bg-slate-900/70 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold text-white">Recent Investigations</h2>
+            <span id="inv-count-pill" class="text-xs text-slate-400">0 total</span>
+          </div>
+          <div id="investigations-list" class="space-y-2 max-h-[540px] overflow-y-auto pr-1"></div>
+        </div>
+      </div>
+
+      <!-- RIGHT: CLEAR INVESTIGATION REPORT -->
+      <div class="lg:col-span-7 space-y-4">
+        <div id="detail-drawer" class="bg-slate-900/80 border border-slate-800 rounded-xl p-5 min-h-[420px]"></div>
+
+        <!-- Simple Live Activity Feed (with optional raw toggle) -->
+        <div class="bg-slate-900/60 border border-slate-800 rounded-xl p-4">
+          <div class="flex items-center justify-between mb-2.5">
+            <h2 class="text-xs font-semibold uppercase tracking-wider text-slate-400">Live Activity</h2>
+            <div class="flex items-center gap-3">
+              <label class="flex items-center gap-1.5 text-xs text-slate-400 cursor-pointer select-none">
+                <input id="raw-toggle" type="checkbox" onchange="renderActivityFeed()" class="rounded bg-slate-800 border-slate-700" />
+                Show raw JSON
+              </label>
+              <button onclick="clearActivityFeed()" class="text-xs text-slate-400 hover:text-white cursor-pointer">Clear</button>
+            </div>
+          </div>
+          <div id="activity-feed" class="space-y-1.5 max-h-48 overflow-y-auto text-xs"></div>
+        </div>
+      </div>
+
+    </section>
+  </main>
+
+  <script>
+    // =========================================================================
+    // Sample Alert Templates
+    // =========================================================================
+    const ALERT_TEMPLATES = {
+      brute_force_sudo: {
+        label: 'SSH Brute Force → Root Sudo',
+        rule_id: 'SIGMA-SSH-PRIVESC-02',
+        rule_type: 'sigma',
+        alert_type: 'ssh_brute_force',
+        severity: 'high',
+        timestamp: '2026-11-20T10:15:00Z',
+        source: { ip: '198.51.100.23' },
+        target: { ip: '10.0.0.12', asset: 'linux-server-01' },
+        evidence: ['OS-PS-001', 'OS-PS-005'],
+        details: { target_username: 'deploy', scenario: 'brute_force_to_sudo' }
+      },
+      web_rce: {
+        label: 'Web Server RCE → Shell & Shadow',
+        rule_id: 'WEB-RCE-001',
+        rule_type: 'sigma',
+        alert_type: 'web_rce',
+        severity: 'critical',
+        timestamp: '2026-11-20T10:32:00Z',
+        source: { ip: '203.0.113.91' },
+        target: { ip: '10.0.0.25', asset: 'web-prod-02' },
+        evidence: ['OS-RCE-001'],
+        details: { target_username: 'www-data', scenario: 'web_rce' }
+      },
+      failed_brute_force: {
+        label: 'Failed SSH Brute Force',
+        rule_id: 'SIGMA-SSH-BF-01',
+        rule_type: 'sigma',
+        alert_type: 'ssh_brute_force',
+        severity: 'medium',
+        timestamp: '2026-11-20T10:05:00Z',
+        source: { ip: '203.0.113.50' },
+        target: { ip: '10.0.0.12', asset: 'linux-server-01' },
+        evidence: ['OS-BF-001'],
+        details: { target_username: 'root', scenario: 'failed_brute_force' }
+      },
+      benign_publickey: {
+        label: 'Normal SSH Key Login',
+        rule_id: 'SIGMA-SSH-LOGIN-01',
+        rule_type: 'sigma',
+        alert_type: 'ssh_login',
+        severity: 'low',
+        timestamp: '2026-11-20T10:22:00Z',
+        source: { ip: '192.0.2.77' },
+        target: { ip: '10.0.0.12', asset: 'linux-server-01' },
+        evidence: ['OS-PK-001'],
+        details: { target_username: 'ops_admin', scenario: 'benign_publickey' }
+      },
+      orphaned_logs: {
+        label: 'Orphaned Session Logs',
+        rule_id: 'SIGMA-ORPHAN-SESSION-01',
+        rule_type: 'sigma',
+        alert_type: 'suspicious_session',
+        severity: 'medium',
+        timestamp: '2026-11-20T10:42:00Z',
+        source: { ip: '192.0.2.88' },
+        target: { ip: '10.0.0.12', asset: 'linux-server-01' },
+        evidence: ['OS-ORPH-001'],
+        details: { target_username: 'svc_backup', scenario: 'orphaned_logs' }
+      },
+      web_sqli: {
+        label: 'SQL Injection Attempt',
+        rule_id: 'WEB-RULE-001',
+        rule_type: 'web_attack',
+        alert_type: 'SQLI_ATTEMPT',
+        severity: 'high',
+        timestamp: '2026-11-20T10:00:00Z',
+        source: { ip: '192.0.2.10' },
+        target: { ip: '10.0.1.20', asset: 'web-server-01' },
+        evidence: ['WEB-EVENT-001'],
+        details: { endpoint: '/products', scenario: 'web_sqli' }
+      },
+      web_xss: {
+        label: 'Reflected XSS Attempt',
+        rule_id: 'WEB-RULE-003',
+        rule_type: 'web_attack',
+        alert_type: 'XSS_REFLECTED',
+        severity: 'high',
+        timestamp: '2026-11-20T10:06:00Z',
+        source: { ip: '192.0.2.15' },
+        target: { ip: '10.0.1.20', asset: 'web-server-01' },
+        evidence: ['WEB-EVENT-005'],
+        details: { endpoint: '/search', scenario: 'web_xss_reflected' }
+      },
+      web_path_traversal: {
+        label: 'Path Traversal Attempt',
+        rule_id: 'WEB-RULE-004',
+        rule_type: 'web_attack',
+        alert_type: 'PATH_TRAVERSAL_ATTEMPT',
+        severity: 'high',
+        timestamp: '2026-11-20T10:10:00Z',
+        source: { ip: '192.0.2.20' },
+        target: { ip: '10.0.1.20', asset: 'web-server-01' },
+        evidence: ['WEB-EVENT-003'],
+        details: { endpoint: '/download', scenario: 'web_path_traversal' }
+      },
+      web_lfi: {
+        label: 'Local File Inclusion (LFI)',
+        rule_id: 'WEB-RULE-005',
+        rule_type: 'web_attack',
+        alert_type: 'LFI_ATTEMPT',
+        severity: 'high',
+        timestamp: '2026-11-20T10:15:00Z',
+        source: { ip: '192.0.2.25' },
+        target: { ip: '10.0.1.20', asset: 'web-server-01' },
+        evidence: ['WEB-EVENT-007', 'WEB-EVENT-012'],
+        details: { endpoint: '/page', scenario: 'web_lfi' }
+      },
+      net_lateral_movement: {
+        label: 'Internal Lateral Movement',
+        rule_id: 'RULE-LATERAL',
+        rule_type: 'network',
+        alert_type: 'lateral_movement',
+        severity: 'medium',
+        timestamp: '2026-11-20T16:00:00Z',
+        source: { ip: '192.168.1.10' },
+        target: { ip: '192.168.1.20', asset: 'internal-db-01' },
+        evidence: [],
+        details: { scenario: 'lateral_movement' }
+      },
+      net_exfiltration: {
+        label: 'Possible Data Exfiltration',
+        rule_id: 'RULE-POSSIBLE-EXFIL',
+        rule_type: 'network',
+        alert_type: 'possible_exfiltration',
+        severity: 'high',
+        timestamp: '2026-11-20T14:00:00Z',
+        source: { ip: '192.168.1.10' },
+        target: { ip: '203.0.113.50', asset: null },
+        evidence: [],
+        details: { scenario: 'possible_exfiltration' }
+      },
+      net_port_scan: {
+        label: 'External Port Scan',
+        rule_id: 'RULE-PORT-SCAN',
+        rule_type: 'network',
+        alert_type: 'port_scan',
+        severity: 'medium',
+        timestamp: '2026-11-20T11:00:00Z',
+        source: { ip: '203.0.113.77' },
+        target: { ip: '10.0.0.15', asset: 'edge-gw-01' },
+        evidence: [],
+        details: { scenario: 'port_scan' }
+      }
+    };
+
+    // =========================================================================
+    // State
+    // =========================================================================
+    function resolveInitialApiBase() {
+      const params = new URLSearchParams(window.location.search);
+      const fromQuery = params.get('api');
+      if (fromQuery) return fromQuery.replace(/\/+$/, '');
+      const saved = localStorage.getItem('tw_api_base');
+      if (saved) return saved.replace(/\/+$/, '');
+      if (window.location.protocol.startsWith('http') && window.location.port === '8000') {
+        return window.location.origin;
+      }
+      return 'http://127.0.0.1:8000';
+    }
+
+    const state = {
+      apiBase: resolveInitialApiBase(),
+      investigations: [],
+      stats: {
+        queued_jobs: 0,
+        active_workers: 0,
+        max_workers: 2,
+        active_investigation_ids: []
+      },
+      selectedInvId: null,
+      activityLog: [],
+      eventSource: null,
+      sseConnected: false
+    };
+
+    // =========================================================================
+    // Helpers
+    // =========================================================================
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return String(iso);
+      return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+
+    function friendlyAlertName(alertType) {
+      const map = {
+        ssh_brute_force: 'SSH Brute Force',
+        web_rce: 'Web Remote Code Execution',
+        ssh_login: 'SSH Login',
+        suspicious_session: 'Suspicious Session',
+        SQLI_ATTEMPT: 'SQL Injection Attempt',
+        XSS_REFLECTED: 'Reflected XSS Attempt',
+        PATH_TRAVERSAL_ATTEMPT: 'Path Traversal Attempt',
+        LFI_ATTEMPT: 'Local File Inclusion',
+        lateral_movement: 'Lateral Movement',
+        possible_exfiltration: 'Possible Data Exfiltration',
+        port_scan: 'External Port Scan'
+      };
+      return map[alertType] || String(alertType || 'Security Alert').replace(/_/g, ' ');
+    }
+
+    function friendlyStatus(status) {
+      const map = {
+        queued: { text: 'Waiting in queue', cls: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30' },
+        running: { text: 'Investigating...', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30 animate-pulse' },
+        completed: { text: 'Done', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
+        partial: { text: 'Needs Review', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
+        failed: { text: 'Failed', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/30' }
+      };
+      return map[status] || { text: status, cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+    }
+
+    function friendlyAssessment(assessment) {
+      const map = {
+        confirmed_compromise: {
+          title: 'Compromise Confirmed',
+          banner: 'bg-rose-500/10 border-rose-500/40 text-rose-200',
+          pill: 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+        },
+        suspected_compromise: {
+          title: 'Suspected Compromise',
+          banner: 'bg-orange-500/10 border-orange-500/40 text-orange-200',
+          pill: 'bg-orange-500/20 text-orange-300 border-orange-500/40'
+        },
+        attempted_attack: {
+          title: 'Attack Attempted (No Compromise)',
+          banner: 'bg-amber-500/10 border-amber-500/40 text-amber-200',
+          pill: 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+        },
+        inconclusive: {
+          title: 'Inconclusive — Not Enough Evidence',
+          banner: 'bg-slate-800/80 border-slate-700 text-slate-200',
+          pill: 'bg-slate-700/60 text-slate-300 border-slate-600'
+        }
+      };
+      return map[assessment] || null;
+    }
+
+    function extractAssessment(inv) {
+      if (!inv || !inv.report) return null;
+      return (
+        inv.report.primary_result?.details?.verified_assessment ||
+        inv.report.primary_result?.details?.assessment ||
+        inv.report.assessment ||
+        null
+      );
+    }
+
+    function extractConfidence(inv) {
+      if (!inv || !inv.report) return null;
+      if (typeof inv.report.confidence === 'number') return inv.report.confidence;
+      if (typeof inv.report.primary_result?.confidence === 'number') {
+        return inv.report.primary_result.confidence;
+      }
+      return null;
+    }
+
+    function showError(msg) {
+      const banner = document.getElementById('error-banner');
+      const text = document.getElementById('error-banner-text');
+      if (!msg) {
+        banner.classList.add('hidden');
+        text.textContent = '';
+        return;
+      }
+      text.textContent = msg;
+      banner.classList.remove('hidden');
+    }
+
+    function toggleSettings() {
+      document.getElementById('settings-panel').classList.toggle('hidden');
+    }
+
+    function updateSseBadge(mode, label) {
+      const badge = document.getElementById('sse-badge');
+      const dot = document.getElementById('sse-dot');
+      const text = document.getElementById('sse-status-text');
+      text.textContent = label;
+      if (mode === 'live') {
+        badge.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-xs';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+      } else if (mode === 'connecting') {
+        badge.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      } else {
+        badge.className = 'flex items-center gap-2 px-3 py-1 rounded-full bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs';
+        dot.className = 'w-2 h-2 rounded-full bg-rose-400';
+      }
+    }
+
+    // =========================================================================
+    // Live Activity Stream (Plain English + Optional Raw JSON)
+    // =========================================================================
+    function describeEvent(eventName, payload) {
+      const id = payload.investigation_id || '';
+      switch (eventName) {
+        case 'connected':
+          return { msg: 'Connected to live event stream.', color: 'text-emerald-400' };
+        case 'investigation_queued':
+          return { msg: `New alert queued as ${id} (${friendlyAlertName(payload.alert_type)}).`, color: 'text-indigo-300' };
+        case 'alert_deduplicated':
+          return { msg: `Duplicate alert ${payload.alert_id} merged into ${id} (${(payload.linked_alert_ids || []).length} total).`, color: 'text-amber-300' };
+        case 'worker_started':
+          return { msg: `Worker picked up ${id} (${payload.active_workers}/${payload.max_jobs} workers busy).`, color: 'text-cyan-300' };
+        case 'investigation_progress':
+          return { msg: `${id}: ${String(payload.step || '').replace(/_/g, ' ')}.`, color: 'text-slate-300' };
+        case 'investigation_completed':
+          return { msg: `${id} finished (${payload.status}).`, color: 'text-emerald-300' };
+        case 'investigation_failed':
+          return { msg: `${id} failed: ${payload.error || 'Unknown error'}`, color: 'text-rose-300' };
+        default:
+          return { msg: `${eventName}: ${id}`, color: 'text-slate-300' };
+      }
+    }
+
+    function recordActivity(eventName, payload) {
+      state.activityLog.unshift({
+        eventName,
+        payload,
+        time: formatTime(payload?.timestamp || new Date().toISOString())
+      });
+      if (state.activityLog.length > 40) {
+        state.activityLog.pop();
+      }
+      renderActivityFeed();
+    }
+
+    function clearActivityFeed() {
+      state.activityLog = [];
+      renderActivityFeed();
+    }
+
+    function renderActivityFeed() {
+      const feed = document.getElementById('activity-feed');
+      const showRaw = document.getElementById('raw-toggle').checked;
+
+      if (state.activityLog.length === 0) {
+        feed.innerHTML = `<p class="text-slate-500">Waiting for events...</p>`;
+        return;
+      }
+
+      feed.innerHTML = state.activityLog.map(entry => {
+        const desc = describeEvent(entry.eventName, entry.payload || {});
+        return `
+          <div class="px-2.5 py-1.5 rounded-lg bg-slate-950/80 border border-slate-800/80">
+            <div class="flex items-center justify-between gap-2">
+              <span class="${desc.color}">${escapeHtml(desc.msg)}</span>
+              <span class="text-[11px] font-mono text-slate-500 shrink-0">${escapeHtml(entry.time)}</span>
+            </div>
+            ${showRaw ? `<pre class="mt-1 text-[10px] font-mono text-slate-400 whitespace-pre-wrap break-all">${escapeHtml(JSON.stringify(entry.payload))}</pre>` : ''}
+          </div>
+        `;
+      }).join('');
+    }
+
+    function connectEventStream() {
+      if (state.eventSource) {
+        state.eventSource.close();
+        state.eventSource = null;
+      }
+
+      updateSseBadge('connecting', 'Connecting...');
+      const es = new EventSource(`${state.apiBase}/api/v1/events/stream`);
+      state.eventSource = es;
+
+      es.onopen = () => {
+        state.sseConnected = true;
+        updateSseBadge('live', 'Live');
+        showError('');
+      };
+
+      es.onerror = () => {
+        state.sseConnected = false;
+        updateSseBadge(
+          es.readyState === EventSource.CLOSED ? 'offline' : 'connecting',
+          es.readyState === EventSource.CLOSED ? 'Disconnected' : 'Reconnecting...'
+        );
+      };
+
+      [
+        'connected',
+        'investigation_queued',
+        'alert_deduplicated',
+        'worker_started',
+        'investigation_progress',
+        'investigation_completed',
+        'investigation_failed'
+      ].forEach(evtType => {
+        es.addEventListener(evtType, async (e) => {
+          state.sseConnected = true;
+          updateSseBadge('live', 'Live');
+          showError('');
+
+          let parsed = {};
+          try {
+            parsed = JSON.parse(e.data);
+          } catch {
+            parsed = { raw: e.data };
+          }
+          recordActivity(evtType, parsed);
+
+          if (evtType !== 'connected') {
+            await refreshAll();
+            if (parsed.investigation_id && parsed.investigation_id === state.selectedInvId) {
+              await fetchInvestigationDetail(parsed.investigation_id);
+            }
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // Backend API Calls
+    // =========================================================================
+    async function refreshAll() {
+      try {
+        const resp = await fetch(`${state.apiBase}/api/v1/investigations?limit=25`);
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const data = await resp.json();
+        state.investigations = Array.isArray(data.investigations) ? data.investigations : [];
+        state.stats = data.stats || state.stats;
+
+        if (
+          !state.selectedInvId ||
+          !state.investigations.some(i => i.investigation_id === state.selectedInvId)
+        ) {
+          state.selectedInvId = state.investigations[0]?.investigation_id || null;
+        }
+        showError('');
+        renderAll();
+      } catch (err) {
+        showError(
+          `Cannot reach ThreatWeave backend at ${state.apiBase}. Make sure FastAPI and Redis are running (${err.message}).`
+        );
+      }
+    }
+
+    async function fetchInvestigationDetail(investigationId) {
+      try {
+        const resp = await fetch(
+          `${state.apiBase}/api/v1/investigations/${encodeURIComponent(investigationId)}`
+        );
+        if (!resp.ok) return;
+        const record = await resp.json();
+        const idx = state.investigations.findIndex(
+          i => i.investigation_id === record.investigation_id
+        );
+        if (idx >= 0) {
+          state.investigations[idx] = record;
+        } else {
+          state.investigations.unshift(record);
+        }
+        renderAll();
+      } catch {
+        // Error banner handled in refreshAll
+      }
+    }
+
+    function buildAlertPayload(templateKey) {
+      const tpl = ALERT_TEMPLATES[templateKey];
+      const randomHex = Math.floor(Math.random() * 0xffff)
+        .toString(16)
+        .padStart(4, '0')
+        .toUpperCase();
+      return {
+        alert_id: `ALT-${randomHex}-${Date.now().toString().slice(-4)}`,
+        rule_id: tpl.rule_id,
+        rule_type: tpl.rule_type,
+        alert_type: tpl.alert_type,
+        severity: tpl.severity,
+        timestamp: tpl.timestamp,
+        source: { ...tpl.source },
+        target: { ...tpl.target },
+        evidence: [...tpl.evidence],
+        details: { ...tpl.details }
+      };
+    }
+
+    async function injectAlert(templateKey) {
+      const payload = buildAlertPayload(templateKey);
+      try {
+        const resp = await fetch(`${state.apiBase}/api/v1/alerts`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status}`);
+        }
+        const ingestion = await resp.json();
+        state.selectedInvId = ingestion.investigation_id;
+        showError('');
+        await refreshAll();
+        return ingestion;
+      } catch (err) {
+        showError(`Could not send alert: ${err.message}`);
+        return null;
+      }
+    }
+
+    function injectSelectedSample() {
+      const select = document.getElementById('sample-alert-select');
+      if (select) return injectAlert(select.value);
+    }
+
+    async function simulateBurst() {
+      const promises = [];
+      for (let i = 0; i < 5; i++) {
+        promises.push(
+          new Promise(resolve => {
+            setTimeout(() => resolve(injectAlert('brute_force_sudo')), i * 50);
+          })
+        );
+      }
+      await Promise.all(promises);
+    }
+
+    async function simulateDistinctBatch() {
+      await Promise.all([
+        injectAlert('brute_force_sudo'),
+        injectAlert('web_rce'),
+        injectAlert('failed_brute_force'),
+        injectAlert('benign_publickey')
+      ]);
+    }
+
+    function applyApiBase() {
+      const raw = document.getElementById('api-base-input').value.trim();
+      if (!raw) return;
+      state.apiBase = raw.replace(/\/+$/, '');
+      localStorage.setItem('tw_api_base', state.apiBase);
+      connectEventStream();
+      refreshAll();
+    }
+
+    async function selectInvestigation(invId) {
+      state.selectedInvId = invId;
+      renderInvestigations();
+      renderDetailDrawer();
+      await fetchInvestigationDetail(invId);
+    }
+
+    // =========================================================================
+    // Renderers
+    // =========================================================================
+    function renderSummaryAndWorkers() {
+      const totalAlerts = state.investigations.reduce(
+        (sum, inv) => sum + (inv.alert_ids ? inv.alert_ids.length : 0),
+        0
+      );
+      const duplicatesMerged = state.investigations.reduce(
+        (sum, inv) => sum + Math.max(0, (inv.alert_ids ? inv.alert_ids.length : 1) - 1),
+        0
+      );
+      const finishedCount = state.investigations.filter(
+        i => i.status === 'completed' || i.status === 'partial'
+      ).length;
+
+      const activeCount = state.stats.active_workers || 0;
+      const maxWorkers = Math.max(1, state.stats.max_workers || 2);
+      const queuedCount = state.stats.queued_jobs || 0;
+      const activeIds = Array.isArray(state.stats.active_investigation_ids)
+        ? state.stats.active_investigation_ids
+        : [];
+
+      document.getElementById('metric-received').textContent = totalAlerts;
+      document.getElementById('metric-dedup').textContent = duplicatesMerged;
+      document.getElementById('metric-active').textContent = `${activeCount} running · ${queuedCount} waiting`;
+      document.getElementById('metric-completed').textContent = finishedCount;
+      document.getElementById('worker-summary').textContent = `${activeCount} of ${maxWorkers} busy`;
+
+      const poolEl = document.getElementById('worker-pool-list');
+      const cards = [];
+      for (let i = 0; i < maxWorkers; i++) {
+        const invId = activeIds[i] || null;
+        const busy = Boolean(invId);
+        cards.push(`
+          <div class="p-3 rounded-lg border ${busy ? 'bg-cyan-950/30 border-cyan-500/40' : 'bg-slate-950/70 border-slate-800'}">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-medium text-white">Worker ${i + 1}</span>
+              <span class="w-2 h-2 rounded-full ${busy ? 'bg-cyan-400 animate-ping' : 'bg-slate-600'}"></span>
+            </div>
+            <p class="text-xs mt-1 truncate ${busy ? 'text-cyan-300 font-mono' : 'text-slate-500'}">
+              ${busy ? `Working on ${escapeHtml(invId)}` : 'Ready & waiting'}
+            </p>
+          </div>
+        `);
+      }
+      poolEl.innerHTML = cards.join('');
+    }
+
+    function renderInvestigations() {
+      const list = document.getElementById('investigations-list');
+      document.getElementById('inv-count-pill').textContent = `${state.investigations.length} total`;
+
+      if (state.investigations.length === 0) {
+        list.innerHTML = `
+          <div class="p-6 text-center text-xs text-slate-400 border border-dashed border-slate-800 rounded-lg">
+            No investigations yet. Click <strong>Send Alert</strong> above to start one.
+          </div>
+        `;
+        return;
+      }
+
+      list.innerHTML = state.investigations.map(inv => {
+        const selected = inv.investigation_id === state.selectedInvId;
+        const alertCount = inv.alert_ids?.length || 1;
+        const st = friendlyStatus(inv.status);
+        const assessment = friendlyAssessment(extractAssessment(inv));
+        const sourceIp = inv.primary_alert?.source?.ip || '—';
+        const targetLabel = inv.primary_alert?.target?.asset || inv.primary_alert?.target?.ip || 'unknown';
+
+        return `
+          <button
+            type="button"
+            onclick="selectInvestigation('${escapeHtml(inv.investigation_id)}')"
+            class="w-full text-left p-3.5 rounded-xl border transition-all cursor-pointer ${selected ? 'bg-cyan-950/30 border-cyan-500/50' : 'bg-slate-950/70 border-slate-800 hover:border-slate-700'}"
+          >
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-sm font-semibold text-white">
+                ${escapeHtml(friendlyAlertName(inv.primary_alert?.alert_type))}
+              </span>
+              <span class="text-[11px] font-medium px-2 py-0.5 rounded-full border ${st.cls}">
+                ${escapeHtml(st.text)}
+              </span>
+            </div>
+
+            <p class="text-xs text-slate-400 mt-1">
+              From <span class="font-mono text-slate-300">${escapeHtml(sourceIp)}</span>
+              &rarr;
+              <span class="font-mono text-slate-300">${escapeHtml(targetLabel)}</span>
+            </p>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 mt-2">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-mono text-slate-500">${escapeHtml(inv.investigation_id)}</span>
+                ${alertCount > 1 ? `<span class="text-[11px] px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">${alertCount} alerts grouped</span>` : ''}
+              </div>
+              ${assessment ? `<span class="text-[11px] px-2 py-0.5 rounded-full border ${assessment.pill}">${escapeHtml(assessment.title)}</span>` : ''}
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function renderDetailDrawer() {
+      const drawer = document.getElementById('detail-drawer');
+      const inv = state.investigations.find(i => i.investigation_id === state.selectedInvId);
+
+      if (!inv) {
+        drawer.innerHTML = `
+          <div class="h-80 flex flex-col items-center justify-center text-center text-slate-400">
+            <p class="text-sm font-medium text-slate-300">No investigation selected</p>
+            <p class="text-xs text-slate-500 mt-1">Send a test alert or select an investigation on the left to read its report.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const sourceIp = inv.primary_alert?.source?.ip || '—';
+      const targetLabel = inv.primary_alert?.target?.asset || inv.primary_alert?.target?.ip || 'unknown';
+      const st = friendlyStatus(inv.status);
+      const assessment = friendlyAssessment(extractAssessment(inv));
+      const conf = extractConfidence(inv);
+      const confPct = conf !== null ? Math.round(conf * 100) : null;
+
+      const report = inv.report || {};
+      const findings = Array.isArray(report.findings)
+        ? report.findings
+        : Array.isArray(report.primary_result?.findings)
+          ? report.primary_result.findings
+          : [];
+      const evidence = Array.isArray(report.evidence)
+        ? report.evidence
+        : Array.isArray(report.primary_result?.evidence)
+          ? report.primary_result.evidence
+          : [];
+      const actions = Array.isArray(report.recommended_actions)
+        ? report.recommended_actions
+        : Array.isArray(report.primary_result?.recommended_actions)
+          ? report.primary_result.recommended_actions
+          : [];
+      const evidenceIds = evidence
+        .map(e => (typeof e === 'string' ? e : e?.event_id))
+        .filter(Boolean);
+
+      let mainBody = '';
+
+      if (inv.status === 'queued' || inv.status === 'running') {
+        const lastStep = inv.progress && inv.progress.length
+          ? inv.progress[inv.progress.length - 1].step.replace(/_/g, ' ')
+          : null;
+        mainBody = `
+          <div class="p-6 rounded-xl bg-slate-950/70 border border-slate-800 text-center space-y-2.5">
+            <div class="w-7 h-7 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin mx-auto"></div>
+            <p class="text-sm font-medium text-white">${inv.status === 'queued' ? 'Waiting for a free worker...' : 'AI agent is investigating the logs...'}</p>
+            ${lastStep ? `<p class="text-xs text-slate-400">Latest step: ${escapeHtml(lastStep)}</p>` : ''}
+          </div>
+        `;
+      } else if (inv.status === 'failed') {
+        mainBody = `
+          <div class="p-4 rounded-xl bg-rose-500/10 border border-rose-500/35 text-sm text-rose-200">
+            <p class="font-semibold">Investigation could not complete</p>
+            <p class="text-xs text-rose-300 mt-1">${escapeHtml(inv.error || 'Unknown error')}</p>
+          </div>
+        `;
+      } else {
+        mainBody = `
+          ${assessment ? `
+            <div class="p-4 rounded-xl border ${assessment.banner} flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p class="text-xs uppercase tracking-wider opacity-80">Verdict</p>
+                <p class="text-base font-bold mt-0.5">${escapeHtml(assessment.title)}</p>
+              </div>
+              ${confPct !== null ? `
+                <div class="text-right">
+                  <p class="text-xs opacity-80">Confidence</p>
+                  <p class="text-base font-bold">${confPct}%</p>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">What Happened</h3>
+            ${findings.length
+              ? `<ul class="space-y-2">
+                  ${findings.map(f => `
+                    <li class="p-3 rounded-lg bg-slate-950/80 border border-slate-800 text-sm text-slate-200 leading-relaxed">
+                      ${escapeHtml(typeof f === 'string' ? f : JSON.stringify(f))}
+                    </li>
+                  `).join('')}
+                </ul>`
+              : `<p class="text-sm text-slate-400">No suspicious activity found in available logs.</p>`
+            }
+          </div>
+
+          <div>
+            <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Recommended Next Steps (Requires Analyst Approval)</h3>
+            ${actions.length
+              ? `<ol class="space-y-2">
+                  ${actions.map((act, idx) => `
+                    <li class="p-3 rounded-lg bg-slate-950/80 border border-slate-800 text-sm text-slate-200 flex items-start gap-2.5">
+                      <span class="w-5 h-5 rounded-full bg-cyan-500/15 text-cyan-300 text-xs font-semibold flex items-center justify-center shrink-0 mt-0.5">${idx + 1}</span>
+                      <span>${escapeHtml(act)}</span>
+                    </li>
+                  `).join('')}
+                </ol>`
+              : `<p class="text-sm text-slate-400">No actions recommended.</p>`
+            }
+          </div>
+
+          ${evidenceIds.length ? `
+            <div>
+              <h3 class="text-xs font-semibold uppercase tracking-wider text-slate-400 mb-2">Log Evidence Used</h3>
+              <div class="flex flex-wrap gap-1.5">
+                ${evidenceIds.map(eid => `<span class="font-mono text-xs px-2 py-0.5 rounded bg-slate-800 text-cyan-300 border border-slate-700">${escapeHtml(eid)}</span>`).join('')}
+              </div>
+            </div>
+          ` : ''}
+        `;
+      }
+
+      drawer.innerHTML = `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-800">
+            <div>
+              <div class="flex items-center gap-2.5">
+                <h2 class="text-lg font-bold text-white">${escapeHtml(friendlyAlertName(inv.primary_alert?.alert_type))}</h2>
+                <span class="text-xs font-medium px-2.5 py-0.5 rounded-full border ${st.cls}">${escapeHtml(st.text)}</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-1">
+                Target: <span class="text-slate-200 font-medium">${escapeHtml(targetLabel)}</span>
+                &middot; Source IP: <span class="font-mono text-slate-200">${escapeHtml(sourceIp)}</span>
+                &middot; Grouped Alerts: <span class="text-slate-200 font-medium">${inv.alert_ids?.length || 1}</span>
+              </p>
+            </div>
+            <span class="text-xs font-mono text-slate-500">${escapeHtml(inv.investigation_id)}</span>
+          </div>
+
+          ${mainBody}
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      renderSummaryAndWorkers();
+      renderInvestigations();
+      renderDetailDrawer();
+    }
+
+    // =========================================================================
+    // Boot
+    // =========================================================================
+    document.getElementById('api-base-input').value = state.apiBase;
+    renderAll();
+    renderActivityFeed();
+    connectEventStream();
+    refreshAll();
+    setInterval(() => {
+      if (!state.sseConnected) refreshAll();
+    }, 2500);
+  </script>
+</body>
+</html>
