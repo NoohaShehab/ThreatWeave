@@ -1,0 +1,77 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-06] New Kind of Network (NKN) Detection (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Michael Portera (@mportatoes)"
+      ],
+      "description": "NKN is a networking service using blockchain technology to support a decentralized network of peers. While there are legitimate uses for it, it can also be used as a C2 channel. This rule looks for a DNS request to the ma>",
+      "ruleId": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+      "falsePositives": [
+        "Unknown"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 21,
+      "riskScoreMapping": [],
+      "severity": "low",
+      "severityMapping": [],
+      "threat": [],
+      "to": "now",
+      "references": [
+        "https://github.com/nknorg/nkn-sdk-go",
+        "https://unit42.paloaltonetworks.com/manageengine-godzilla-nglite-kdcsponge/",
+        "https://github.com/Maka8ka/NGLite"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: fa7703d6-0ee8-4949-889c-48c84bc15b6f | Catalog: SIG-N-06 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "event.dataset.keyword:zeek.dns AND (dns.question.name.keyword:*seed* AND dns.question.name.keyword:*.nkn.org*)",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "attack-command-and-control",
+      "catalog:SIG-N-06",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:fa7703d6-0ee8-4949-889c-48c84bc15b6f"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-06-web-server-fa7703d6"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset.keyword:zeek.dns AND (dns.question.name.keyword:*seed* AND dns.question.name.keyword:*.nkn.org*)",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+  "catalog_id": "SIG-N-06",
+  "data_stream": "logs-webserver-default"
+}

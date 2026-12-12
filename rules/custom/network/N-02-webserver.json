@@ -1,0 +1,43 @@
+{
+  "rule_id": "N-02-webserver",
+  "name": "[N-02] UDP Vertical Port Scan (web-server)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects one source probing >=6 distinct UDP ports in S0 state on web-server, excluding multicast/broadcast and mDNS/SSDP/NTP/DHCP.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND network.transport.keyword == \"udp\" AND zeek.connection.state.keyword == \"S0\" AND observer.name.keyword == \"web-server\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT destination.ip.keyword LIKE \"224.*\" AND NOT destination.ip.keyword LIKE \"239.*\" AND NOT destination.ip.keyword LIKE \"ff02::*\" | EVAL src_ip = source.ip.keyword, dst_ip = destination.ip.keyword | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_probes = COUNT(*) BY src_ip, dst_ip, observer.name.keyword | WHERE distinct_ports >= 6",
+  "tags": [
+    "catalog:N-02-webserver",
+    "custom",
+    "network",
+    "udp-scan",
+    "zeek"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

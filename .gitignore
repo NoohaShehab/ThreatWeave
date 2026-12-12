@@ -232,3 +232,8 @@ frontend/coverage/
 .zed/
 hidden/
 AGENTS.md
+
+# SIEM Alert Forwarder runtime state & logs
+rules/catalog/forwarder_state.json
+rules/catalog/forwarder_sent.jsonl
+rules/catalog/forwarder_quarantine.jsonl

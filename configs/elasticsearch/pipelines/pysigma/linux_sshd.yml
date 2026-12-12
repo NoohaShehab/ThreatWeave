@@ -1,0 +1,13 @@
+name: Linux Journald SSHD & Builtin Pipeline
+priority: 30
+transformations:
+  - id: sshd_logsource_cond
+    type: add_condition
+    conditions:
+      log.syslog.appname:
+        - sshd
+        - sshd-session
+    rule_conditions:
+      - type: logsource
+        product: linux
+        service: sshd

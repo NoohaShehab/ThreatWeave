@@ -1,0 +1,100 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-05] Telegram Bot API Request (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Florian Roth (Nextron Systems)"
+      ],
+      "description": "Detects suspicious DNS queries to api.telegram.org used by Telegram Bots of any kind",
+      "ruleId": "c64c5175-5189-431b-a55e-6d9882158251",
+      "falsePositives": [
+        "Legitimate use of Telegram bots in the company"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0011",
+            "reference": "https://attack.mitre.org/tactics/TA0011",
+            "name": "Command-And-Control"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1102",
+              "reference": "https://attack.mitre.org/techniques/T1102",
+              "name": "Web Service",
+              "subtechnique": [
+                {
+                  "id": "T1102.002",
+                  "reference": "https://attack.mitre.org/techniques/T1102/002",
+                  "name": "Bidirectional Communication"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://core.telegram.org/bots/faq",
+        "https://researchcenter.paloaltonetworks.com/2018/03/unit42-telerat-another-android-trojan-leveraging-telegrams-bot-api-to-target-iranian-users/",
+        "https://blog.malwarebytes.com/threat-analysis/2016/11/telecrypt-the-ransomware-abusing-telegram-api-defeated/",
+        "https://www.welivesecurity.com/2016/12/13/rise-telebots-analyzing-disruptive-killdisk-attacks/"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: c64c5175-5189-431b-a55e-6d9882158251 | Catalog: SIG-N-05 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "event.dataset.keyword:zeek.dns AND dns.question.name.keyword:api.telegram.org",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-N-05",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:c64c5175-5189-431b-a55e-6d9882158251"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-05-web-server-c64c5175"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset.keyword:zeek.dns AND dns.question.name.keyword:api.telegram.org",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "c64c5175-5189-431b-a55e-6d9882158251",
+  "catalog_id": "SIG-N-05",
+  "data_stream": "logs-webserver-default"
+}

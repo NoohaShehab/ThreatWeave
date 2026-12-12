@@ -1,0 +1,122 @@
+[
+  {
+    "rule_id": "H-01-debian",
+    "kibana_id": "e412fc28-44aa-45d6-b3fd-954338357a3b",
+    "name": "[H-01] SSH Brute Force (fs-srv-01)",
+    "index": null,
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-01-webserver",
+    "kibana_id": "82fde35b-405c-4c05-bb93-b1a2ee088a52",
+    "name": "[H-01] SSH Brute Force (web-server)",
+    "index": null,
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-02-debian",
+    "kibana_id": "ad14dba1-1cca-40ce-b27c-2aaa87fc2468",
+    "name": "[H-02] Successful SSH Login After Multiple Failures (fs-srv-01)",
+    "index": null,
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-02-webserver",
+    "kibana_id": "0e181bf1-e023-474a-8918-84a873c8585b",
+    "name": "[H-02] Successful SSH Login After Multiple Failures (web-server)",
+    "index": null,
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-03",
+    "kibana_id": "f222a3b4-e7e4-49ca-a55d-f9b260ae6e4a",
+    "name": "[H-03] Suspicious Sudo Privilege Activity",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-04",
+    "kibana_id": "eeb01afb-4e68-4698-ad98-06f249c53663",
+    "name": "[H-04] New User Account Creation (Cross-Host)",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-05",
+    "kibana_id": "cb0054e9-2415-4c4b-8170-cc5324092b3e",
+    "name": "[H-05] Host Privilege Escalation Indicators",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-06",
+    "kibana_id": "fa4fe90f-c959-4af2-9939-0e0a99ca3411",
+    "name": "[H-06] Suspicious Process Execution (Sysmon EID 1 & Webshell/Tmp Paths)",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-07",
+    "kibana_id": "3bb64c43-b77a-437a-a3ca-ef9148771de4",
+    "name": "[H-07] Host Persistence Mechanism Creation or Modification",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-08",
+    "kibana_id": "265ba744-5851-42cc-a00b-ff367177991f",
+    "name": "[H-08] Sensitive System Configuration File Access or Modification",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "H-09",
+    "kibana_id": "accf8ccc-374a-4b80-94a0-91106118682b",
+    "name": "[H-09] Security & Service Configuration Modification",
+    "index": [
+      "logs-debian-default",
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  }
+]

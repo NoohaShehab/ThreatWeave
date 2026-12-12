@@ -1,0 +1,43 @@
+{
+  "rule_id": "H-05",
+  "name": "[H-05] Host Privilege Escalation Indicators",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects Auditd SUID execution keys, PAM su-to-root escalation, or Sysmon/command setuid privilege escalation.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "auditd.log.key:suid_privesc_exec OR (log.syslog.appname:su AND message:(*\\(to\\ root\\)* OR *session\\ opened\\ for\\ user\\ root*)) OR (log.syslog.appname:sysmon AND message:(*<EventID>1<\\/EventID>* AND (*chmod\\ u\\+s* OR *chmod\\ 47* OR *setcap\\ *)))",
+  "tags": [
+    "catalog:H-05",
+    "custom",
+    "host",
+    "privesc"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0004",
+        "name": "Privilege Escalation",
+        "reference": "https://attack.mitre.org/tactics/TA0004"
+      },
+      "technique": [
+        {
+          "id": "T1548",
+          "name": "Abuse Elevation Control Mechanism",
+          "reference": "https://attack.mitre.org/techniques/T1548",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

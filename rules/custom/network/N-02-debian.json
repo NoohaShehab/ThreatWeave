@@ -1,0 +1,43 @@
+{
+  "rule_id": "N-02-debian",
+  "name": "[N-02] UDP Vertical Port Scan (fs-srv-01)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects one source probing >=6 distinct UDP ports in S0 state on fs-srv-01, excluding multicast/broadcast and mDNS/SSDP/NTP/DHCP.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-debian-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND network.transport == \"udp\" AND zeek.connection.state == \"S0\" AND observer.name == \"fs-srv-01\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT CIDR_MATCH(destination.ip, \"224.0.0.0/4\", \"ff00::/8\", \"255.255.255.255/32\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_probes = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 6",
+  "tags": [
+    "catalog:N-02-debian",
+    "custom",
+    "network",
+    "udp-scan",
+    "zeek"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

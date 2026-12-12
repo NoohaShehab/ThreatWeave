@@ -1,0 +1,167 @@
+[
+  {
+    "rule_id": "sig-a-01-fs-srv-01-e76b413a",
+    "kibana_id": "d0dd9e4b-f438-4cc7-ad64-d9036116c021",
+    "name": "[SIG-A-01] Suspicious OpenSSH Daemon Error (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-a-01-web-server-e76b413a",
+    "kibana_id": "d714f8be-1cc7-42bc-9dd6-0898df525c0f",
+    "name": "[SIG-A-01] Suspicious OpenSSH Daemon Error (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-a-02-fs-srv-01-4c9d903d",
+    "kibana_id": "e4fe02bd-1dd6-4d5c-9073-4362d267c5b7",
+    "name": "[SIG-A-02] SSHD Error Message CVE-2018-15473 (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-a-02-web-server-4c9d903d",
+    "kibana_id": "35662c99-23d1-4499-a064-c217288a11f2",
+    "name": "[SIG-A-02] SSHD Error Message CVE-2018-15473 (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-01-fs-srv-01-759d0d51",
+    "kibana_id": "ead44eb2-bef3-4874-8154-fc0bd0b37dfa",
+    "name": "[SIG-H-01] Creation Of An User Account (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-02-fs-srv-01-977ef627",
+    "kibana_id": "d5c71f8f-e6f9-4a79-ab8f-b51caab866e5",
+    "name": "[SIG-H-02] Auditing Configuration Changes on Linux Host (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-03-fs-srv-01-1bac86ba",
+    "kibana_id": "e85213a2-8294-4fba-87fa-665ffb6a79b6",
+    "name": "[SIG-H-03] Systemd Service Creation (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-04-fs-srv-01-4b3cb710",
+    "kibana_id": "5ba227bb-db0c-4aa8-b3a1-6577d64ff41e",
+    "name": "[SIG-H-04] Modification of ld.so.preload (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-05-fs-srv-01-0ac15ec3",
+    "kibana_id": "f6b362ba-f992-46ea-b28d-2d454b2f0ec4",
+    "name": "[SIG-H-05] Privileged User Has Been Created (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-h-05-web-server-0ac15ec3",
+    "kibana_id": "78eb48f0-7fc9-4f33-b748-e9eae71dda1c",
+    "name": "[SIG-H-05] Privileged User Has Been Created (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-05-fs-srv-01-c64c5175",
+    "kibana_id": "f490d2f3-3b29-4911-a096-1ef045722765",
+    "name": "[SIG-N-05] Telegram Bot API Request (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-05-web-server-c64c5175",
+    "kibana_id": "16ade36f-5a88-41aa-9009-bfc0b1e341c6",
+    "name": "[SIG-N-05] Telegram Bot API Request (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-06-fs-srv-01-fa7703d6",
+    "kibana_id": "3761ee9e-3afe-4e62-a8c2-01343b0263da",
+    "name": "[SIG-N-06] New Kind of Network (NKN) Detection (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-06-web-server-fa7703d6",
+    "kibana_id": "335fbb5d-3a4f-4cda-838e-9e1a6850bf90",
+    "name": "[SIG-N-06] New Kind of Network (NKN) Detection (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-06-web-server-ada3bc4f",
+    "kibana_id": "a02664ae-a484-4e5a-8064-1b2dfca7470a",
+    "name": "[SIG-W-06] Server Side Template Injection Strings (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  }
+]

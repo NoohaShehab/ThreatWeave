@@ -1,0 +1,26 @@
+name: Webserver ECS Pipeline for logs-webserver-default
+priority: 30
+transformations:
+  - id: webserver_fieldmap
+    type: field_name_mapping
+    mapping:
+      cs-method: http.request.method.keyword
+      cs-uri-query: url.original.keyword
+      cs-uri-stem: url.original.keyword
+      sc-status: http.response.status_code
+      cs-user-agent: user_agent.original.keyword
+      cs-referer: http.request.referrer
+      cs-host: url.domain
+      c-ip: source.ip.keyword
+    rule_conditions:
+      - type: logsource
+        category: webserver
+  - id: webserver_logsource_cond
+    type: add_condition
+    conditions:
+      log_source.keyword:
+        - apache_access
+        - modsecurity
+    rule_conditions:
+      - type: logsource
+        category: webserver

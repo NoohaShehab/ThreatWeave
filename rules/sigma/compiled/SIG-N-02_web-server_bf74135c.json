@@ -1,0 +1,113 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Saw Winn Naung, Azure-Sentinel, @neu5ron"
+      ],
+      "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+      "ruleId": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "falsePositives": [
+        "A DNS lookup does not necessarily  mean a successful attempt, verify a) if there was a response using the zeek answers field, if there was then verify the connections (conn.log) to those IPs. b) verify if HTTP, SSL, or TLS activity to the domain that was queried. http.log field is 'host' and ssl/tls is 'server_name'."
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 21,
+      "riskScoreMapping": [],
+      "severity": "low",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0002",
+            "reference": "https://attack.mitre.org/tactics/TA0002",
+            "name": "Execution"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1569",
+              "reference": "https://attack.mitre.org/techniques/T1569",
+              "name": "System Services",
+              "subtechnique": [
+                {
+                  "id": "T1569.002",
+                  "reference": "https://attack.mitre.org/techniques/T1569/002",
+                  "name": "Service Execution"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tactic": {
+            "id": "TA0040",
+            "reference": "https://attack.mitre.org/tactics/TA0040",
+            "name": "Impact"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1496",
+              "reference": "https://attack.mitre.org/techniques/T1496",
+              "name": "Resource Hijacking",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/Azure/Azure-Sentinel/blob/fa0411f9424b6c47b4d5a20165e4f1b168c1f103/Detections/ASimDNS/imDNS_Miners.yaml"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: bf74135c-18e8-4a72-a926-0e4f47888c19 | Catalog: SIG-N-02 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "event.dataset.keyword:zeek.dns AND ((dns.question.name.keyword:(*monerohash.com OR *do\\-dear.com OR *xmrminerpro.com OR *secumine.net OR *xmrpool.com OR *minexmr.org OR *hashanywhere.com OR *xmrget.com OR *mininglottery.eu OR *minergate.com OR *moriaxmr.com OR *multipooler.com OR *moneropools.com OR *xmrpool.eu OR *coolmining.club OR *supportxmr.com OR *minexmr.com OR *hashvault.pro OR *xmrpool.net OR *crypto\\-pool.fr OR *xmr.pt OR *miner.rocks OR *walpool.com OR *herominers.com OR *gntl.co.uk OR *semipool.com OR *coinfoundry.org OR *cryptoknight.cc OR *fairhash.org OR *baikalmine.com OR *tubepool.xyz OR *fairpool.xyz OR *asiapool.io OR *coinpoolit.webhop.me OR *nanopool.org OR *moneropool.com OR *miner.center OR *prohash.net OR *poolto.be OR *cryptoescrow.eu OR *monerominers.net OR *cryptonotepool.org OR *extrmepool.org OR *webcoin.me OR *kippo.eu OR *hashinvest.ws OR *monero.farm OR *linux\\-repository\\-updates.com OR *1gh.com OR *dwarfpool.com OR *hash\\-to\\-coins.com OR *pool\\-proxy.com OR *hashfor.cash OR *fairpool.cloud OR *litecoinpool.org OR *mineshaft.ml OR *abcxyz.stream OR *moneropool.ru OR *cryptonotepool.org.uk OR *extremepool.org OR *extremehash.com OR *hashinvest.net OR *unipool.pro OR *crypto\\-pools.org OR *monero.net OR *backup\\-pool.com OR *mooo.com OR *freeyy.me OR *cryptonight.net OR *shscrypto.net)) AND (NOT ((dns.resolved_ip:(127.0.0.1 OR 0.0.0.0)) OR zeek.dns.rejected:true)))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-N-02",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-02-web-server-bf74135c"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset.keyword:zeek.dns AND ((dns.question.name.keyword:(*monerohash.com OR *do\\-dear.com OR *xmrminerpro.com OR *secumine.net OR *xmrpool.com OR *minexmr.org OR *hashanywhere.com OR *xmrget.com OR *mininglottery.eu OR *minergate.com OR *moriaxmr.com OR *multipooler.com OR *moneropools.com OR *xmrpool.eu OR *coolmining.club OR *supportxmr.com OR *minexmr.com OR *hashvault.pro OR *xmrpool.net OR *crypto\\-pool.fr OR *xmr.pt OR *miner.rocks OR *walpool.com OR *herominers.com OR *gntl.co.uk OR *semipool.com OR *coinfoundry.org OR *cryptoknight.cc OR *fairhash.org OR *baikalmine.com OR *tubepool.xyz OR *fairpool.xyz OR *asiapool.io OR *coinpoolit.webhop.me OR *nanopool.org OR *moneropool.com OR *miner.center OR *prohash.net OR *poolto.be OR *cryptoescrow.eu OR *monerominers.net OR *cryptonotepool.org OR *extrmepool.org OR *webcoin.me OR *kippo.eu OR *hashinvest.ws OR *monero.farm OR *linux\\-repository\\-updates.com OR *1gh.com OR *dwarfpool.com OR *hash\\-to\\-coins.com OR *pool\\-proxy.com OR *hashfor.cash OR *fairpool.cloud OR *litecoinpool.org OR *mineshaft.ml OR *abcxyz.stream OR *moneropool.ru OR *cryptonotepool.org.uk OR *extremepool.org OR *extremehash.com OR *hashinvest.net OR *unipool.pro OR *crypto\\-pools.org OR *monero.net OR *backup\\-pool.com OR *mooo.com OR *freeyy.me OR *cryptonight.net OR *shscrypto.net)) AND (NOT ((dns.resolved_ip:(127.0.0.1 OR 0.0.0.0)) OR zeek.dns.rejected:true)))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+  "catalog_id": "SIG-N-02",
+  "data_stream": "logs-webserver-default"
+}

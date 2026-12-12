@@ -1,0 +1,44 @@
+{
+  "rule_id": "H-03",
+  "name": "[H-03] Suspicious Sudo Privilege Activity",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects high-risk sudo commands (interactive root shells, sudoers/passwd/shadow/ssh modifications, or authentication failures).",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(log.syslog.appname:sudo OR log_source.keyword:sudo) AND (process.command_line:(*sudo\\ su* OR *sudo\\ -i* OR *sudo\\ -s* OR *\\/bin\\/bash* OR *\\/bin\\/sh* OR *visudo* OR *sudoers* OR *\\/etc\\/shadow* OR *authorized_keys* OR *useradd* OR *usermod*) OR message:(*authentication\\ failure* OR *incorrect\\ password\\ attempts* OR *NOT\\ in\\ sudoers*))",
+  "tags": [
+    "catalog:H-03",
+    "custom",
+    "host",
+    "privesc",
+    "sudo"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0004",
+        "name": "Privilege Escalation",
+        "reference": "https://attack.mitre.org/tactics/TA0004"
+      },
+      "technique": [
+        {
+          "id": "T1548",
+          "name": "Abuse Elevation Control Mechanism",
+          "reference": "https://attack.mitre.org/techniques/T1548",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}
