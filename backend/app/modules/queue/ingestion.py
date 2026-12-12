@@ -1,0 +1,159 @@
+"""Alert ingestion gateway with atomic Redis burst deduplication."""
+
+from __future__ import annotations
+
+import asyncio
+from datetime import datetime, timezone
+from ipaddress import ip_address
+from typing import Any
+from uuid import uuid4
+
+from redis.asyncio import Redis
+
+from app.core.config import get_settings
+from app.modules.queue.events import publish_event
+from app.modules.queue.store import InvestigationStore
+from app.schemas.alerts import AlertSchema
+from app.schemas.queue import AlertIngestionResponse, InvestigationRecord
+
+
+DEDUP_KEY_PREFIX = "tw:dedup:"
+
+
+def build_dedup_key(alert: AlertSchema) -> str:
+    """Compute canonical deduplication key for an incoming alert."""
+
+    source_ip = str(ip_address(str(alert.source.ip)))
+    asset = alert.target.asset.strip() if alert.target.asset else ""
+    if asset:
+        target = asset
+    elif alert.target.ip is not None:
+        target = str(ip_address(str(alert.target.ip)))
+    else:
+        target = "unknown"
+    return f"{DEDUP_KEY_PREFIX}{source_ip}:{target}:{alert.alert_type}"
+
+
+async def _append_dedup_alert_with_retry(
+    store: InvestigationStore,
+    investigation_id: str,
+    alert_id: str,
+    *,
+    attempts: int = 4,
+) -> InvestigationRecord | None:
+    """Append alert_id, retrying briefly if creator hasn't finished store.create."""
+
+    for idx in range(attempts):
+        record = await store.append_alert(investigation_id, alert_id)
+        if record is not None:
+            return record
+        if idx < attempts - 1:
+            await asyncio.sleep(0.01)
+    return None
+
+
+async def submit_alert(
+    alert: AlertSchema,
+    redis: Redis,
+    arq_pool: Any,
+    store: InvestigationStore,
+    *,
+    dedup_ttl_seconds: int | None = None,
+) -> AlertIngestionResponse:
+    """Ingest an alert, deduplicating bursts atomically before ARQ enqueue."""
+
+    ttl = (
+        dedup_ttl_seconds
+        if dedup_ttl_seconds is not None
+        else get_settings().alert_dedup_ttl_seconds
+    )
+    dedup_key = build_dedup_key(alert)
+
+    for _ in range(2):
+        candidate_inv_id = f"INV-{uuid4().hex[:10]}"
+        acquired = await redis.set(
+            dedup_key,
+            candidate_inv_id,
+            nx=True,
+            ex=ttl,
+        )
+
+        if acquired:
+            now = datetime.now(timezone.utc)
+            record = InvestigationRecord(
+                investigation_id=candidate_inv_id,
+                dedup_key=dedup_key,
+                status="queued",
+                alert_ids=[alert.alert_id],
+                primary_alert=alert,
+                created_at=now,
+                updated_at=now,
+            )
+            try:
+                await store.create(record)
+                await arq_pool.enqueue_job(
+                    "run_investigation_job",
+                    candidate_inv_id,
+                    alert.model_dump(mode="json"),
+                    _job_id=candidate_inv_id,
+                )
+            except Exception:
+                await redis.delete(dedup_key)
+                raise
+
+            await publish_event(
+                redis,
+                "investigation_queued",
+                {
+                    "investigation_id": candidate_inv_id,
+                    "alert_id": alert.alert_id,
+                    "alert_type": alert.alert_type,
+                    "severity": alert.severity,
+                    "dedup_key": dedup_key,
+                },
+            )
+            return AlertIngestionResponse(
+                investigation_id=candidate_inv_id,
+                alert_id=alert.alert_id,
+                status="queued",
+                deduplicated=False,
+                linked_alert_ids=[alert.alert_id],
+            )
+
+        existing_raw = await redis.get(dedup_key)
+        if existing_raw is None:
+            continue
+
+        existing_inv_id = (
+            existing_raw.decode("utf-8")
+            if isinstance(existing_raw, bytes)
+            else str(existing_raw)
+        )
+        updated = await _append_dedup_alert_with_retry(
+            store,
+            existing_inv_id,
+            alert.alert_id,
+        )
+        linked_alert_ids = (
+            updated.alert_ids if updated is not None else [alert.alert_id]
+        )
+
+        await publish_event(
+            redis,
+            "alert_deduplicated",
+            {
+                "investigation_id": existing_inv_id,
+                "alert_id": alert.alert_id,
+                "dedup_key": dedup_key,
+                "linked_alert_ids": linked_alert_ids,
+            },
+        )
+        return AlertIngestionResponse(
+            investigation_id=existing_inv_id,
+            alert_id=alert.alert_id,
+            status="deduplicated",
+            deduplicated=True,
+            linked_alert_ids=linked_alert_ids,
+        )
+
+    raise RuntimeError(f"Failed to resolve deduplication state for {dedup_key}")
