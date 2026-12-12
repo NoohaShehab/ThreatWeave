@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, Protocol
 
 from arq.connections import RedisSettings
 from redis.asyncio import Redis
@@ -14,8 +14,7 @@ from app.core.redis import (
     get_active_workers,
     get_redis,
 )
-from app.modules.orchestration.runner import (
-    OrchestratorRunner,
+from app.modules.orchestration.graph import (
     ProgressCallback,
     run_orchestrator,
 )
@@ -27,6 +26,17 @@ from app.schemas.queue import InvestigationStatus
 
 
 logger = logging.getLogger(__name__)
+
+
+class OrchestratorRunner(Protocol):
+    """Contract expected by the ARQ worker to execute a full investigation."""
+
+    async def __call__(
+        self,
+        alert: AlertSchema,
+        on_progress: ProgressCallback | None = None,
+    ) -> dict[str, Any]: ...
+
 
 _orchestrator_runner: OrchestratorRunner = run_orchestrator
 
@@ -50,6 +60,8 @@ def _resolve_report_status(report: dict[str, Any]) -> InvestigationStatus:
     explicit = report.get("status")
     if explicit in ("completed", "partial", "failed"):
         return explicit
+    if explicit == "pending_retry":
+        return "failed"
     if explicit == "inconclusive" or report.get("partial") is True:
         return "partial"
 
@@ -68,7 +80,37 @@ def _resolve_report_status(report: dict[str, Any]) -> InvestigationStatus:
         ):
             return "partial"
 
+    outcomes = report.get("outcomes")
+    if isinstance(outcomes, list) and outcomes:
+        exec_statuses = [
+            item.get("execution_status")
+            for item in outcomes
+            if isinstance(item, dict)
+        ]
+        if exec_statuses:
+            if all(s in ("FAILED", "TIMED_OUT", "SKIPPED") for s in exec_statuses):
+                return "failed"
+            if any(s in ("FAILED", "TIMED_OUT", "SKIPPED") for s in exec_statuses):
+                return "partial"
+            if all(s == "COMPLETED" for s in exec_statuses):
+                return "completed"
+
     return "completed"
+
+
+async def _release_dedup_key_if_owned(
+    redis: Redis,
+    dedup_key: str,
+    investigation_id: str,
+) -> None:
+    """Delete dedup_key only if it still points to investigation_id."""
+
+    owner_raw = await redis.get(dedup_key)
+    if owner_raw is None:
+        return
+    owner = owner_raw.decode("utf-8") if isinstance(owner_raw, bytes) else str(owner_raw)
+    if owner == investigation_id:
+        await redis.delete(dedup_key)
 
 
 async def run_investigation_job(
@@ -121,7 +163,9 @@ async def run_investigation_job(
 
         if final_status == "failed":
             error_msg = str(
-                report.get("error") or "Investigation reported failed status"
+                report.get("error")
+                or report.get("stop_reason")
+                or "Investigation reported failed status"
             )
             await store.update_status(
                 investigation_id,
@@ -129,7 +173,7 @@ async def run_investigation_job(
                 error=error_msg,
                 report=report,
             )
-            await redis.delete(dedup_key)
+            await _release_dedup_key_if_owned(redis, dedup_key, investigation_id)
             await publish_event(
                 redis,
                 "investigation_failed",
@@ -176,7 +220,7 @@ async def run_investigation_job(
             "failed",
             error=str(exc),
         )
-        await redis.delete(dedup_key)
+        await _release_dedup_key_if_owned(redis, dedup_key, investigation_id)
         await publish_event(
             redis,
             "investigation_failed",

@@ -24,14 +24,15 @@ def build_dedup_key(alert: AlertSchema) -> str:
     """Compute canonical deduplication key for an incoming alert."""
 
     source_ip = str(ip_address(str(alert.source.ip)))
-    asset = alert.target.asset.strip() if alert.target.asset else ""
+    asset = alert.target.asset.strip().lower() if alert.target.asset else ""
     if asset:
         target = asset
     elif alert.target.ip is not None:
         target = str(ip_address(str(alert.target.ip)))
     else:
         target = "unknown"
-    return f"{DEDUP_KEY_PREFIX}{source_ip}:{target}:{alert.alert_type}"
+    alert_type = alert.alert_type.strip().lower()
+    return f"{DEDUP_KEY_PREFIX}{source_ip}:{target}:{alert_type}"
 
 
 async def _append_dedup_alert_with_retry(
@@ -89,15 +90,23 @@ async def submit_alert(
                 created_at=now,
                 updated_at=now,
             )
+            created = False
             try:
                 await store.create(record)
+                created = True
                 await arq_pool.enqueue_job(
                     "run_investigation_job",
                     candidate_inv_id,
                     alert.model_dump(mode="json"),
                     _job_id=candidate_inv_id,
                 )
-            except Exception:
+            except Exception as exc:
+                if created:
+                    await store.update_status(
+                        candidate_inv_id,
+                        "failed",
+                        error=str(exc),
+                    )
                 await redis.delete(dedup_key)
                 raise
 

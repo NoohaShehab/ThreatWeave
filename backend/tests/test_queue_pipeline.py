@@ -22,7 +22,7 @@ from app.core.redis import (
     get_redis,
 )
 from app.main import app
-from app.modules.orchestration.runner import run_orchestrator
+from app.modules.orchestration.graph import run_orchestrator
 from app.modules.queue.events import (
     format_sse_event,
     iter_sse_events,
@@ -518,6 +518,208 @@ def test_orchestrator_runner_registration_and_job_invocation() -> None:
             assert get_orchestrator_runner() is run_orchestrator
             await pubsub.unsubscribe(channel)
             await pubsub.aclose()
+            await redis.aclose()
+
+    asyncio.run(_run())
+
+
+def test_pending_retry_resolves_to_failed_with_stop_reason_and_releases_dedup() -> None:
+    async def _run() -> None:
+        server = fakeredis.FakeServer()
+        redis = fakeredis_async.FakeRedis(server=server, decode_responses=True)
+        store = InvestigationStore(redis)
+        arq_pool = FakeArqPool(redis)
+        pubsub = redis.pubsub()
+        channel = get_settings().sse_events_channel
+        await pubsub.subscribe(channel)
+
+        try:
+            alert = _make_alert("ALT-RETRY-1")
+            ingested = await submit_alert(alert, redis, arq_pool, store)
+            inv_id = ingested.investigation_id
+            dedup_key = build_dedup_key(alert)
+            assert await redis.get(dedup_key) == inv_id
+
+            async def pending_retry_runner(_alert, _on_progress) -> dict[str, Any]:
+                return {
+                    "status": "pending_retry",
+                    "stop_reason": "Both Groq and Gemini exhausted during triage",
+                    "retry_required": True,
+                }
+
+            ctx = {
+                "redis": redis,
+                "store": store,
+                "max_jobs": 2,
+                "orchestrator_runner": pending_retry_runner,
+            }
+            outcome = await run_investigation_job(
+                ctx,
+                inv_id,
+                alert.model_dump(mode="json"),
+            )
+            assert outcome["status"] == "failed"
+            assert outcome["error"] == "Both Groq and Gemini exhausted during triage"
+            assert await redis.get(dedup_key) is None
+
+            record = await store.get(inv_id)
+            assert record is not None
+            assert record.status == "failed"
+            assert record.error == "Both Groq and Gemini exhausted during triage"
+
+            events = await _collect_pubsub_messages(pubsub, 3)
+            assert [e["event"] for e in events] == [
+                "investigation_queued",
+                "worker_started",
+                "investigation_failed",
+            ]
+            assert events[2]["error"] == "Both Groq and Gemini exhausted during triage"
+        finally:
+            await pubsub.unsubscribe(channel)
+            await pubsub.aclose()
+            await redis.aclose()
+
+    asyncio.run(_run())
+
+
+def test_failed_job_does_not_delete_dedup_key_owned_by_another_investigation() -> None:
+    async def _run() -> None:
+        server = fakeredis.FakeServer()
+        redis = fakeredis_async.FakeRedis(server=server, decode_responses=True)
+        store = InvestigationStore(redis)
+        arq_pool = FakeArqPool(redis)
+
+        try:
+            alert = _make_alert("ALT-OWN-1")
+            ingested = await submit_alert(alert, redis, arq_pool, store)
+            inv_id = ingested.investigation_id
+            dedup_key = build_dedup_key(alert)
+
+            # Simulate a newer investigation having taken ownership of dedup_key.
+            await redis.set(dedup_key, "INV-NEWER-999")
+
+            async def failing_runner(_alert, _on_progress) -> dict[str, Any]:
+                return {
+                    "status": "failed",
+                    "error": "Timed out",
+                }
+
+            ctx = {
+                "redis": redis,
+                "store": store,
+                "max_jobs": 2,
+                "orchestrator_runner": failing_runner,
+            }
+            outcome = await run_investigation_job(
+                ctx,
+                inv_id,
+                alert.model_dump(mode="json"),
+            )
+            assert outcome["status"] == "failed"
+            assert await redis.get(dedup_key) == "INV-NEWER-999"
+
+            # Also verify exception path preserves newer owner's dedup_key.
+            ingested_exc = await submit_alert(
+                _make_alert("ALT-OWN-2", target_asset="linux-server-02"),
+                redis,
+                arq_pool,
+                store,
+            )
+            exc_inv_id = ingested_exc.investigation_id
+            exc_dedup_key = build_dedup_key(
+                _make_alert("ALT-OWN-2", target_asset="linux-server-02")
+            )
+            await redis.set(exc_dedup_key, "INV-NEWER-888")
+
+            async def raising_runner(_alert, _on_progress) -> dict[str, Any]:
+                raise RuntimeError("Unexpected crash")
+
+            ctx["orchestrator_runner"] = raising_runner
+            exc_outcome = await run_investigation_job(
+                ctx,
+                exc_inv_id,
+                _make_alert("ALT-OWN-2", target_asset="linux-server-02").model_dump(mode="json"),
+            )
+            assert exc_outcome["status"] == "failed"
+            assert await redis.get(exc_dedup_key) == "INV-NEWER-888"
+        finally:
+            await redis.aclose()
+
+    asyncio.run(_run())
+
+
+def test_build_dedup_key_is_case_insensitive_for_asset_and_alert_type() -> None:
+    a1 = _make_alert("ALT-CASE-1", target_asset="Web-Prod-01", alert_type="SSH_Brute_Force")
+    a2 = _make_alert("ALT-CASE-2", target_asset="  web-prod-01 ", alert_type="ssh_brute_force")
+    assert build_dedup_key(a1) == build_dedup_key(a2)
+    assert build_dedup_key(a1) == "tw:dedup:203.0.113.50:web-prod-01:ssh_brute_force"
+
+
+def test_submit_alert_marks_record_failed_and_cleans_dedup_on_enqueue_failure() -> None:
+    async def _run() -> None:
+        server = fakeredis.FakeServer()
+        redis = fakeredis_async.FakeRedis(server=server, decode_responses=True)
+        store = InvestigationStore(redis)
+
+        class BrokenArqPool:
+            async def enqueue_job(self, *_args: Any, **_kwargs: Any) -> None:
+                raise ConnectionError("Redis ARQ enqueue failed")
+
+        try:
+            alert = _make_alert("ALT-ENQ-FAIL")
+            dedup_key = build_dedup_key(alert)
+
+            with pytest.raises(ConnectionError, match="Redis ARQ enqueue failed"):
+                await submit_alert(alert, redis, BrokenArqPool(), store)
+
+            assert await redis.get(dedup_key) is None
+            records = await store.list_recent()
+            assert len(records) == 1
+            assert records[0].status == "failed"
+            assert records[0].error == "Redis ARQ enqueue failed"
+        finally:
+            await redis.aclose()
+
+    asyncio.run(_run())
+
+
+def test_outcomes_status_resolution_in_worker() -> None:
+    async def _run() -> None:
+        server = fakeredis.FakeServer()
+        redis = fakeredis_async.FakeRedis(server=server, decode_responses=True)
+        store = InvestigationStore(redis)
+        arq_pool = FakeArqPool(redis)
+
+        try:
+            alert = _make_alert("ALT-OUTCOME-1")
+            ingested = await submit_alert(alert, redis, arq_pool, store)
+            inv_id = ingested.investigation_id
+
+            async def outcomes_partial_runner(_alert, _on_progress) -> dict[str, Any]:
+                return {
+                    "outcomes": [
+                        {"agent_key": "web", "execution_status": "COMPLETED"},
+                        {"agent_key": "network", "execution_status": "TIMED_OUT"},
+                    ]
+                }
+
+            ctx = {
+                "redis": redis,
+                "store": store,
+                "max_jobs": 2,
+                "orchestrator_runner": outcomes_partial_runner,
+            }
+            outcome = await run_investigation_job(
+                ctx,
+                inv_id,
+                alert.model_dump(mode="json"),
+            )
+            assert outcome["status"] == "partial"
+
+            record = await store.get(inv_id)
+            assert record is not None
+            assert record.status == "partial"
+        finally:
             await redis.aclose()
 
     asyncio.run(_run())

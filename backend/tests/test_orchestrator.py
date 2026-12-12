@@ -3612,18 +3612,15 @@ def test_run_orchestrator_public_import_and_default_dependency_path_without_call
     ):
         output = asyncio.run(run_orchestrator(alert))
 
-    assert set(output.keys()) == {"status", "report"}
+    assert "report" not in output
+    assert set(output.keys()) == set(OrchestratorResult.model_fields.keys())
     assert output["status"] == "completed"
-    report = output["report"]
-    assert isinstance(report, dict)
-    validated = OrchestratorResult.model_validate(report)
-    assert validated.alert_id == "ALT-PUB-DEFAULT-001"
-    assert validated.status == "COMPLETED"
-    assert validated.retry_required is False
-    assert validated.stopped_at_stage == "completed"
-    assert [r.agent_id for r in validated.results] == ["WEB"]
-    assert len(validated.outcomes) == 1
-    assert validated.outcomes[0].execution_status == "COMPLETED"
+    assert output["alert_id"] == "ALT-PUB-DEFAULT-001"
+    assert output["retry_required"] is False
+    assert output["stopped_at_stage"] == "completed"
+    assert [r["agent_id"] for r in output["results"]] == ["WEB"]
+    assert len(output["outcomes"]) == 1
+    assert output["outcomes"][0]["execution_status"] == "COMPLETED"
 
 
 def test_run_orchestrator_invokes_existing_compiled_graph_and_preserves_full_report():
@@ -3669,17 +3666,16 @@ def test_run_orchestrator_invokes_existing_compiled_graph_and_preserves_full_rep
     assert ainvoke_calls == 1
     assert output["status"] == "completed"
     expected_keys = set(OrchestratorResult.model_fields.keys())
-    assert set(output["report"].keys()) == expected_keys
-    assert output["report"]["alert_id"] == "ALT-PUB-GRAPH-001"
-    assert output["report"]["status"] == "COMPLETED"
-    assert output["report"]["rounds_executed"] == 1
-    assert output["report"]["followup_rounds_executed"] == 0
-    assert output["report"]["retry_required"] is False
-    assert output["report"]["stopped_at_stage"] == "completed"
-    assert len(output["report"]["results"]) == 2
-    assert len(output["report"]["outcomes"]) == 2
-    assert len(output["report"]["followup_decisions"]) == 1
-    assert len(output["report"]["llm_events"]) >= 1
+    assert set(output.keys()) == expected_keys
+    assert output["alert_id"] == "ALT-PUB-GRAPH-001"
+    assert output["rounds_executed"] == 1
+    assert output["followup_rounds_executed"] == 0
+    assert output["retry_required"] is False
+    assert output["stopped_at_stage"] == "completed"
+    assert len(output["results"]) == 2
+    assert len(output["outcomes"]) == 2
+    assert len(output["followup_decisions"]) == 1
+    assert len(output["llm_events"]) >= 1
 
 
 def test_run_orchestrator_progress_events_lifecycle_parallel_and_pivots():
@@ -3785,8 +3781,8 @@ def test_run_orchestrator_progress_events_lifecycle_parallel_and_pivots():
     assert awaited_markers == [name for name, _ in events]
 
     assert events[0] == ("routing_completed", {"selected_agents": ["web", "network"]})
-    assert events[-2] == ("synthesizing", {})
-    assert events[-1] == ("investigation_completed", {})
+    assert events[-1] == ("synthesizing", {})
+    assert not any(name == "investigation_completed" for name, _ in events)
     assert sum(1 for name, _ in events if name == "routing_completed") == 1
 
     pivot_indices = [i for i, (name, _) in enumerate(events) if name == "pivot_triggered"]
@@ -3814,7 +3810,7 @@ def test_run_orchestrator_progress_events_lifecycle_parallel_and_pivots():
             assert set(payload.keys()) == {"agent", "status"}
             assert payload["status"] == "completed"
 
-    round1_events = events[pivot_idx + 1 : -2]
+    round1_events = events[pivot_idx + 1 : -1]
     assert round1_events == [
         ("agent_started", {"agent": "os_agent"}),
         ("agent_completed", {"agent": "os_agent", "status": "completed"}),
@@ -3852,7 +3848,8 @@ def test_run_orchestrator_invalid_followup_does_not_emit_pivot_triggered():
 
     assert output["status"] == "completed"
     assert not any(name == "pivot_triggered" for name, _ in events)
-    assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
+    assert events[-1] == ("synthesizing", {})
+    assert not any(name == "investigation_completed" for name, _ in events)
 
 
 def test_run_orchestrator_multiple_accepted_pivots_emit_for_each_task():
@@ -4042,7 +4039,7 @@ def test_run_orchestrator_status_mapping_and_failure_semantics(
         output = asyncio.run(run_orchestrator(alert, on_progress=on_progress))
 
     assert output["status"] == expected_external
-    assert output["report"]["status"] == expected_internal
+    assert "report" not in output
 
     if scenario == "partial_with_failure":
         assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
@@ -4051,29 +4048,32 @@ def test_run_orchestrator_status_mapping_and_failure_semantics(
     elif scenario == "partial_with_skip":
         assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
         assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
-        assert ("agent_failed", {"agent": "network", "status": "failed"}) not in events
-        net_out = next(o for o in output["report"]["outcomes"] if o["agent_key"] == "network")
+        assert ("agent_failed", {"agent": "network", "status": "skipped"}) in events
+        net_out = next(o for o in output["outcomes"] if o["agent_key"] == "network")
         assert net_out["execution_status"] == "SKIPPED"
     elif scenario == "partial_with_timeout":
         assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
         assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
-        assert ("agent_failed", {"agent": "network", "status": "failed"}) not in events
-        net_out = next(o for o in output["report"]["outcomes"] if o["agent_key"] == "network")
+        assert ("agent_failed", {"agent": "network", "status": "timed_out"}) in events
+        net_out = next(o for o in output["outcomes"] if o["agent_key"] == "network")
         assert net_out["execution_status"] == "TIMED_OUT"
     elif scenario == "all_failed":
         assert ("agent_failed", {"agent": "web", "status": "failed"}) in events
         assert ("agent_failed", {"agent": "os_agent", "status": "failed"}) in events
         assert not any(name == "agent_completed" for name, _ in events)
     elif scenario == "triage_outage":
-        assert output["report"]["retry_required"] is True
-        assert output["report"]["stopped_at_stage"] == "triage"
+        assert output["retry_required"] is True
+        assert output["stopped_at_stage"] == "triage"
+        assert output["error"] == output["stop_reason"]
         assert not any(name == "routing_completed" for name, _ in events)
-        assert events == [("synthesizing", {}), ("investigation_completed", {})]
+        assert events == []
     elif scenario == "review_outage":
-        assert output["report"]["retry_required"] is True
-        assert output["report"]["stopped_at_stage"] == "review"
-        assert len(output["report"]["results"]) == 1
-        assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
+        assert output["retry_required"] is True
+        assert output["stopped_at_stage"] == "review"
+        assert output["error"] == output["stop_reason"]
+        assert len(output["results"]) == 1
+        assert not any(name == "synthesizing" for name, _ in events)
+        assert not any(name == "investigation_completed" for name, _ in events)
 
 
 def test_run_orchestrator_callback_error_isolated_and_logged(caplog):
@@ -4097,10 +4097,9 @@ def test_run_orchestrator_callback_error_isolated_and_logged(caplog):
     ):
         output = asyncio.run(run_orchestrator(make_alert(), on_progress=failing_callback))
 
-    assert call_count >= 5
+    assert call_count >= 4
     assert output["status"] == "completed"
-    assert output["report"]["status"] == "COMPLETED"
-    assert len(output["report"]["results"]) == 1
+    assert len(output["results"]) == 1
     assert "Progress callback failed" in caplog.text
 
 
@@ -4155,10 +4154,9 @@ def test_run_orchestrator_missing_adapter_records_failure_and_isolates_other_age
         output = asyncio.run(run_orchestrator(make_alert(), on_progress=on_progress))
 
     assert output["status"] == "partial"
-    assert output["report"]["status"] == "PARTIAL"
-    assert [r["agent_id"] for r in output["report"]["results"]] == ["WEB"]
+    assert [r["agent_id"] for r in output["results"]] == ["WEB"]
 
-    by_key = {o["agent_key"]: o for o in output["report"]["outcomes"]}
+    by_key = {o["agent_key"]: o for o in output["outcomes"]}
     assert by_key["web"]["execution_status"] == "COMPLETED"
     assert by_key["network"]["execution_status"] == "FAILED"
     assert by_key["network"]["error_category"] == "unexpected_error"
@@ -4168,4 +4166,5 @@ def test_run_orchestrator_missing_adapter_records_failure_and_isolates_other_age
     assert ("agent_failed", {"agent": "network", "status": "failed"}) in events
     assert ("agent_completed", {"agent": "network", "status": "completed"}) not in events
     assert ("agent_completed", {"agent": "web", "status": "completed"}) in events
-    assert events[-2:] == [("synthesizing", {}), ("investigation_completed", {})]
+    assert events[-1] == ("synthesizing", {})
+    assert not any(name == "investigation_completed" for name, _ in events)
