@@ -1,0 +1,39 @@
+name: Zeek ECS Pipeline for logs-webserver-default
+priority: 30
+transformations:
+  - id: zeek_dns_webserver_fieldmap
+    type: field_name_mapping
+    mapping:
+      query: dns.question.name.keyword
+      answers: dns.resolved_ip
+      rejected: zeek.dns.rejected
+      qtype_name: zeek.dns.qtype_name.keyword
+      id.orig_h: source.ip.keyword
+      id.resp_h: destination.ip.keyword
+      id.resp_p: destination.port
+    rule_conditions:
+      - type: logsource
+        service: dns
+  - id: dns_cat_webserver_fieldmap
+    type: field_name_mapping
+    mapping:
+      query: dns.question.name.keyword
+      answer: dns.answers.data
+      record_type: zeek.dns.qtype_name.keyword
+    rule_conditions:
+      - type: logsource
+        category: dns
+  - id: zeek_dns_webserver_cond
+    type: add_condition
+    conditions:
+      event.dataset.keyword: zeek.dns
+    rule_conditions:
+      - type: logsource
+        service: dns
+  - id: dns_cat_webserver_cond
+    type: add_condition
+    conditions:
+      event.dataset.keyword: zeek.dns
+    rule_conditions:
+      - type: logsource
+        category: dns

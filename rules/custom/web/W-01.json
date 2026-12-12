@@ -1,0 +1,43 @@
+{
+  "rule_id": "W-01",
+  "name": "[W-01] ModSecurity SQL Injection Detection (Body & CRS Rules)",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects SQL injection via ModSecurity CRS SQLi rule IDs (942xxx) or POST body SQLi indicators while ignoring normal DVWA navigation.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "log_source.keyword:modsecurity AND (modsecurity.rule_id.keyword:(942100 OR 942110 OR 942130 OR 942140 OR 942190 OR 942200 OR 942260 OR 942300 OR 942330 OR 942340 OR 942370 OR 942410 OR 942430 OR 942440) OR http.request.body.content:(*UNION*SELECT* OR *%271%27%3D%271* OR *%27+OR+%27* OR *1%3D1* OR *information_schema* OR *sleep%28*))",
+  "tags": [
+    "catalog:W-01",
+    "custom",
+    "modsecurity",
+    "sqli",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0001",
+        "name": "Initial Access",
+        "reference": "https://attack.mitre.org/tactics/TA0001"
+      },
+      "technique": [
+        {
+          "id": "T1190",
+          "name": "Exploit Public-Facing Application",
+          "reference": "https://attack.mitre.org/techniques/T1190",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

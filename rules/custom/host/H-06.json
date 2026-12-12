@@ -1,0 +1,44 @@
+{
+  "rule_id": "H-06",
+  "name": "[H-06] Suspicious Process Execution (Sysmon EID 1 & Webshell/Tmp Paths)",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects execution from /tmp or /var/www, reverse shell commands, and www-data shell execution across Sysmon and Auditd.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(log.syslog.appname:sysmon AND message:*<EventID>1<\\/EventID>* AND (sysmon.image:(\\/tmp\\/* OR \\/dev\\/shm\\/* OR \\/var\\/www\\/*) OR message:(*\\/dev\\/tcp\\/* OR *nc\\ -e* OR *python3\\ -c* OR *bash\\ -i* OR *base64\\ -d* OR *www-data*))) OR (auditd.log.record_type:SYSCALL AND (auditd.log.euid:33 OR auditd.log.exe:(\\/tmp\\/* OR \\/dev\\/shm\\/* OR \\/var\\/www\\/*)))",
+  "tags": [
+    "catalog:H-06",
+    "custom",
+    "execution",
+    "host",
+    "sysmon"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0002",
+        "name": "Execution",
+        "reference": "https://attack.mitre.org/tactics/TA0002"
+      },
+      "technique": [
+        {
+          "id": "T1059",
+          "name": "Command and Scripting Interpreter",
+          "reference": "https://attack.mitre.org/techniques/T1059",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,145 @@
+[
+  {
+    "rule_id": "sig-n-01-fs-srv-01-aff715fa",
+    "kibana_id": "0856de3d-4817-46a5-82b3-06a2cbebb473",
+    "name": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-01-web-server-aff715fa",
+    "kibana_id": "bcad5da8-650a-4d7e-ab88-4c35ba281edd",
+    "name": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-02-fs-srv-01-bf74135c",
+    "kibana_id": "768e3d14-3690-4054-a178-639aa79b71c1",
+    "name": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-02-web-server-bf74135c",
+    "kibana_id": "83904089-c7ed-4f08-9e81-0eb5a6b19ef8",
+    "name": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-03-fs-srv-01-a8322756",
+    "kibana_id": "30405332-bab5-470f-b34f-af5f5641caf4",
+    "name": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-03-web-server-a8322756",
+    "kibana_id": "176c0e68-0717-43f8-b38d-122e058fb873",
+    "name": "[SIG-N-03] DNS TOR Proxies (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-04-fs-srv-01-139ddcb3",
+    "kibana_id": "c84694c0-fe04-4014-95c6-47b0e5f1ef49",
+    "name": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+    "index": [
+      "logs-debian-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-n-04-web-server-139ddcb3",
+    "kibana_id": "662de5cc-db79-4720-b787-d64f94498d1a",
+    "name": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-01-web-server-5513deaf",
+    "kibana_id": "cf36199e-1f2e-4fa3-b593-b8213b0b8a8b",
+    "name": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-02-web-server-65354b83",
+    "kibana_id": "24065691-842e-4b28-a9ac-94eedadbd01a",
+    "name": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-03-web-server-7745c2ea",
+    "kibana_id": "c68cd236-c34c-4a87-b9c4-0beee9901f01",
+    "name": "[SIG-W-03] Path Traversal Exploitation Attempts (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-04-web-server-19aa4f58",
+    "kibana_id": "8fb33226-dd49-40f0-baf7-f4806e8c8bc2",
+    "name": "[SIG-W-04] Suspicious User-Agents Related To Recon Tools (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "sig-w-05-web-server-953d460b",
+    "kibana_id": "4c4ca899-c21a-4adb-b79a-afec99e0bf7e",
+    "name": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  }
+]

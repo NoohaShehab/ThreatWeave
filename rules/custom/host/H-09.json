@@ -1,0 +1,43 @@
+{
+  "rule_id": "H-09",
+  "name": "[H-09] Security & Service Configuration Modification",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects modifications to Apache2, SSHD, Auditd, or Filebeat configurations, or interactive stopping of security services.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(auditd.log.name:(\\/etc\\/apache2\\/* OR \\/etc\\/audit\\/* OR \\/etc\\/filebeat\\/* OR \\/etc\\/ssh\\/sshd_config*) AND auditd.log.nametype:(CREATE OR DELETE)) OR (auditd.log.record_type:SERVICE_STOP AND auditd.log.unit:(auditd OR filebeat OR sysmon OR zeek OR apache2 OR ssh) AND NOT auditd.log.auid:unset)",
+  "tags": [
+    "catalog:H-09",
+    "custom",
+    "host",
+    "service-config"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0005",
+        "name": "Defense Evasion",
+        "reference": "https://attack.mitre.org/tactics/TA0005"
+      },
+      "technique": [
+        {
+          "id": "T1562",
+          "name": "Impair Defenses",
+          "reference": "https://attack.mitre.org/techniques/T1562",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

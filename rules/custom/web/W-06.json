@@ -1,0 +1,42 @@
+{
+  "rule_id": "W-06",
+  "name": "[W-06] Web Application Login Brute Force (DVWA)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects >=5 POST login attempts against login endpoints per source IP in 5m.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log_source.keyword == \"apache_access\" AND http.request.method.keyword == \"POST\" AND url.original LIKE \"*login.php*\" | EVAL src_ip = source.ip.keyword | STATS failed_logins = COUNT(*) BY src_ip, url.original.keyword, host.name | WHERE failed_logins >= 5",
+  "tags": [
+    "brute-force",
+    "catalog:W-06",
+    "custom",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0006",
+        "name": "Credential Access",
+        "reference": "https://attack.mitre.org/tactics/TA0006"
+      },
+      "technique": [
+        {
+          "id": "T1110",
+          "name": "Brute Force",
+          "reference": "https://attack.mitre.org/techniques/T1110",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

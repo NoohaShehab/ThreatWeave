@@ -1,0 +1,43 @@
+{
+  "rule_id": "N-03-debian",
+  "name": "[N-03] Slow Port Scan (fs-srv-01)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects low-and-slow scanning across >=5 distinct ports over a 30-minute window on fs-srv-01.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-debian-default"
+  ],
+  "interval": "5m",
+  "from": "now-31m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 31 minutes | WHERE event.dataset == \"zeek.connection\" AND zeek.connection.state IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\") AND observer.name == \"fs-srv-01\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT CIDR_MATCH(destination.ip, \"224.0.0.0/4\", \"ff00::/8\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_conns = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 5",
+  "tags": [
+    "catalog:N-03-debian",
+    "custom",
+    "network",
+    "slow-scan",
+    "zeek"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,707 @@
+[
+  {
+    "catalog_id": "SIG-N-01",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "aff715fa-4dd5-497a-8db3-910bea555566",
+    "title": "DNS Query to External Service Interaction Domains",
+    "level": "high",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 32,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-01_fs-srv-01_aff715fa.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbd7JlCv",
+        "ts": "2026-12-12T01:12:38.826Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbd7JlCu",
+        "ts": "2026-12-12T01:12:37.819Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-01",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "aff715fa-4dd5-497a-8db3-910bea555566",
+    "title": "DNS Query to External Service Interaction Domains",
+    "level": "high",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 32,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-01_web-server_aff715fa.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbd6JtSO",
+        "ts": "2026-12-12T01:12:38.823Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbdSJqFl",
+        "ts": "2026-12-12T01:12:37.816Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-02",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+    "title": "DNS Events Related To Mining Pools",
+    "level": "low",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 32,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-02_fs-srv-01_bf74135c.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbeiJgv7",
+        "ts": "2026-12-12T01:12:48.957Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbeiJgv6",
+        "ts": "2026-12-12T01:12:47.959Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-02",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+    "title": "DNS Events Related To Mining Pools",
+    "level": "low",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 32,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-02_web-server_bf74135c.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbehJi3g",
+        "ts": "2026-12-12T01:12:48.955Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbd6JtSs",
+        "ts": "2026-12-12T01:12:47.957Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-03",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+    "title": "DNS TOR Proxies",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 32,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-03_fs-srv-01_a8322756.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbfJJypO",
+        "ts": "2026-12-12T01:12:59.096Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbfJJypN",
+        "ts": "2026-12-12T01:12:58.082Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-03",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+    "title": "DNS TOR Proxies",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 33,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-03_web-server_a8322756.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbfIJ0El",
+        "ts": "2026-12-12T01:12:59.093Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbehJi34",
+        "ts": "2026-12-12T01:12:58.079Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-04",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+    "title": "DNS Query to Wildcard DNS Services - Network",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 40,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-04_fs-srv-01_139ddcb3.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbfvJ-ip",
+        "ts": "2026-12-12T01:13:09.262Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbfvJ-if",
+        "ts": "2026-12-12T01:13:08.239Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-04",
+    "shortlist": true,
+    "domain": "network",
+    "sigma_uuid": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+    "title": "DNS Query to Wildcard DNS Services - Network",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 41,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-04_web-server_139ddcb3.json",
+    "samples": [
+      {
+        "id": "AaJnz04pRA2igbfvJ0qA",
+        "ts": "2026-12-12T01:13:09.259Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJnz04pRA2igbfvJ0p-",
+        "ts": "2026-12-12T01:13:08.236Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-05",
+    "shortlist": false,
+    "domain": "network",
+    "sigma_uuid": "c64c5175-5189-431b-a55e-6d9882158251",
+    "title": "Telegram Bot API Request",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 24,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-05_fs-srv-01_c64c5175.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbcXKE8-",
+        "ts": "2026-12-12T01:13:19.367Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbcXKE81",
+        "ts": "2026-12-12T01:13:18.367Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-05",
+    "shortlist": false,
+    "domain": "network",
+    "sigma_uuid": "c64c5175-5189-431b-a55e-6d9882158251",
+    "title": "Telegram Bot API Request",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 24,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-05_web-server_c64c5175.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbcXJwLJ",
+        "ts": "2026-12-12T01:13:19.365Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbcXJwLI",
+        "ts": "2026-12-12T01:13:18.365Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-06",
+    "shortlist": false,
+    "domain": "network",
+    "sigma_uuid": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+    "title": "New Kind of Network (NKN) Detection",
+    "level": "low",
+    "data_stream": "logs-debian-default",
+    "pipeline": "zeek_debian.yml",
+    "valid_es": true,
+    "historical_hits": 24,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-06_fs-srv-01_fa7703d6.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc-KH3a",
+        "ts": "2026-12-12T01:13:29.527Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc-KH25",
+        "ts": "2026-12-12T01:13:28.507Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-N-06",
+    "shortlist": false,
+    "domain": "network",
+    "sigma_uuid": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+    "title": "New Kind of Network (NKN) Detection",
+    "level": "low",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "zeek_webserver.yml",
+    "valid_es": true,
+    "historical_hits": 24,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-N-06_web-server_fa7703d6.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc_KWJE",
+        "ts": "2026-12-12T01:13:29.524Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc_KWJD",
+        "ts": "2026-12-12T01:13:28.505Z",
+        "src_ip": "192.168.100.1",
+        "url": null,
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-01",
+    "shortlist": true,
+    "domain": "web",
+    "sigma_uuid": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+    "title": "SQL Injection Strings In URI",
+    "level": "high",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 120,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-01_web-server_5513deaf.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc_KWKc",
+        "ts": "2026-12-12T01:13:43.406Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc_KmIr",
+        "ts": "2026-12-12T01:13:42.314Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-02",
+    "shortlist": true,
+    "domain": "web",
+    "sigma_uuid": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+    "title": "Cross Site Scripting Strings",
+    "level": "high",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 13,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-02_web-server_65354b83.json",
+    "samples": [
+      {
+        "id": "AaJoGE4pRA2igbfHl3nJ",
+        "ts": "2026-12-12T02:33:01.404Z",
+        "src_ip": "192.168.100.128",
+        "url": "/dvwa/vulnerabilities/fi/?page=include.php",
+        "acct": null
+      },
+      {
+        "id": "AaJoGE4pRA2igbfHl3nK",
+        "ts": "2026-12-12T02:33:01.404Z",
+        "src_ip": "192.168.100.128",
+        "url": "/dvwa/login.php",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-03",
+    "shortlist": true,
+    "domain": "web",
+    "sigma_uuid": "7745c2ea-24a5-4290-b680-04359cb84b35",
+    "title": "Path Traversal Exploitation Attempts",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 14,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-03_web-server_7745c2ea.json",
+    "samples": [
+      {
+        "id": "AaJoGk4pRA2igbcmmWaV",
+        "ts": "2026-12-12T02:34:27.425Z",
+        "src_ip": "192.168.100.128",
+        "url": "/dvwa/vulnerabilities/fi/?page=../../../../../../../../etc/passwd",
+        "acct": null
+      },
+      {
+        "id": "AaJoGk4pRA2igbcmmWah",
+        "ts": "2026-12-12T02:34:20.605Z",
+        "src_ip": "192.168.100.128",
+        "url": "/dvwa/vulnerabilities/fi/?page=../../../../../../../../etc/passwd",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-04",
+    "shortlist": true,
+    "domain": "web",
+    "sigma_uuid": "19aa4f58-94ca-45ff-bc34-92e533c0994a",
+    "title": "Suspicious User-Agents Related To Recon Tools",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 10,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-04_web-server_19aa4f58.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc_KWKh",
+        "ts": "2026-12-12T01:13:43.406Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/about.php",
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc_KmIw",
+        "ts": "2026-12-12T01:13:43.318Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/about.php",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-05",
+    "shortlist": true,
+    "domain": "web",
+    "sigma_uuid": "953d460b-f810-420a-97a2-cfca4c98e602",
+    "title": "Source Code Enumeration Detection by Keyword",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 10,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-05_web-server_953d460b.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc_KWL9",
+        "ts": "2026-12-12T01:13:45.407Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/.git/config",
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc_KmIx",
+        "ts": "2026-12-12T01:13:43.590Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/.git/config",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-W-06",
+    "shortlist": false,
+    "domain": "web",
+    "sigma_uuid": "ada3bc4f-f0fd-42b9-ba91-e105e8af7342",
+    "title": "Server Side Template Injection Strings",
+    "level": "high",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "webserver_ecs.yml",
+    "valid_es": true,
+    "historical_hits": 6,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-W-06_web-server_ada3bc4f.json",
+    "samples": [
+      {
+        "id": "AaJn0E4pRA2igbc_KWL-",
+        "ts": "2026-12-12T01:13:45.407Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/about.php?name=%7B%7B7%2A7%7D%7D",
+        "acct": null
+      },
+      {
+        "id": "AaJn0E4pRA2igbc_KmIy",
+        "ts": "2026-12-12T01:13:43.790Z",
+        "src_ip": "100.109.153.126",
+        "url": "/dvwa/about.php?name=%7B%7B7%2A7%7D%7D",
+        "acct": null
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-A-01",
+    "shortlist": true,
+    "domain": "auth",
+    "sigma_uuid": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+    "title": "Suspicious OpenSSH Daemon Error",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-A-01_fs-srv-01_e76b413a.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-A-01",
+    "shortlist": true,
+    "domain": "auth",
+    "sigma_uuid": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+    "title": "Suspicious OpenSSH Daemon Error",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-A-01_web-server_e76b413a.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-A-02",
+    "shortlist": false,
+    "domain": "auth",
+    "sigma_uuid": "4c9d903d-4939-4094-ade0-3cb748f4d7da",
+    "title": "SSHD Error Message CVE-2018-15473",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-A-02_fs-srv-01_4c9d903d.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-A-02",
+    "shortlist": false,
+    "domain": "auth",
+    "sigma_uuid": "4c9d903d-4939-4094-ade0-3cb748f4d7da",
+    "title": "SSHD Error Message CVE-2018-15473",
+    "level": "medium",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": true,
+    "compiled_file": "SIG-A-02_web-server_4c9d903d.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-H-01",
+    "shortlist": true,
+    "domain": "host",
+    "sigma_uuid": "759d0d51-bc99-4b5e-9add-8f5b2c8e7512",
+    "title": "Creation Of An User Account",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "debian_auditd.yml",
+    "valid_es": true,
+    "historical_hits": 3,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-01_fs-srv-01_759d0d51.json",
+    "samples": [
+      {
+        "id": "AaJmKE4pRA2igbM2_rJJ",
+        "ts": "2026-12-11T17:30:29.317Z",
+        "src_ip": null,
+        "url": null,
+        "acct": "_mta-sts"
+      },
+      {
+        "id": "AaJmJ04pRA2igbPp9AxV",
+        "ts": "2026-12-11T17:30:11.936Z",
+        "src_ip": null,
+        "url": null,
+        "acct": "smmsp"
+      }
+    ]
+  },
+  {
+    "catalog_id": "SIG-H-02",
+    "shortlist": true,
+    "domain": "host",
+    "sigma_uuid": "977ef627-4539-4875-adf4-ed8f780c4922",
+    "title": "Auditing Configuration Changes on Linux Host",
+    "level": "high",
+    "data_stream": "logs-debian-default",
+    "pipeline": "debian_auditd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-02_fs-srv-01_977ef627.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-H-03",
+    "shortlist": false,
+    "domain": "host",
+    "sigma_uuid": "1bac86ba-41aa-4f62-9d6b-405eac99b485",
+    "title": "Systemd Service Creation",
+    "level": "medium",
+    "data_stream": "logs-debian-default",
+    "pipeline": "debian_auditd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-03_fs-srv-01_1bac86ba.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-H-04",
+    "shortlist": false,
+    "domain": "host",
+    "sigma_uuid": "4b3cb710-5e83-4715-8c45-8b2b5b3e5751",
+    "title": "Modification of ld.so.preload",
+    "level": "high",
+    "data_stream": "logs-debian-default",
+    "pipeline": "debian_auditd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-04_fs-srv-01_4b3cb710.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-H-05",
+    "shortlist": false,
+    "domain": "host",
+    "sigma_uuid": "0ac15ec3-d24f-4246-aa2a-3077bb1cf90e",
+    "title": "Privileged User Has Been Created",
+    "level": "high",
+    "data_stream": "logs-debian-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-05_fs-srv-01_0ac15ec3.json",
+    "samples": []
+  },
+  {
+    "catalog_id": "SIG-H-05",
+    "shortlist": false,
+    "domain": "host",
+    "sigma_uuid": "0ac15ec3-d24f-4246-aa2a-3077bb1cf90e",
+    "title": "Privileged User Has Been Created",
+    "level": "high",
+    "data_stream": "logs-webserver-default",
+    "pipeline": "linux_sshd.yml",
+    "valid_es": true,
+    "historical_hits": 0,
+    "source_ip_ready": false,
+    "compiled_file": "SIG-H-05_web-server_0ac15ec3.json",
+    "samples": []
+  }
+]

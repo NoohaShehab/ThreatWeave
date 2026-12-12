@@ -1,0 +1,43 @@
+{
+  "rule_id": "W-02",
+  "name": "[W-02] ModSecurity Command Injection Detection",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects OS command injection attempts in ModSecurity POST request bodies or CRS RCE rules (932xxx).",
+  "enabled": true,
+  "severity": "critical",
+  "risk_score": 99,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "log_source.keyword:modsecurity AND (modsecurity.rule_id.keyword:(932100 OR 932105 OR 932110 OR 932115 OR 932120 OR 932130 OR 932150 OR 932160) OR http.request.body.content:(*%3B* OR *%7C* OR *%26%26* OR *%60* OR *%24%28* OR *cmdi* OR *whoami* OR *cat%20%2Fetc*))",
+  "tags": [
+    "catalog:W-02",
+    "command-injection",
+    "custom",
+    "modsecurity",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0002",
+        "name": "Execution",
+        "reference": "https://attack.mitre.org/tactics/TA0002"
+      },
+      "technique": [
+        {
+          "id": "T1059",
+          "name": "Command and Scripting Interpreter",
+          "reference": "https://attack.mitre.org/techniques/T1059",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

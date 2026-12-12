@@ -1,0 +1,44 @@
+{
+  "rule_id": "N-04-horizontal",
+  "name": "[N-04] Horizontal Port Scan Across Monitored Hosts",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects one source probing the same destination port across >=2 distinct monitored host IPs in 5m, scoped per observer sensor.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND zeek.connection.state IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\", \"SF\") AND observer.name == \"fs-srv-01\" AND destination.ip IN (\"192.168.100.129\", \"192.168.100.130\", \"100.73.235.62\", \"100.90.215.105\") AND NOT destination.port IN (53, 123, 5353) AND NOT source.ip IN (\"192.168.100.129\", \"192.168.100.130\", \"100.73.235.62\", \"100.90.215.105\") | STATS distinct_targets = COUNT_DISTINCT(destination.ip), attempts = COUNT(*) BY source.ip, destination.port, observer.name | WHERE distinct_targets >= 2",
+  "tags": [
+    "catalog:N-04-horizontal",
+    "custom",
+    "horizontal-scan",
+    "network",
+    "zeek"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}
