@@ -1,0 +1,116 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Florian Roth (Nextron Systems), Matt Kelly (list of domains)"
+      ],
+      "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+      "ruleId": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "falsePositives": [
+        "Legitimate security scanning."
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 73,
+      "riskScoreMapping": [],
+      "severity": "high",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        },
+        {
+          "tactic": {
+            "id": "TA0043",
+            "reference": "https://attack.mitre.org/tactics/TA0043",
+            "name": "Reconnaissance"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1595",
+              "reference": "https://attack.mitre.org/techniques/T1595",
+              "name": "Active Scanning",
+              "subtechnique": [
+                {
+                  "id": "T1595.002",
+                  "reference": "https://attack.mitre.org/techniques/T1595/002",
+                  "name": "Vulnerability Scanning"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://twitter.com/breakersall/status/1533493587828260866",
+        "https://www.bitdefender.com/en-us/blog/businessinsights/bitdefender-advisory-critical-unauthenticated-rce-windows-server-update-services-cve-2025-59287",
+        "https://github.com/SigmaHQ/sigma/pull/5724#issuecomment-3466382234",
+        "https://hunt.io/blog/open-directory-nginx-rift-ghost-cms-multi-cve"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: aff715fa-4dd5-497a-8db3-910bea555566 | Catalog: SIG-N-01 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "event.dataset:zeek.dns AND (((dns.question.name:(*.burpcollaborator.net OR *.canarytokens.com OR *.ceye.io OR *.ddns.1443.eu.org OR *.ddns.bypass.eu.org OR *.ddns.xn\\-\\-gg8h.eu.org OR *.digimg.store OR *.dns.su18.org OR *.dnshook.site OR *.dnslog.cn OR *.dnslog.ink OR *.gobygo.net OR *.instances.httpworkbench.com OR *.interact.sh OR *.log.dnslog.pp.ua OR *.log.dnslog.qzz.io OR *.log.dnslogs.dpdns.org OR *.log.javaweb.org OR *.log.nat.cloudns.ph OR *.oast.fun OR *.oast.live OR *.oast.me OR *.oast.online OR *.oast.pro OR *.oast.site OR *.oastify.com OR *.p8.lol OR *.requestbin.net OR *.requestrepo.com)) OR dns.question.name:requestrepo.com) AND (NOT dns.question.name:*polling.oastify.com*))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-N-01",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-01-fs-srv-01-aff715fa"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset:zeek.dns AND (((dns.question.name:(*.burpcollaborator.net OR *.canarytokens.com OR *.ceye.io OR *.ddns.1443.eu.org OR *.ddns.bypass.eu.org OR *.ddns.xn\\-\\-gg8h.eu.org OR *.digimg.store OR *.dns.su18.org OR *.dnshook.site OR *.dnslog.cn OR *.dnslog.ink OR *.gobygo.net OR *.instances.httpworkbench.com OR *.interact.sh OR *.log.dnslog.pp.ua OR *.log.dnslog.qzz.io OR *.log.dnslogs.dpdns.org OR *.log.javaweb.org OR *.log.nat.cloudns.ph OR *.oast.fun OR *.oast.live OR *.oast.me OR *.oast.online OR *.oast.pro OR *.oast.site OR *.oastify.com OR *.p8.lol OR *.requestbin.net OR *.requestrepo.com)) OR dns.question.name:requestrepo.com) AND (NOT dns.question.name:*polling.oastify.com*))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "aff715fa-4dd5-497a-8db3-910bea555566",
+  "catalog_id": "SIG-N-01",
+  "data_stream": "logs-debian-default"
+}

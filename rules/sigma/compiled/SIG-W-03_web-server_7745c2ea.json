@@ -1,0 +1,93 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-W-03] Path Traversal Exploitation Attempts (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Subhash Popuri (@pbssubhash), Florian Roth (Nextron Systems), Thurein Oo, Nasreddine Bencherchali (Nextron Systems)"
+      ],
+      "description": "Detects path traversal exploitation attempts",
+      "ruleId": "7745c2ea-24a5-4290-b680-04359cb84b35",
+      "falsePositives": [
+        "Expected to be continuously seen on systems exposed to the Internet",
+        "Internal vulnerability scanners"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/projectdiscovery/nuclei-templates",
+        "https://book.hacktricks.xyz/pentesting-web/file-inclusion"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 7745c2ea-24a5-4290-b680-04359cb84b35 | Catalog: SIG-W-03 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (url.original.keyword:(*..\\/..\\/..\\/..\\/..\\/lib\\/password* OR *..\\/..\\/..\\/..\\/windows\\/* OR *..\\/..\\/..\\/etc\\/* OR *..%252f..%252f..%252fetc%252f* OR *..%c0%af..%c0%af..%c0%afetc%c0%af* OR *%252e%252e%252fetc%252f*))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-W-03",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:7745c2ea-24a5-4290-b680-04359cb84b35"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-w-03-web-server-7745c2ea"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (url.original.keyword:(*..\\/..\\/..\\/..\\/..\\/lib\\/password* OR *..\\/..\\/..\\/..\\/windows\\/* OR *..\\/..\\/..\\/etc\\/* OR *..%252f..%252f..%252fetc%252f* OR *..%c0%af..%c0%af..%c0%afetc%c0%af* OR *%252e%252e%252fetc%252f*))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "7745c2ea-24a5-4290-b680-04359cb84b35",
+  "catalog_id": "SIG-W-03",
+  "data_stream": "logs-webserver-default"
+}

@@ -1,0 +1,94 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Saw Win Naung, Nasreddine Bencherchali"
+      ],
+      "description": "Detects XSS attempts injected via GET requests in access logs",
+      "ruleId": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "falsePositives": [
+        "JavaScripts,CSS Files and PNG files",
+        "User searches in search boxes of the respective website",
+        "Internal vulnerability scanners can cause some serious FPs when used, if you experience a lot of FPs due to this think of adding more filters such as \"User Agent\" strings and more response codes"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 73,
+      "riskScoreMapping": [],
+      "severity": "high",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1189",
+              "reference": "https://attack.mitre.org/techniques/T1189",
+              "name": "Drive-by Compromise",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://web.archive.org/web/20251215224505/https://github.com/payloadbox/xss-payload-list",
+        "https://portswigger.net/web-security/cross-site-scripting/contexts"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 65354b83-a2ea-4ea6-8414-3ab38be0d409 | Catalog: SIG-W-02 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\<script\\>* OR *\\=%3Cscript%3E* OR *\\=%253Cscript%253E* OR *\\<iframe\\ * OR *%3Ciframe\\ * OR *\\<svg\\ * OR *%3Csvg\\ * OR *document.cookie* OR *document.domain* OR *\\ onerror\\=* OR *\\ onresize\\=* OR *\\ onload\\=\\\"* OR *onmouseover\\=* OR *$\\{alert* OR *javascript\\:alert* OR *javascript%3Aalert*) AND (NOT http.response.status_code:404))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-W-02",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:65354b83-a2ea-4ea6-8414-3ab38be0d409"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-w-02-web-server-65354b83"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\<script\\>* OR *\\=%3Cscript%3E* OR *\\=%253Cscript%253E* OR *\\<iframe\\ * OR *%3Ciframe\\ * OR *\\<svg\\ * OR *%3Csvg\\ * OR *document.cookie* OR *document.domain* OR *\\ onerror\\=* OR *\\ onresize\\=* OR *\\ onload\\=\\\"* OR *onmouseover\\=* OR *$\\{alert* OR *javascript\\:alert* OR *javascript%3Aalert*) AND (NOT http.response.status_code:404))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+  "catalog_id": "SIG-W-02",
+  "data_stream": "logs-webserver-default"
+}

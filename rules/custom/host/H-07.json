@@ -1,0 +1,43 @@
+{
+  "rule_id": "H-07",
+  "name": "[H-07] Host Persistence Mechanism Creation or Modification",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects creation or modification of systemd unit files, cron jobs, /etc/ld.so.preload, or SSH authorized_keys.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(auditd.log.name:(\\/etc\\/systemd\\/system\\/* OR \\/etc\\/cron* OR \\/var\\/spool\\/cron\\/* OR \\/etc\\/ld.so.preload OR *authorized_keys*) AND auditd.log.nametype:(CREATE OR NORMAL)) OR (log.syslog.appname:sysmon AND message:((*<EventID>11<\\/EventID>* OR *<EventID>1<\\/EventID>*) AND (*\\/etc\\/systemd\\/system\\/* OR *\\/etc\\/cron* OR *ld.so.preload* OR *authorized_keys*)))",
+  "tags": [
+    "catalog:H-07",
+    "custom",
+    "host",
+    "persistence"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0003",
+        "name": "Persistence",
+        "reference": "https://attack.mitre.org/tactics/TA0003"
+      },
+      "technique": [
+        {
+          "id": "T1543",
+          "name": "Create or Modify System Process",
+          "reference": "https://attack.mitre.org/techniques/T1543",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

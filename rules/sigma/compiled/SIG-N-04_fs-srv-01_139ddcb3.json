@@ -1,0 +1,101 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "MahirAli Khan"
+      ],
+      "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+      "ruleId": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "falsePositives": [
+        "Developers using nip.io or sslip.io to test local HTTPS setups or Kubernetes ingress rules without modifying /etc/hosts",
+        "CI/CD pipelines that provision ephemeral review environments with dynamically generated hostnames (e.g. PR-based preview deployments)"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0011",
+            "reference": "https://attack.mitre.org/tactics/TA0011",
+            "name": "Command-And-Control"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1071",
+              "reference": "https://attack.mitre.org/techniques/T1071",
+              "name": "Application Layer Protocol",
+              "subtechnique": [
+                {
+                  "id": "T1071.004",
+                  "reference": "https://attack.mitre.org/techniques/T1071/004",
+                  "name": "DNS"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://nip.io/",
+        "https://sslip.io/",
+        "https://traefik.me/",
+        "https://github.polettix.it/ETOOBUSY/2022/10/09/nip-io-sslip-io/"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 139ddcb3-ba90-4407-b0b1-1838131ce8e7 | Catalog: SIG-N-04 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "event.dataset:zeek.dns AND (dns.question.name:(*.1u.ms OR *.backname.io OR *.nip.io OR *.sslip.io OR *.traefik.me OR *.xip.io))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-N-04",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-04-fs-srv-01-139ddcb3"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset:zeek.dns AND (dns.question.name:(*.1u.ms OR *.backname.io OR *.nip.io OR *.sslip.io OR *.traefik.me OR *.xip.io))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+  "catalog_id": "SIG-N-04",
+  "data_stream": "logs-debian-default"
+}

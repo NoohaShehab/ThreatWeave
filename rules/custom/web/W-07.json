@@ -1,0 +1,43 @@
+{
+  "rule_id": "W-07",
+  "name": "[W-07] Web Directory & Path Enumeration (404 Burst)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects >=15 distinct HTTP 404 URI probes per source IP in 5m, excluding static asset extensions.",
+  "enabled": true,
+  "severity": "medium",
+  "risk_score": 47,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log_source.keyword == \"apache_access\" AND http.response.status_code == 404 AND NOT url.original LIKE \"*.css*\" AND NOT url.original LIKE \"*.js*\" AND NOT url.original LIKE \"*.png*\" AND NOT url.original LIKE \"*.jpg*\" AND NOT url.original LIKE \"*.ico*\" | EVAL src_ip = source.ip.keyword | STATS distinct_paths = COUNT_DISTINCT(url.original.keyword), total_404 = COUNT(*) BY src_ip, host.name | WHERE distinct_paths >= 15",
+  "tags": [
+    "catalog:W-07",
+    "custom",
+    "dir-enum",
+    "recon",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

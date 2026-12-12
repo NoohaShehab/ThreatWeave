@@ -1,0 +1,39 @@
+name: Zeek ECS Pipeline for logs-debian-default
+priority: 30
+transformations:
+  - id: zeek_dns_debian_fieldmap
+    type: field_name_mapping
+    mapping:
+      query: dns.question.name
+      answers: dns.resolved_ip
+      rejected: zeek.dns.rejected
+      qtype_name: zeek.dns.qtype_name
+      id.orig_h: source.ip
+      id.resp_h: destination.ip
+      id.resp_p: destination.port
+    rule_conditions:
+      - type: logsource
+        service: dns
+  - id: dns_cat_debian_fieldmap
+    type: field_name_mapping
+    mapping:
+      query: dns.question.name
+      answer: dns.answers.data
+      record_type: zeek.dns.qtype_name
+    rule_conditions:
+      - type: logsource
+        category: dns
+  - id: zeek_dns_debian_cond
+    type: add_condition
+    conditions:
+      event.dataset: zeek.dns
+    rule_conditions:
+      - type: logsource
+        service: dns
+  - id: dns_cat_debian_cond
+    type: add_condition
+    conditions:
+      event.dataset: zeek.dns
+    rule_conditions:
+      - type: logsource
+        category: dns

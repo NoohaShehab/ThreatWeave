@@ -1,0 +1,43 @@
+{
+  "rule_id": "N-05-webserver",
+  "name": "[N-05] Service Enumeration Activity (web-server)",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects a source connecting to >=3 distinct well-known/registered service ports (<10000) with >=2 identified protocols or >=4 probed service ports on web-server.",
+  "enabled": true,
+  "severity": "low",
+  "risk_score": 21,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND observer.name.keyword == \"web-server\" AND destination.ip.keyword IN (\"192.168.100.130\", \"100.90.215.105\") AND destination.port < 10000 AND source.port != 9200 AND zeek.connection.state.keyword IN (\"SF\", \"S1\", \"SHR\", \"RSTO\", \"RSTR\") AND NOT source.ip.keyword IN (\"192.168.100.130\", \"100.90.215.105\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), services = COUNT_DISTINCT(network.protocol.keyword), total_conns = COUNT(*) BY source.ip.keyword, destination.ip.keyword, observer.name.keyword | WHERE distinct_ports >= 4 OR (distinct_ports >= 3 AND services >= 2)",
+  "tags": [
+    "catalog:N-05-webserver",
+    "custom",
+    "network",
+    "service-enum",
+    "zeek"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0007",
+        "name": "Discovery",
+        "reference": "https://attack.mitre.org/tactics/TA0007"
+      },
+      "technique": [
+        {
+          "id": "T1046",
+          "name": "Network Service Discovery",
+          "reference": "https://attack.mitre.org/techniques/T1046",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

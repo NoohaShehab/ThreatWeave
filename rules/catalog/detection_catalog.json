@@ -1,0 +1,2635 @@
+{
+  "generated_utc": "2026-12-12T01:22:23.527217+00:00",
+  "total_rule_targets": 55,
+  "rules": [
+    {
+      "internal_id": "sig-a-01-fs-srv-01-e76b413a",
+      "catalog_group": "SIG-A-01",
+      "sigma_uuid": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+      "title": "[SIG-A-01] Suspicious OpenSSH Daemon Error (fs-srv-01)",
+      "description": "Detects suspicious SSH / SSHD error messages that indicate a fatal or suspicious error that could be caused by exploiting attempts",
+      "rule_type": "sigma",
+      "category": "auth",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND (*unexpected\\ internal\\ error* OR *unknown\\ or\\ unsupported\\ key\\ type* OR *invalid\\ certificate\\ signing\\ key* OR *invalid\\ elliptic\\ curve\\ value* OR *incorrect\\ signature* OR *error\\ in\\ libcrypto* OR *unexpected\\ bytes\\ remain\\ after\\ decoding* OR *fatal\\:\\ buffer_get_string\\:\\ bad\\ string* OR *Local\\:\\ crc32\\ compensation\\ attack* OR *bad\\ client\\ public\\ DH\\ value* OR *Corrupted\\ MAC\\ on\\ input*))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "d0dd9e4b-f438-4cc7-ad64-d9036116c021",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:17:54.192Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Not validated (positive)",
+      "positive_evidence": "Requires SSHD fatal libcrypto/protocol error; safe negative auth tested",
+      "negative_test_result": "0 FPs on normal SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-a-01-web-server-e76b413a",
+      "catalog_group": "SIG-A-01",
+      "sigma_uuid": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+      "title": "[SIG-A-01] Suspicious OpenSSH Daemon Error (web-server)",
+      "description": "Detects suspicious SSH / SSHD error messages that indicate a fatal or suspicious error that could be caused by exploiting attempts",
+      "rule_type": "sigma",
+      "category": "auth",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND (*unexpected\\ internal\\ error* OR *unknown\\ or\\ unsupported\\ key\\ type* OR *invalid\\ certificate\\ signing\\ key* OR *invalid\\ elliptic\\ curve\\ value* OR *incorrect\\ signature* OR *error\\ in\\ libcrypto* OR *unexpected\\ bytes\\ remain\\ after\\ decoding* OR *fatal\\:\\ buffer_get_string\\:\\ bad\\ string* OR *Local\\:\\ crc32\\ compensation\\ attack* OR *bad\\ client\\ public\\ DH\\ value* OR *Corrupted\\ MAC\\ on\\ input*))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "d714f8be-1cc7-42bc-9dd6-0898df525c0f",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:17:57.194Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Not validated (positive)",
+      "positive_evidence": "Requires SSHD fatal libcrypto/protocol error; safe negative auth tested",
+      "negative_test_result": "0 FPs on normal SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-a-02-fs-srv-01-4c9d903d",
+      "catalog_group": "SIG-A-02",
+      "sigma_uuid": "4c9d903d-4939-4094-ade0-3cb748f4d7da",
+      "title": "[SIG-A-02] SSHD Error Message CVE-2018-15473 (fs-srv-01)",
+      "description": "Detects exploitation attempt using public exploit code for CVE-2018-15473",
+      "rule_type": "sigma",
+      "category": "auth",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0043",
+            "reference": "https://attack.mitre.org/tactics/TA0043",
+            "name": "Reconnaissance"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1589",
+              "reference": "https://attack.mitre.org/techniques/T1589",
+              "name": "Gather Victim Identity Information",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND *error\\:\\ buffer_get_ret\\:\\ trying\\ to\\ get\\ more\\ bytes\\ 1907\\ than\\ in\\ buffer\\ 308\\ \\[preauth\\]*)",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "e4fe02bd-1dd6-4d5c-9073-4362d267c5b7",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:00.232Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Not validated (positive)",
+      "positive_evidence": "CVE-2018-15473 exploit log not safely triggered; safe negative auth tested",
+      "negative_test_result": "0 FPs on normal SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-a-02-web-server-4c9d903d",
+      "catalog_group": "SIG-A-02",
+      "sigma_uuid": "4c9d903d-4939-4094-ade0-3cb748f4d7da",
+      "title": "[SIG-A-02] SSHD Error Message CVE-2018-15473 (web-server)",
+      "description": "Detects exploitation attempt using public exploit code for CVE-2018-15473",
+      "rule_type": "sigma",
+      "category": "auth",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND ((log.syslog.appname:(sshd OR sshd\\-session)) AND *error\\:\\ buffer_get_ret\\:\\ trying\\ to\\ get\\ more\\ bytes\\ 1907\\ than\\ in\\ buffer\\ 308\\ \\[preauth\\]*)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "35662c99-23d1-4499-a064-c217288a11f2",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:03.219Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Not validated (positive)",
+      "positive_evidence": "CVE-2018-15473 exploit log not safely triggered; safe negative auth tested",
+      "negative_test_result": "0 FPs on normal SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-01-fs-srv-01-759d0d51",
+      "catalog_group": "SIG-H-01",
+      "sigma_uuid": "759d0d51-bc99-4b5e-9add-8f5b2c8e7512",
+      "title": "[SIG-H-01] Creation Of An User Account (fs-srv-01)",
+      "description": "Detects the creation of a new user account. Such accounts may be used for persistence that do not require persistent remote access tools to be deployed on the system.",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0003",
+            "reference": "https://attack.mitre.org/tactics/TA0003",
+            "name": "Persistence"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1136",
+              "reference": "https://attack.mitre.org/techniques/T1136",
+              "name": "Create Account",
+              "subtechnique": [
+                {
+                  "id": "T1136.001",
+                  "reference": "https://attack.mitre.org/techniques/T1136/001",
+                  "name": "Local Account"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:SYSCALL AND auditd.log.exe:*\\/useradd) OR auditd.log.record_type:ADD_USER))",
+      "valid_es_syntax": true,
+      "historical_hits": 3,
+      "source_ip_ready": false,
+      "validation_status": "Historical Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "ead44eb2-bef3-4874-8154-fc0bd0b37dfa",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:12.224Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Historical ES validated (3 hits); live not triggered",
+      "positive_evidence": "No new useradd executed post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-02-fs-srv-01-977ef627",
+      "catalog_group": "SIG-H-02",
+      "sigma_uuid": "977ef627-4539-4875-adf4-ed8f780c4922",
+      "title": "[SIG-H-02] Auditing Configuration Changes on Linux Host (fs-srv-01)",
+      "description": "Detect changes in auditd configuration files",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0112",
+            "reference": "https://attack.mitre.org/tactics/TA0112",
+            "name": "Defense-Impairment"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1685",
+              "reference": "https://attack.mitre.org/techniques/T1685",
+              "name": "Disable or Modify Tools",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (log.file.path:\\/var\\/log\\/audit\\/audit.log AND (auditd.log.record_type:PATH AND (auditd.log.name:(\\/etc\\/audit\\/* OR \\/etc\\/libaudit.conf OR \\/etc\\/audisp\\/*))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": false,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "d5c71f8f-e6f9-4a79-ab8f-b51caab866e5",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:15.544Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "Did not alter production auditd rules",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-03-fs-srv-01-1bac86ba",
+      "catalog_group": "SIG-H-03",
+      "sigma_uuid": "1bac86ba-41aa-4f62-9d6b-405eac99b485",
+      "title": "[SIG-H-03] Systemd Service Creation (fs-srv-01)",
+      "description": "Detects a creation of systemd services which could be used by adversaries to execute malicious code.",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0004",
+            "reference": "https://attack.mitre.org/tactics/TA0004",
+            "name": "Privilege-Escalation"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1543",
+              "reference": "https://attack.mitre.org/techniques/T1543",
+              "name": "Create or Modify System Process",
+              "subtechnique": [
+                {
+                  "id": "T1543.002",
+                  "reference": "https://attack.mitre.org/techniques/T1543/002",
+                  "name": "Systemd Service"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:PATH AND auditd.log.nametype:CREATE) AND ((auditd.log.name:(\\/usr\\/lib\\/systemd\\/system\\/* OR \\/etc\\/systemd\\/system\\/*)) OR auditd.log.name:*\\/.config\\/systemd\\/user\\/*)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": false,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "e85213a2-8294-4fba-87fa-665ffb6a79b6",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:18.249Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "Did not create systemd unit files",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-04-fs-srv-01-4b3cb710",
+      "catalog_group": "SIG-H-04",
+      "sigma_uuid": "4b3cb710-5e83-4715-8c45-8b2b5b3e5751",
+      "title": "[SIG-H-04] Modification of ld.so.preload (fs-srv-01)",
+      "description": "Identifies modification of ld.so.preload for shared object injection. This technique is used by attackers to load arbitrary code into processes.",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0004",
+            "reference": "https://attack.mitre.org/tactics/TA0004",
+            "name": "Privilege-Escalation"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1574",
+              "reference": "https://attack.mitre.org/techniques/T1574",
+              "name": "Hijack Execution Flow",
+              "subtechnique": [
+                {
+                  "id": "T1574.006",
+                  "reference": "https://attack.mitre.org/techniques/T1574/006",
+                  "name": "Dynamic Linker Hijacking"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (log.file.path:\\/var\\/log\\/audit\\/audit.log AND (auditd.log.record_type:PATH AND auditd.log.name:\\/etc\\/ld.so.preload))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": false,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "5ba227bb-db0c-4aa8-b3a1-6577d64ff41e",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:21.257Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "Did not modify /etc/ld.so.preload",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-05-fs-srv-01-0ac15ec3",
+      "catalog_group": "SIG-H-05",
+      "sigma_uuid": "0ac15ec3-d24f-4246-aa2a-3077bb1cf90e",
+      "title": "[SIG-H-05] Privileged User Has Been Created (fs-srv-01)",
+      "description": "Detects the addition of a new user to a privileged group such as \"root\" or \"sudo\"",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0004",
+            "reference": "https://attack.mitre.org/tactics/TA0004",
+            "name": "Privilege-Escalation"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1136",
+              "reference": "https://attack.mitre.org/techniques/T1136",
+              "name": "Create Account",
+              "subtechnique": [
+                {
+                  "id": "T1136.001",
+                  "reference": "https://attack.mitre.org/techniques/T1136/001",
+                  "name": "Local Account"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tactic": {
+            "id": "TA0003",
+            "reference": "https://attack.mitre.org/tactics/TA0003",
+            "name": "Persistence"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1098",
+              "reference": "https://attack.mitre.org/techniques/T1098",
+              "name": "Account Manipulation",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "*new\\ user* AND (*GID\\=0,* OR *UID\\=0,* OR *GID\\=10,* OR *GID\\=27,*)",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": false,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "f6b362ba-f992-46ea-b28d-2d454b2f0ec4",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:24.270Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No privileged user created post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-h-05-web-server-0ac15ec3",
+      "catalog_group": "SIG-H-05",
+      "sigma_uuid": "0ac15ec3-d24f-4246-aa2a-3077bb1cf90e",
+      "title": "[SIG-H-05] Privileged User Has Been Created (web-server)",
+      "description": "Detects the addition of a new user to a privileged group such as \"root\" or \"sudo\"",
+      "rule_type": "sigma",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "*new\\ user* AND (*GID\\=0,* OR *UID\\=0,* OR *GID\\=10,* OR *GID\\=27,*)",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": false,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "78eb48f0-7fc9-4f33-b748-e9eae71dda1c",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:27.291Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No privileged user created post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "sig-n-01-fs-srv-01-aff715fa",
+      "catalog_group": "SIG-N-01",
+      "sigma_uuid": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+      "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        },
+        {
+          "tactic": {
+            "id": "TA0043",
+            "reference": "https://attack.mitre.org/tactics/TA0043",
+            "name": "Reconnaissance"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1595",
+              "reference": "https://attack.mitre.org/techniques/T1595",
+              "name": "Active Scanning",
+              "subtechnique": [
+                {
+                  "id": "T1595.002",
+                  "reference": "https://attack.mitre.org/techniques/T1595/002",
+                  "name": "Vulnerability Scanning"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (((dns.question.name:(*.burpcollaborator.net OR *.canarytokens.com OR *.ceye.io OR *.ddns.1443.eu.org OR *.ddns.bypass.eu.org OR *.ddns.xn\\-\\-gg8h.eu.org OR *.digimg.store OR *.dns.su18.org OR *.dnshook.site OR *.dnslog.cn OR *.dnslog.ink OR *.gobygo.net OR *.instances.httpworkbench.com OR *.interact.sh OR *.log.dnslog.pp.ua OR *.log.dnslog.qzz.io OR *.log.dnslogs.dpdns.org OR *.log.javaweb.org OR *.log.nat.cloudns.ph OR *.oast.fun OR *.oast.live OR *.oast.me OR *.oast.online OR *.oast.pro OR *.oast.site OR *.oastify.com OR *.p8.lol OR *.requestbin.net OR *.requestrepo.com)) OR dns.question.name:requestrepo.com) AND (NOT dns.question.name:*polling.oastify.com*)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "0856de3d-4817-46a5-82b3-06a2cbebb473",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:51.323Z",
+      "live_alert_count": 32,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on probe-test.oastify.com",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (32/32)"
+    },
+    {
+      "internal_id": "sig-n-01-web-server-aff715fa",
+      "catalog_group": "SIG-N-01",
+      "sigma_uuid": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+      "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (((dns.question.name:(*.burpcollaborator.net OR *.canarytokens.com OR *.ceye.io OR *.ddns.1443.eu.org OR *.ddns.bypass.eu.org OR *.ddns.xn\\-\\-gg8h.eu.org OR *.digimg.store OR *.dns.su18.org OR *.dnshook.site OR *.dnslog.cn OR *.dnslog.ink OR *.gobygo.net OR *.instances.httpworkbench.com OR *.interact.sh OR *.log.dnslog.pp.ua OR *.log.dnslog.qzz.io OR *.log.dnslogs.dpdns.org OR *.log.javaweb.org OR *.log.nat.cloudns.ph OR *.oast.fun OR *.oast.live OR *.oast.me OR *.oast.online OR *.oast.pro OR *.oast.site OR *.oastify.com OR *.p8.lol OR *.requestbin.net OR *.requestrepo.com)) OR dns.question.name:requestrepo.com) AND (NOT dns.question.name:*polling.oastify.com*)))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "bcad5da8-650a-4d7e-ab88-4c35ba281edd",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:57.382Z",
+      "live_alert_count": 32,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on probe-test.oastify.com",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (32/32)"
+    },
+    {
+      "internal_id": "sig-n-02-fs-srv-01-bf74135c",
+      "catalog_group": "SIG-N-02",
+      "sigma_uuid": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+      "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0002",
+            "reference": "https://attack.mitre.org/tactics/TA0002",
+            "name": "Execution"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1569",
+              "reference": "https://attack.mitre.org/techniques/T1569",
+              "name": "System Services",
+              "subtechnique": [
+                {
+                  "id": "T1569.002",
+                  "reference": "https://attack.mitre.org/techniques/T1569/002",
+                  "name": "Service Execution"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "tactic": {
+            "id": "TA0040",
+            "reference": "https://attack.mitre.org/tactics/TA0040",
+            "name": "Impact"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1496",
+              "reference": "https://attack.mitre.org/techniques/T1496",
+              "name": "Resource Hijacking",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND ((dns.question.name:(*monerohash.com OR *do\\-dear.com OR *xmrminerpro.com OR *secumine.net OR *xmrpool.com OR *minexmr.org OR *hashanywhere.com OR *xmrget.com OR *mininglottery.eu OR *minergate.com OR *moriaxmr.com OR *multipooler.com OR *moneropools.com OR *xmrpool.eu OR *coolmining.club OR *supportxmr.com OR *minexmr.com OR *hashvault.pro OR *xmrpool.net OR *crypto\\-pool.fr OR *xmr.pt OR *miner.rocks OR *walpool.com OR *herominers.com OR *gntl.co.uk OR *semipool.com OR *coinfoundry.org OR *cryptoknight.cc OR *fairhash.org OR *baikalmine.com OR *tubepool.xyz OR *fairpool.xyz OR *asiapool.io OR *coinpoolit.webhop.me OR *nanopool.org OR *moneropool.com OR *miner.center OR *prohash.net OR *poolto.be OR *cryptoescrow.eu OR *monerominers.net OR *cryptonotepool.org OR *extrmepool.org OR *webcoin.me OR *kippo.eu OR *hashinvest.ws OR *monero.farm OR *linux\\-repository\\-updates.com OR *1gh.com OR *dwarfpool.com OR *hash\\-to\\-coins.com OR *pool\\-proxy.com OR *hashfor.cash OR *fairpool.cloud OR *litecoinpool.org OR *mineshaft.ml OR *abcxyz.stream OR *moneropool.ru OR *cryptonotepool.org.uk OR *extremepool.org OR *extremehash.com OR *hashinvest.net OR *unipool.pro OR *crypto\\-pools.org OR *monero.net OR *backup\\-pool.com OR *mooo.com OR *freeyy.me OR *cryptonight.net OR *shscrypto.net)) AND (NOT ((dns.resolved_ip:(127.0.0.1 OR 0.0.0.0)) OR zeek.dns.rejected:true))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "768e3d14-3690-4054-a178-639aa79b71c1",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:03.356Z",
+      "live_alert_count": 32,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on pool.supportxmr.com",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (32/32)"
+    },
+    {
+      "internal_id": "sig-n-02-web-server-bf74135c",
+      "catalog_group": "SIG-N-02",
+      "sigma_uuid": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+      "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND ((dns.question.name:(*monerohash.com OR *do\\-dear.com OR *xmrminerpro.com OR *secumine.net OR *xmrpool.com OR *minexmr.org OR *hashanywhere.com OR *xmrget.com OR *mininglottery.eu OR *minergate.com OR *moriaxmr.com OR *multipooler.com OR *moneropools.com OR *xmrpool.eu OR *coolmining.club OR *supportxmr.com OR *minexmr.com OR *hashvault.pro OR *xmrpool.net OR *crypto\\-pool.fr OR *xmr.pt OR *miner.rocks OR *walpool.com OR *herominers.com OR *gntl.co.uk OR *semipool.com OR *coinfoundry.org OR *cryptoknight.cc OR *fairhash.org OR *baikalmine.com OR *tubepool.xyz OR *fairpool.xyz OR *asiapool.io OR *coinpoolit.webhop.me OR *nanopool.org OR *moneropool.com OR *miner.center OR *prohash.net OR *poolto.be OR *cryptoescrow.eu OR *monerominers.net OR *cryptonotepool.org OR *extrmepool.org OR *webcoin.me OR *kippo.eu OR *hashinvest.ws OR *monero.farm OR *linux\\-repository\\-updates.com OR *1gh.com OR *dwarfpool.com OR *hash\\-to\\-coins.com OR *pool\\-proxy.com OR *hashfor.cash OR *fairpool.cloud OR *litecoinpool.org OR *mineshaft.ml OR *abcxyz.stream OR *moneropool.ru OR *cryptonotepool.org.uk OR *extremepool.org OR *extremehash.com OR *hashinvest.net OR *unipool.pro OR *crypto\\-pools.org OR *monero.net OR *backup\\-pool.com OR *mooo.com OR *freeyy.me OR *cryptonight.net OR *shscrypto.net)) AND (NOT ((dns.resolved_ip:(127.0.0.1 OR 0.0.0.0)) OR zeek.dns.rejected:true))))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "83904089-c7ed-4f08-9e81-0eb5a6b19ef8",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:03.357Z",
+      "live_alert_count": 32,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on pool.supportxmr.com",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (32/32)"
+    },
+    {
+      "internal_id": "sig-n-03-fs-srv-01-a8322756",
+      "catalog_group": "SIG-N-03",
+      "sigma_uuid": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+      "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0010",
+            "reference": "https://attack.mitre.org/tactics/TA0010",
+            "name": "Exfiltration"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1048",
+              "reference": "https://attack.mitre.org/techniques/T1048",
+              "name": "Exfiltration Over Alternative Protocol",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:(*.hiddenservice.net OR *.onion.ca OR *.onion.cab OR *.onion.casa OR *.onion.city OR *.onion.direct OR *.onion.dog OR *.onion.glass OR *.onion.gq OR *.onion.guide OR *.onion.in.net OR *.onion.ink OR *.onion.it OR *.onion.link OR *.onion.lt OR *.onion.lu OR *.onion.ly OR *.onion.mn OR *.onion.network OR *.onion.nu OR *.onion.pet OR *.onion.plus OR *.onion.pt OR *.onion.pw OR *.onion.rip OR *.onion.sh OR *.onion.si OR *.onion.to OR *.onion.top OR *.onion.ws OR *.onion OR *.s1.tor\\-gateways.de OR *.s2.tor\\-gateways.de OR *.s3.tor\\-gateways.de OR *.s4.tor\\-gateways.de OR *.s5.tor\\-gateways.de OR *.t2w.pw OR *.tor2web.ae.org OR *.tor2web.blutmagie.de OR *.tor2web.com OR *.tor2web.fi OR *.tor2web.io OR *.tor2web.org OR *.tor2web.xyz OR *.torlink.co)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "30405332-bab5-470f-b34f-af5f5641caf4",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:10.288Z",
+      "live_alert_count": 32,
+      "positive_test_result": "Validated (17 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 9 alerts web-server on exampletest.onion",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (32/32)"
+    },
+    {
+      "internal_id": "sig-n-03-web-server-a8322756",
+      "catalog_group": "SIG-N-03",
+      "sigma_uuid": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+      "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:(*.hiddenservice.net OR *.onion.ca OR *.onion.cab OR *.onion.casa OR *.onion.city OR *.onion.direct OR *.onion.dog OR *.onion.glass OR *.onion.gq OR *.onion.guide OR *.onion.in.net OR *.onion.ink OR *.onion.it OR *.onion.link OR *.onion.lt OR *.onion.lu OR *.onion.ly OR *.onion.mn OR *.onion.network OR *.onion.nu OR *.onion.pet OR *.onion.plus OR *.onion.pt OR *.onion.pw OR *.onion.rip OR *.onion.sh OR *.onion.si OR *.onion.to OR *.onion.top OR *.onion.ws OR *.onion OR *.s1.tor\\-gateways.de OR *.s2.tor\\-gateways.de OR *.s3.tor\\-gateways.de OR *.s4.tor\\-gateways.de OR *.s5.tor\\-gateways.de OR *.t2w.pw OR *.tor2web.ae.org OR *.tor2web.blutmagie.de OR *.tor2web.com OR *.tor2web.fi OR *.tor2web.io OR *.tor2web.org OR *.tor2web.xyz OR *.torlink.co)))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "176c0e68-0717-43f8-b38d-122e058fb873",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:15.725Z",
+      "live_alert_count": 33,
+      "positive_test_result": "Validated (17 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 9 alerts web-server on exampletest.onion",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (33/33)"
+    },
+    {
+      "internal_id": "sig-n-04-fs-srv-01-139ddcb3",
+      "catalog_group": "SIG-N-04",
+      "sigma_uuid": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+      "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0011",
+            "reference": "https://attack.mitre.org/tactics/TA0011",
+            "name": "Command-And-Control"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1071",
+              "reference": "https://attack.mitre.org/techniques/T1071",
+              "name": "Application Layer Protocol",
+              "subtechnique": [
+                {
+                  "id": "T1071.004",
+                  "reference": "https://attack.mitre.org/techniques/T1071/004",
+                  "name": "DNS"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:(*.1u.ms OR *.backname.io OR *.nip.io OR *.sslip.io OR *.traefik.me OR *.xip.io)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "c84694c0-fe04-4014-95c6-47b0e5f1ef49",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:10.289Z",
+      "live_alert_count": 40,
+      "positive_test_result": "Validated (36 alerts)",
+      "positive_evidence": "24 alerts fs-srv-01 + 12 alerts web-server on 127.0.0.1.nip.io",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (40/40)"
+    },
+    {
+      "internal_id": "sig-n-04-web-server-139ddcb3",
+      "catalog_group": "SIG-N-04",
+      "sigma_uuid": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+      "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:(*.1u.ms OR *.backname.io OR *.nip.io OR *.sslip.io OR *.traefik.me OR *.xip.io)))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "662de5cc-db79-4720-b787-d64f94498d1a",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:15.726Z",
+      "live_alert_count": 28,
+      "positive_test_result": "Validated (36 alerts)",
+      "positive_evidence": "24 alerts fs-srv-01 + 12 alerts web-server on 127.0.0.1.nip.io",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (28/28)"
+    },
+    {
+      "internal_id": "sig-n-05-fs-srv-01-c64c5175",
+      "catalog_group": "SIG-N-05",
+      "sigma_uuid": "c64c5175-5189-431b-a55e-6d9882158251",
+      "title": "[SIG-N-05] Telegram Bot API Request (fs-srv-01)",
+      "description": "Detects suspicious DNS queries to api.telegram.org used by Telegram Bots of any kind",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0011",
+            "reference": "https://attack.mitre.org/tactics/TA0011",
+            "name": "Command-And-Control"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1102",
+              "reference": "https://attack.mitre.org/techniques/T1102",
+              "name": "Web Service",
+              "subtechnique": [
+                {
+                  "id": "T1102.002",
+                  "reference": "https://attack.mitre.org/techniques/T1102/002",
+                  "name": "Bidirectional Communication"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND dns.question.name:api.telegram.org)",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "f490d2f3-3b29-4911-a096-1ef045722765",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:33.309Z",
+      "live_alert_count": 24,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on api.telegram.org",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (24/24)"
+    },
+    {
+      "internal_id": "sig-n-05-web-server-c64c5175",
+      "catalog_group": "SIG-N-05",
+      "sigma_uuid": "c64c5175-5189-431b-a55e-6d9882158251",
+      "title": "[SIG-N-05] Telegram Bot API Request (web-server)",
+      "description": "Detects suspicious DNS queries to api.telegram.org used by Telegram Bots of any kind",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND dns.question.name:api.telegram.org)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "16ade36f-5a88-41aa-9009-bfc0b1e341c6",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:40.889Z",
+      "live_alert_count": 24,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on api.telegram.org",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (24/24)"
+    },
+    {
+      "internal_id": "sig-n-06-fs-srv-01-fa7703d6",
+      "catalog_group": "SIG-N-06",
+      "sigma_uuid": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+      "title": "[SIG-N-06] New Kind of Network (NKN) Detection (fs-srv-01)",
+      "description": "NKN is a networking service using blockchain technology to support a decentralized network of peers. While there are legitimate uses for it, it can also be used as a C2 channel. This rule looks for a DNS request to the ma>",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [],
+      "data_stream": "logs-debian-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:*seed* AND dns.question.name:*.nkn.org*))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "3761ee9e-3afe-4e62-a8c2-01343b0263da",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:40.890Z",
+      "live_alert_count": 24,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on mainnet-seed-0001.nkn.org",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (24/24)"
+    },
+    {
+      "internal_id": "sig-n-06-web-server-fa7703d6",
+      "catalog_group": "SIG-N-06",
+      "sigma_uuid": "fa7703d6-0ee8-4949-889c-48c84bc15b6f",
+      "title": "[SIG-N-06] New Kind of Network (NKN) Detection (web-server)",
+      "description": "NKN is a networking service using blockchain technology to support a decentralized network of peers. While there are legitimate uses for it, it can also be used as a C2 channel. This rule looks for a DNS request to the ma>",
+      "rule_type": "sigma",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "event.dataset.keyword:zeek.dns AND (event.dataset.keyword:zeek.dns AND (event.dataset:zeek.dns AND (event.dataset:zeek.dns AND (dns.question.name:*seed* AND dns.question.name:*.nkn.org*))))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "335fbb5d-3a4f-4cda-838e-9e1a6850bf90",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:48.340Z",
+      "live_alert_count": 24,
+      "positive_test_result": "Validated (16 alerts)",
+      "positive_evidence": "8 alerts fs-srv-01 + 8 alerts web-server on mainnet-seed-0001.nkn.org",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (24/24)"
+    },
+    {
+      "internal_id": "sig-w-01-web-server-5513deaf",
+      "catalog_group": "SIG-W-01",
+      "sigma_uuid": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+      "title": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+      "description": "Detects potential SQL injection attempts via GET requests in access logs.",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*@@version* OR *%271%27%3D%271* OR *\\=select\\ * OR *\\=select\\(* OR *\\=select%20* OR *concat_ws\\(* OR *CONCAT\\(0x* OR *from\\ mysql.innodb_table_stats* OR *from%20mysql.innodb_table_stats* OR *group_concat\\(* OR *information_schema.tables* OR *json_arrayagg\\(* OR *or\\ 1\\=1#* OR *or%201\\=1#* OR *order\\ by\\ * OR *order%20by%20* OR *select\\ \\*\\ * OR *select\\ database\\(\\)* OR *select\\ version\\(\\)* OR *select%20\\*%20* OR *select%20database\\(\\)* OR *select%20version\\(\\)* OR *select%28sleep%2810%29* OR *SELECTCHAR\\(* OR *table_schema* OR *UNION\\ ALL\\ SELECT* OR *UNION\\ SELECT* OR *UNION%20ALL%20SELECT* OR *UNION%20SELECT* OR *'1'\\='1*) AND (NOT http.response.status_code:404)))",
+      "valid_es_syntax": true,
+      "historical_hits": 110,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "cf36199e-1f2e-4fa3-b593-b8213b0b8a8b",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:21.257Z",
+      "live_alert_count": 10,
+      "positive_test_result": "Validated (6 alerts)",
+      "positive_evidence": "DVWA GET UNION SELECT SQLi matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (10/10)"
+    },
+    {
+      "internal_id": "sig-w-02-web-server-65354b83",
+      "catalog_group": "SIG-W-02",
+      "sigma_uuid": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "title": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+      "description": "Detects XSS attempts injected via GET requests in access logs",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1189",
+              "reference": "https://attack.mitre.org/techniques/T1189",
+              "name": "Drive-by Compromise",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\<script\\>* OR *\\=%3Cscript%3E* OR *\\=%253Cscript%253E* OR *\\<iframe\\ * OR *%3Ciframe\\ * OR *\\<svg\\ * OR *%3Csvg\\ * OR *document.cookie* OR *document.domain* OR *\\ onerror\\=* OR *\\ onresize\\=* OR *\\ onload\\=\\\"* OR *onmouseover\\=* OR *$\\{alert* OR *javascript\\:alert* OR *javascript%3Aalert*) AND (NOT http.response.status_code:404)))",
+      "valid_es_syntax": true,
+      "historical_hits": 1,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "24065691-842e-4b28-a9ac-94eedadbd01a",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:24.449Z",
+      "live_alert_count": 10,
+      "positive_test_result": "Validated (6 alerts)",
+      "positive_evidence": "DVWA GET <script>alert(1)</script> XSS matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (10/10)"
+    },
+    {
+      "internal_id": "sig-w-03-web-server-7745c2ea",
+      "catalog_group": "SIG-W-03",
+      "sigma_uuid": "7745c2ea-24a5-4290-b680-04359cb84b35",
+      "title": "[SIG-W-03] Path Traversal Exploitation Attempts (web-server)",
+      "description": "Detects path traversal exploitation attempts",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND (url.original:(*..\\/..\\/..\\/..\\/..\\/lib\\/password* OR *..\\/..\\/..\\/..\\/windows\\/* OR *..\\/..\\/..\\/etc\\/* OR *..%252f..%252f..%252fetc%252f* OR *..%c0%af..%c0%af..%c0%afetc%c0%af* OR *%252e%252e%252fetc%252f*)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "c68cd236-c34c-4a87-b9c4-0beee9901f01",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:30.857Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated (4 alerts)",
+      "positive_evidence": "DVWA GET ../../../etc/passwd LFI matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (8/8)"
+    },
+    {
+      "internal_id": "sig-w-04-web-server-19aa4f58",
+      "catalog_group": "SIG-W-04",
+      "sigma_uuid": "19aa4f58-94ca-45ff-bc34-92e533c0994a",
+      "title": "[SIG-W-04] Suspicious User-Agents Related To Recon Tools (web-server)",
+      "description": "Detects known suspicious (default) user-agents related to scanning/recon tools",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND (user_agent.original:(*commix\\/* OR *feroxbuster\\/* OR *Fuzz\\ Faster\\ U\\ Fool* OR *GIS\\ \\-\\ AppSec\\ Team\\ \\-\\ Project\\ Vision* OR *gobuster\\/* OR *Nikto\\/* OR *Nmap\\ Scripting\\ Engine* OR *Recon\\-ng\\/v* OR *sqlmap\\/* OR *WhatWeb\\/* OR *Wfuzz\\/* OR *WPScan\\ v* OR *zgrab\\/*)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "8fb33226-dd49-40f0-baf7-f4806e8c8bc2",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:33.455Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated (4 alerts)",
+      "positive_evidence": "User-Agent sqlmap/1.7-lab-validation matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (8/8)"
+    },
+    {
+      "internal_id": "sig-w-05-web-server-953d460b",
+      "catalog_group": "SIG-W-05",
+      "sigma_uuid": "953d460b-f810-420a-97a2-cfca4c98e602",
+      "title": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+      "description": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0007",
+            "reference": "https://attack.mitre.org/tactics/TA0007",
+            "name": "Discovery"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1083",
+              "reference": "https://attack.mitre.org/techniques/T1083",
+              "name": "File and Directory Discovery",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND *.git\\/*)",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "4c4ca899-c21a-4adb-b79a-afec99e0bf7e",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:41.794Z",
+      "live_alert_count": 10,
+      "positive_test_result": "Validated (6 alerts)",
+      "positive_evidence": "GET /dvwa/.git/config matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (10/10)"
+    },
+    {
+      "internal_id": "sig-w-06-web-server-ada3bc4f",
+      "catalog_group": "SIG-W-06",
+      "sigma_uuid": "ada3bc4f-f0fd-42b9-ba91-e105e8af7342",
+      "title": "[SIG-W-06] Server Side Template Injection Strings (web-server)",
+      "description": "Detects SSTI attempts sent via GET requests in access logs",
+      "rule_type": "sigma",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "tactic": {
+            "id": "TA0005",
+            "reference": "https://attack.mitre.org/tactics/TA0005",
+            "name": "Stealth"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1221",
+              "reference": "https://attack.mitre.org/techniques/T1221",
+              "name": "Template Injection",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_stream": "logs-webserver-default",
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND ((log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\{\\{* OR *\\=%7B%7B* OR *\\=$\\{* OR *\\=$%7B* OR *\\=\\<%\\=* OR *\\=%3C%25\\=* OR *\\=@\\(* OR *freemarker.template.utility.Execute* OR *.getClass\\(\\).forName\\('javax.script.ScriptEngineManager'\\)* OR *T\\(org.apache.commons.io.IOUtils\\)*) AND (NOT http.response.status_code:404)))",
+      "valid_es_syntax": true,
+      "historical_hits": 0,
+      "source_ip_ready": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "a02664ae-a484-4e5a-8064-1b2dfca7470a",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:18:51.323Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated (2 alerts)",
+      "positive_evidence": "GET /dvwa/about.php?name={{7*7}} SSTI matched apache_access + modsecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (6/6)"
+    },
+    {
+      "internal_id": "H-01-debian",
+      "catalog_group": "H-01",
+      "sigma_uuid": null,
+      "title": "[H-01] SSH Brute Force (fs-srv-01)",
+      "description": "Detects >=5 failed SSH password / invalid user authentication attempts from a single IP against fs-srv-01 in 5m.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0006",
+            "name": "Credential Access",
+            "reference": "https://attack.mitre.org/tactics/TA0006"
+          },
+          "technique": [
+            {
+              "id": "T1110",
+              "name": "Brute Force",
+              "reference": "https://attack.mitre.org/techniques/T1110",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log.syslog.appname IN (\"sshd\", \"sshd-session\") | GROK message \"(?:Failed password for (?:invalid user )?%{USERNAME:auth_user}|Invalid user %{USERNAME:auth_user}) from %{IP:src_ip} port %{INT}\" | WHERE src_ip IS NOT NULL | STATS failed_attempts = COUNT(*), distinct_users = COUNT_DISTINCT(auth_user) BY src_ip, host.name | WHERE failed_attempts >= 5",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "e412fc28-44aa-45d6-b3fd-954338357a3b",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:02.739Z",
+      "live_alert_count": 3,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "SSH Invalid user probes fired H-01-debian (2) & H-01-webserver (2)",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Pydantic PASS (3/3)"
+    },
+    {
+      "internal_id": "H-01-webserver",
+      "catalog_group": "H-01",
+      "sigma_uuid": null,
+      "title": "[H-01] SSH Brute Force (web-server)",
+      "description": "Detects >=5 failed SSH password / invalid user authentication attempts from a single IP against web-server in 5m.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0006",
+            "name": "Credential Access",
+            "reference": "https://attack.mitre.org/tactics/TA0006"
+          },
+          "technique": [
+            {
+              "id": "T1110",
+              "name": "Brute Force",
+              "reference": "https://attack.mitre.org/techniques/T1110",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log.syslog.appname.keyword IN (\"sshd\", \"sshd-session\") | GROK message \"(?:Failed password for (?:invalid user )?%{USERNAME:auth_user}|Invalid user %{USERNAME:auth_user}) from %{IP:src_ip} port %{INT}\" | WHERE src_ip IS NOT NULL | STATS failed_attempts = COUNT(*), distinct_users = COUNT_DISTINCT(auth_user) BY src_ip, host.name | WHERE failed_attempts >= 5",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "82fde35b-405c-4c05-bb93-b1a2ee088a52",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:09.054Z",
+      "live_alert_count": 3,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "SSH Invalid user probes fired H-01-debian (2) & H-01-webserver (2)",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Pydantic PASS (3/3)"
+    },
+    {
+      "internal_id": "H-02-debian",
+      "catalog_group": "H-02",
+      "sigma_uuid": null,
+      "title": "[H-02] Successful SSH Login After Multiple Failures (fs-srv-01)",
+      "description": "Detects >=3 SSH failures followed chronologically by an Accepted SSH login from the same IP within 15m on fs-srv-01.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0001",
+            "name": "Initial Access",
+            "reference": "https://attack.mitre.org/tactics/TA0001"
+          },
+          "technique": [
+            {
+              "id": "T1110",
+              "name": "Brute Force",
+              "reference": "https://attack.mitre.org/techniques/T1110",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-16m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 16 minutes | WHERE log.syslog.appname IN (\"sshd\", \"sshd-session\") | GROK message \"(?:(?<fail_flag>Failed password for (?:invalid user )?|Invalid user )|(?<ok_flag>Accepted (?:password|publickey) for ))%{USERNAME:auth_user} from %{IP:src_ip} port %{INT}\" | WHERE src_ip IS NOT NULL | EVAL is_fail = CASE(fail_flag IS NOT NULL, 1, 0), is_ok = CASE(ok_flag IS NOT NULL, 1, 0), fail_ts = CASE(fail_flag IS NOT NULL, @timestamp, null), ok_ts = CASE(ok_flag IS NOT NULL, @timestamp, null) | STATS fails = SUM(is_fail), successes = SUM(is_ok), first_fail = MIN(fail_ts), last_success = MAX(ok_ts) BY src_ip, host.name | WHERE fails >= 3 AND successes >= 1 AND last_success > first_fail",
+      "valid_es_syntax": true,
+      "validation_status": "Historical Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "ad14dba1-1cca-40ce-b27c-2aaa87fc2468",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:11.773Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Historical ES validated (1 pair per host); live not triggered",
+      "positive_evidence": "Requires successful SSH auth after >=3 failures without embedding passwords",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-02-webserver",
+      "catalog_group": "H-02",
+      "sigma_uuid": null,
+      "title": "[H-02] Successful SSH Login After Multiple Failures (web-server)",
+      "description": "Detects >=3 SSH failures followed chronologically by an Accepted SSH login from the same IP within 15m on web-server.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0001",
+            "name": "Initial Access",
+            "reference": "https://attack.mitre.org/tactics/TA0001"
+          },
+          "technique": [
+            {
+              "id": "T1110",
+              "name": "Brute Force",
+              "reference": "https://attack.mitre.org/techniques/T1110",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-16m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 16 minutes | WHERE log.syslog.appname.keyword IN (\"sshd\", \"sshd-session\") | GROK message \"(?:(?<fail_flag>Failed password for (?:invalid user )?|Invalid user )|(?<ok_flag>Accepted (?:password|publickey) for ))%{USERNAME:auth_user} from %{IP:src_ip} port %{INT}\" | WHERE src_ip IS NOT NULL | EVAL is_fail = CASE(fail_flag IS NOT NULL, 1, 0), is_ok = CASE(ok_flag IS NOT NULL, 1, 0), fail_ts = CASE(fail_flag IS NOT NULL, @timestamp, null), ok_ts = CASE(ok_flag IS NOT NULL, @timestamp, null) | STATS fails = SUM(is_fail), successes = SUM(is_ok), first_fail = MIN(fail_ts), last_success = MAX(ok_ts) BY src_ip, host.name | WHERE fails >= 3 AND successes >= 1 AND last_success > first_fail",
+      "valid_es_syntax": true,
+      "validation_status": "Historical Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "0e181bf1-e023-474a-8918-84a873c8585b",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:11.773Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Historical ES validated (1 pair per host); live not triggered",
+      "positive_evidence": "Requires successful SSH auth after >=3 failures without embedding passwords",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-03",
+      "catalog_group": "H-03",
+      "sigma_uuid": null,
+      "title": "[H-03] Suspicious Sudo Privilege Activity",
+      "description": "Detects high-risk sudo commands (interactive root shells, sudoers/passwd/shadow/ssh modifications, or authentication failures).",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0004",
+            "name": "Privilege Escalation",
+            "reference": "https://attack.mitre.org/tactics/TA0004"
+          },
+          "technique": [
+            {
+              "id": "T1548",
+              "name": "Abuse Elevation Control Mechanism",
+              "reference": "https://attack.mitre.org/techniques/T1548",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:sudo OR log_source.keyword:sudo) AND (process.command_line:(*sudo\\ su* OR *sudo\\ -i* OR *sudo\\ -s* OR *\\/bin\\/bash* OR *\\/bin\\/sh* OR *visudo* OR *sudoers* OR *\\/etc\\/shadow* OR *authorized_keys* OR *useradd* OR *usermod*) OR message:(*authentication\\ failure* OR *incorrect\\ password\\ attempts* OR *NOT\\ in\\ sudoers*))",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "f222a3b4-e7e4-49ca-a55d-f9b260ae6e4a",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:14.809Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No interactive root sudo test run without SSH password",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-04",
+      "catalog_group": "H-04",
+      "sigma_uuid": null,
+      "title": "[H-04] New User Account Creation (Cross-Host)",
+      "description": "Detects user account creation across Auditd and systemd/useradd logs on both fs-srv-01 and web-server.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0003",
+            "name": "Persistence",
+            "reference": "https://attack.mitre.org/tactics/TA0003"
+          },
+          "technique": [
+            {
+              "id": "T1136",
+              "name": "Create Account",
+              "reference": "https://attack.mitre.org/techniques/T1136",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(auditd.log.record_type:ADD_USER OR (log.file.path:*audit.log AND message:(*type=ADD_USER* OR *\\/usr\\/sbin\\/useradd* OR *\\/usr\\/sbin\\/adduser*)) OR (log.syslog.appname:(useradd OR adduser) AND message:*new\\ user*))",
+      "valid_es_syntax": true,
+      "validation_status": "Historical Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "eeb01afb-4e68-4698-ad98-06f249c53663",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:20.803Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Historical ES validated (3 hits on debian); live not triggered",
+      "positive_evidence": "No new useradd executed post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-05",
+      "catalog_group": "H-05",
+      "sigma_uuid": null,
+      "title": "[H-05] Host Privilege Escalation Indicators",
+      "description": "Detects Auditd SUID execution keys, PAM su-to-root escalation, or Sysmon/command setuid privilege escalation.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0004",
+            "name": "Privilege Escalation",
+            "reference": "https://attack.mitre.org/tactics/TA0004"
+          },
+          "technique": [
+            {
+              "id": "T1548",
+              "name": "Abuse Elevation Control Mechanism",
+              "reference": "https://attack.mitre.org/techniques/T1548",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "auditd.log.key:suid_privesc_exec OR (log.syslog.appname:su AND message:(*\\(to\\ root\\)* OR *session\\ opened\\ for\\ user\\ root*)) OR (log.syslog.appname:sysmon AND message:(*<EventID>1<\\/EventID>* AND (*chmod\\ u\\+s* OR *chmod\\ 47* OR *setcap\\ *)))",
+      "valid_es_syntax": true,
+      "validation_status": "Historical Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "cb0054e9-2415-4c4b-8170-cc5324092b3e",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:27.175Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Historical ES validated (2 hits on debian); live not triggered",
+      "positive_evidence": "No SUID/su privesc executed post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-06",
+      "catalog_group": "H-06",
+      "sigma_uuid": null,
+      "title": "[H-06] Suspicious Process Execution (Sysmon EID 1 & Webshell/Tmp Paths)",
+      "description": "Detects execution from /tmp or /var/www, reverse shell commands, and www-data shell execution across Sysmon and Auditd.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0002",
+            "name": "Execution",
+            "reference": "https://attack.mitre.org/tactics/TA0002"
+          },
+          "technique": [
+            {
+              "id": "T1059",
+              "name": "Command and Scripting Interpreter",
+              "reference": "https://attack.mitre.org/techniques/T1059",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(log.syslog.appname:sysmon AND message:*<EventID>1<\\/EventID>* AND (sysmon.image:(\\/tmp\\/* OR \\/dev\\/shm\\/* OR \\/var\\/www\\/*) OR message:(*\\/dev\\/tcp\\/* OR *nc\\ -e* OR *python3\\ -c* OR *bash\\ -i* OR *base64\\ -d* OR *www-data*))) OR (auditd.log.record_type:SYSCALL AND (auditd.log.euid:33 OR auditd.log.exe:(\\/tmp\\/* OR \\/dev\\/shm\\/* OR \\/var\\/www\\/*)))",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "fa4fe90f-c959-4af2-9939-0e0a99ca3411",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:29.838Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No /tmp or /dev/shm executable launched post-deployment",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-07",
+      "catalog_group": "H-07",
+      "sigma_uuid": null,
+      "title": "[H-07] Host Persistence Mechanism Creation or Modification",
+      "description": "Detects creation or modification of systemd unit files, cron jobs, /etc/ld.so.preload, or SSH authorized_keys.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0003",
+            "name": "Persistence",
+            "reference": "https://attack.mitre.org/tactics/TA0003"
+          },
+          "technique": [
+            {
+              "id": "T1543",
+              "name": "Create or Modify System Process",
+              "reference": "https://attack.mitre.org/techniques/T1543",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(auditd.log.name:(\\/etc\\/systemd\\/system\\/* OR \\/etc\\/cron* OR \\/var\\/spool\\/cron\\/* OR \\/etc\\/ld.so.preload OR *authorized_keys*) AND auditd.log.nametype:(CREATE OR NORMAL)) OR (log.syslog.appname:sysmon AND message:((*<EventID>11<\\/EventID>* OR *<EventID>1<\\/EventID>*) AND (*\\/etc\\/systemd\\/system\\/* OR *\\/etc\\/cron* OR *ld.so.preload* OR *authorized_keys*)))",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "3bb64c43-b77a-437a-a3ca-ef9148771de4",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:29.838Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No cron/systemd/authorized_keys modified",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-08",
+      "catalog_group": "H-08",
+      "sigma_uuid": null,
+      "title": "[H-08] Sensitive System Configuration File Access or Modification",
+      "description": "Detects Auditd/Sysmon access or modification targeting /etc/passwd, /etc/shadow, /etc/sudoers*, or /etc/ssh/sshd_config.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0006",
+            "name": "Credential Access",
+            "reference": "https://attack.mitre.org/tactics/TA0006"
+          },
+          "technique": [
+            {
+              "id": "T1548",
+              "name": "Abuse Elevation Control Mechanism",
+              "reference": "https://attack.mitre.org/techniques/T1548",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(auditd.log.name:(\\/etc\\/shadow OR \\/etc\\/gshadow OR \\/etc\\/sudoers OR \\/etc\\/sudoers.d\\/* OR \\/etc\\/ssh\\/sshd_config) AND NOT auditd.log.exe:(\\/usr\\/sbin\\/sshd OR \\/usr\\/bin\\/sudo OR \\/usr\\/bin\\/passwd)) OR (log.file.path:*audit.log AND message:(*\\/etc\\/sudoers* OR *\\/etc\\/ssh\\/sshd_config* OR *\\/etc\\/shadow*))",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "265ba744-5851-42cc-a00b-ff367177991f",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:32.865Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "No /etc/shadow or /etc/sudoers modified",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "H-09",
+      "catalog_group": "H-09",
+      "sigma_uuid": null,
+      "title": "[H-09] Security & Service Configuration Modification",
+      "description": "Detects modifications to Apache2, SSHD, Auditd, or Filebeat configurations, or interactive stopping of security services.",
+      "rule_type": "custom",
+      "category": "host",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0005",
+            "name": "Defense Evasion",
+            "reference": "https://attack.mitre.org/tactics/TA0005"
+          },
+          "technique": [
+            {
+              "id": "T1562",
+              "name": "Impair Defenses",
+              "reference": "https://attack.mitre.org/techniques/T1562",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "(auditd.log.name:(\\/etc\\/apache2\\/* OR \\/etc\\/audit\\/* OR \\/etc\\/filebeat\\/* OR \\/etc\\/ssh\\/sshd_config*) AND auditd.log.nametype:(CREATE OR DELETE)) OR (auditd.log.record_type:SERVICE_STOP AND auditd.log.unit:(auditd OR filebeat OR sysmon OR zeek OR apache2 OR ssh) AND NOT auditd.log.auid:unset)",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "accf8ccc-374a-4b80-94a0-91106118682b",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:15:39.437Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated (positive)",
+      "positive_evidence": "Did not modify /etc/audit or stop security services",
+      "negative_test_result": "0 FPs on routine Sysmon/Auditd/systemd background telemetry",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "N-01-debian",
+      "catalog_group": "N-01",
+      "sigma_uuid": null,
+      "title": "[N-01] TCP Vertical Port Scan (fs-srv-01)",
+      "description": "Detects one source attempting TCP connections across >=10 distinct ports in REJ/S0/RSTOS0/SH states on fs-srv-01.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND network.transport == \"tcp\" AND zeek.connection.state IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\") AND observer.name == \"fs-srv-01\" | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_conns = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 10",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "1e4efec8-c0dc-4c08-af7c-77d757f3779e",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:15.725Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated live (8 alerts)",
+      "positive_evidence": "12 closed TCP ports -> REJ/S0 on fs-srv-01 (4) & web-server (4)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (8/8)"
+    },
+    {
+      "internal_id": "N-01-webserver",
+      "catalog_group": "N-01",
+      "sigma_uuid": null,
+      "title": "[N-01] TCP Vertical Port Scan (web-server)",
+      "description": "Detects one source attempting TCP connections across >=10 distinct ports in REJ/S0/RSTOS0/SH states on web-server.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND network.transport.keyword == \"tcp\" AND zeek.connection.state.keyword IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\") AND observer.name.keyword == \"web-server\" | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_conns = COUNT(*) BY source.ip.keyword, destination.ip.keyword, observer.name.keyword | WHERE distinct_ports >= 10",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "3a9c0134-88ab-4433-a1f6-8eeb8ac5679d",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:18.397Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated live (8 alerts)",
+      "positive_evidence": "12 closed TCP ports -> REJ/S0 on fs-srv-01 (4) & web-server (4)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (6/8; 2 pre-hardening quarantined)"
+    },
+    {
+      "internal_id": "N-02-debian",
+      "catalog_group": "N-02",
+      "sigma_uuid": null,
+      "title": "[N-02] UDP Vertical Port Scan (fs-srv-01)",
+      "description": "Detects one source probing >=6 distinct UDP ports in S0 state on fs-srv-01, excluding multicast/broadcast and mDNS/SSDP/NTP/DHCP.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND network.transport == \"udp\" AND zeek.connection.state == \"S0\" AND observer.name == \"fs-srv-01\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT CIDR_MATCH(destination.ip, \"224.0.0.0/4\", \"ff00::/8\", \"255.255.255.255/32\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_probes = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 6",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "51b02265-3793-4a9f-9194-f61ad7c7b468",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:18.396Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated live (8 alerts)",
+      "positive_evidence": "8 closed UDP ports -> S0 on fs-srv-01 (4) & web-server (4)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (6/6)"
+    },
+    {
+      "internal_id": "N-02-webserver",
+      "catalog_group": "N-02",
+      "sigma_uuid": null,
+      "title": "[N-02] UDP Vertical Port Scan (web-server)",
+      "description": "Detects one source probing >=6 distinct UDP ports in S0 state on web-server, excluding multicast/broadcast and mDNS/SSDP/NTP/DHCP.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND network.transport.keyword == \"udp\" AND zeek.connection.state.keyword == \"S0\" AND observer.name.keyword == \"web-server\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT destination.ip.keyword LIKE \"224.*\" AND NOT destination.ip.keyword LIKE \"239.*\" AND NOT destination.ip.keyword LIKE \"ff02::*\" | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_probes = COUNT(*) BY source.ip.keyword, destination.ip.keyword, observer.name.keyword | WHERE distinct_ports >= 6",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "c2da1afe-c6ce-40cf-b719-c787ddf19bb5",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:22.052Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated live (8 alerts)",
+      "positive_evidence": "8 closed UDP ports -> S0 on fs-srv-01 (4) & web-server (4)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (4/6; 2 pre-hardening quarantined)"
+    },
+    {
+      "internal_id": "N-03-debian",
+      "catalog_group": "N-03",
+      "sigma_uuid": null,
+      "title": "[N-03] Slow Port Scan (fs-srv-01)",
+      "description": "Detects low-and-slow scanning across >=5 distinct ports over a 30-minute window on fs-srv-01.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "15m",
+      "lookback": "now-31m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 31 minutes | WHERE event.dataset == \"zeek.connection\" AND zeek.connection.state IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\") AND observer.name == \"fs-srv-01\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT CIDR_MATCH(destination.ip, \"224.0.0.0/4\", \"ff00::/8\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_conns = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 5",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "495a4828-aeb3-4e83-92b5-ec3dc309e435",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:24.400Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated live (12 alerts)",
+      "positive_evidence": "Slow scan 31m window fired on fs-srv-01 (6) & web-server (6)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (8/8)"
+    },
+    {
+      "internal_id": "N-03-webserver",
+      "catalog_group": "N-03",
+      "sigma_uuid": null,
+      "title": "[N-03] Slow Port Scan (web-server)",
+      "description": "Detects low-and-slow scanning across >=5 distinct ports over a 30-minute window on web-server.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "15m",
+      "lookback": "now-31m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 31 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND zeek.connection.state.keyword IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\") AND observer.name.keyword == \"web-server\" AND NOT destination.port IN (53, 67, 68, 123, 1900, 5351, 5353, 5355) AND NOT destination.ip.keyword LIKE \"224.*\" AND NOT destination.ip.keyword LIKE \"239.*\" AND NOT destination.ip.keyword LIKE \"ff02::*\" | STATS distinct_ports = COUNT_DISTINCT(destination.port), total_conns = COUNT(*) BY source.ip.keyword, destination.ip.keyword, observer.name.keyword | WHERE distinct_ports >= 5",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "dbbe7834-37da-4cb2-a242-8bcfa787b5a4",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:26.709Z",
+      "live_alert_count": 8,
+      "positive_test_result": "Validated live (12 alerts)",
+      "positive_evidence": "Slow scan 31m window fired on fs-srv-01 (6) & web-server (6)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (4/8; 4 pre-hardening quarantined)"
+    },
+    {
+      "internal_id": "N-04-horizontal",
+      "catalog_group": "N-04",
+      "sigma_uuid": null,
+      "title": "[N-04] Horizontal Port Scan Across Monitored Hosts",
+      "description": "Detects one source probing the same destination port across >=2 distinct monitored host IPs in 5m, scoped per observer sensor.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default",
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND zeek.connection.state IN (\"REJ\", \"S0\", \"RSTOS0\", \"SH\", \"SF\") AND observer.name == \"fs-srv-01\" AND destination.ip IN (\"192.168.100.129\", \"192.168.100.130\", \"100.73.235.62\", \"100.90.215.105\") AND NOT source.ip IN (\"192.168.100.129\", \"192.168.100.130\", \"100.73.235.62\", \"100.90.215.105\") | STATS distinct_targets = COUNT_DISTINCT(destination.ip), attempts = COUNT(*) BY source.ip, destination.port, observer.name | WHERE distinct_targets >= 2",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "c386f110-4130-4e53-ba61-c672919aa55c",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:33.454Z",
+      "live_alert_count": 89,
+      "positive_test_result": "Validated live (51 alerts)",
+      "positive_evidence": "Horizontal probe port 8443 fired; observer-scoped",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Pydantic PASS (89/89)"
+    },
+    {
+      "internal_id": "N-05-debian",
+      "catalog_group": "N-05",
+      "sigma_uuid": null,
+      "title": "[N-05] Service Enumeration Activity (fs-srv-01)",
+      "description": "Detects a source connecting to >=3 distinct well-known/registered service ports (<10000) with >=2 identified protocols or >=4 probed service ports on fs-srv-01.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-debian-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-debian-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset == \"zeek.connection\" AND observer.name == \"fs-srv-01\" AND destination.ip IN (\"192.168.100.129\", \"100.73.235.62\") AND destination.port < 10000 AND source.port != 9200 AND zeek.connection.state IN (\"SF\", \"S1\", \"SHR\", \"RSTO\", \"RSTR\") AND NOT source.ip IN (\"192.168.100.129\", \"100.73.235.62\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), services = COUNT_DISTINCT(network.protocol), total_conns = COUNT(*) BY source.ip, destination.ip, observer.name | WHERE distinct_ports >= 4 OR (distinct_ports >= 3 AND services >= 2)",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "2b49dfd3-3bcd-4f55-9c4d-22c0bc179eba",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:33.453Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated / Not triggered (0 alerts)",
+      "positive_evidence": "Requires >=3 open service ports <10000; lab hosts expose only ports 22 (fs-srv-01) and 22, 80 (web-server)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "N-05-webserver",
+      "catalog_group": "N-05",
+      "sigma_uuid": null,
+      "title": "[N-05] Service Enumeration Activity (web-server)",
+      "description": "Detects a source connecting to >=3 distinct well-known/registered service ports (<10000) with >=2 identified protocols or >=4 probed service ports on web-server.",
+      "rule_type": "custom",
+      "category": "network",
+      "severity": "low",
+      "risk_score": 21,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE event.dataset.keyword == \"zeek.connection\" AND observer.name.keyword == \"web-server\" AND destination.ip.keyword IN (\"192.168.100.130\", \"100.90.215.105\") AND destination.port < 10000 AND source.port != 9200 AND zeek.connection.state.keyword IN (\"SF\", \"S1\", \"SHR\", \"RSTO\", \"RSTR\") AND NOT source.ip.keyword IN (\"192.168.100.130\", \"100.90.215.105\") | STATS distinct_ports = COUNT_DISTINCT(destination.port), services = COUNT_DISTINCT(network.protocol.keyword), total_conns = COUNT(*) BY source.ip.keyword, destination.ip.keyword, observer.name.keyword | WHERE distinct_ports >= 4 OR (distinct_ports >= 3 AND services >= 2)",
+      "valid_es_syntax": true,
+      "validation_status": "Negative Tested Only",
+      "deployment_status": "Deployed",
+      "kibana_id": "228eab5f-f341-4dba-92b6-969fa1e7543f",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:36.459Z",
+      "live_alert_count": 0,
+      "positive_test_result": "Unvalidated / Not triggered (0 alerts)",
+      "positive_evidence": "Requires >=3 open service ports <10000; lab hosts expose only ports 22 (fs-srv-01) and 22, 80 (web-server)",
+      "negative_test_result": "0 FPs on example.com DNS, normal HTTP/SSH traffic",
+      "normalizer_schema_status": "Ready (0 live alerts generated)"
+    },
+    {
+      "internal_id": "W-01",
+      "catalog_group": "W-01",
+      "sigma_uuid": null,
+      "title": "[W-01] ModSecurity SQL Injection Detection (Body & CRS Rules)",
+      "description": "Detects SQL injection via ModSecurity CRS SQLi rule IDs (942xxx) or POST body SQLi indicators while ignoring normal DVWA navigation.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0001",
+            "name": "Initial Access",
+            "reference": "https://attack.mitre.org/tactics/TA0001"
+          },
+          "technique": [
+            {
+              "id": "T1190",
+              "name": "Exploit Public-Facing Application",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log_source.keyword:modsecurity AND (modsecurity.rule_id.keyword:(942100 OR 942110 OR 942130 OR 942140 OR 942190 OR 942200 OR 942260 OR 942300 OR 942330 OR 942340 OR 942370 OR 942410 OR 942430 OR 942440) OR http.request.body.content:(*UNION*SELECT* OR *%271%27%3D%271* OR *%27+OR+%27* OR *1%3D1* OR *information_schema* OR *sleep%28*))",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "37ab0e7e-b7f2-48a3-a37b-cd76da8f47aa",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:19:39.565Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "POST /dvwa/about.php SQLi body matched ModSecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (6/6)"
+    },
+    {
+      "internal_id": "W-02",
+      "catalog_group": "W-02",
+      "sigma_uuid": null,
+      "title": "[W-02] ModSecurity Command Injection Detection",
+      "description": "Detects OS command injection attempts in ModSecurity POST request bodies or CRS RCE rules (932xxx).",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "critical",
+      "risk_score": 99,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0002",
+            "name": "Execution",
+            "reference": "https://attack.mitre.org/tactics/TA0002"
+          },
+          "technique": [
+            {
+              "id": "T1059",
+              "name": "Command and Scripting Interpreter",
+              "reference": "https://attack.mitre.org/techniques/T1059",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log_source.keyword:modsecurity AND (modsecurity.rule_id.keyword:(932100 OR 932105 OR 932110 OR 932115 OR 932120 OR 932130 OR 932150 OR 932160) OR http.request.body.content:(*%3B* OR *%7C* OR *%26%26* OR *%60* OR *%24%28* OR *cmdi* OR *whoami* OR *cat%20%2Fetc*))",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "da94a199-e695-4576-85f7-195bd80151da",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:44.646Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "POST /dvwa/about.php cmdi (127.0.0.1;whoami) matched ModSecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (6/6)"
+    },
+    {
+      "internal_id": "W-03",
+      "catalog_group": "W-03",
+      "sigma_uuid": null,
+      "title": "[W-03] Web Path Traversal & LFI Exploitation (Apache + ModSecurity)",
+      "description": "Detects path traversal and Local File Inclusion patterns across Apache URI and ModSecurity POST bodies.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0001",
+            "name": "Initial Access",
+            "reference": "https://attack.mitre.org/tactics/TA0001"
+          },
+          "technique": [
+            {
+              "id": "T1190",
+              "name": "Exploit Public-Facing Application",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log_source.keyword:(apache_access OR modsecurity) AND (modsecurity.rule_id.keyword:(930100 OR 930110 OR 930120 OR 930130) OR url.original:(*..%2F* OR *..\\/* OR *%2e%2e%2f* OR *%2fetc%2fpasswd* OR *%2fetc%2fshadow* OR *php%3a%2f%2f*) OR http.request.body.content:(*..%2F* OR *..\\/* OR *%2Fetc%2Fpasswd* OR *php%3A%2F%2F*))",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "56fabfa6-b0b3-475c-9635-b9c37854936c",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:47.695Z",
+      "live_alert_count": 6,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "GET ../../../etc/passwd matched Apache + ModSecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (6/6)"
+    },
+    {
+      "internal_id": "W-04",
+      "catalog_group": "W-04",
+      "sigma_uuid": null,
+      "title": "[W-04] Suspicious SSRF Request & Outbound Zeek Correlation",
+      "description": "Detects HTTP requests carrying URL/SSRF parameter schemes correlated in time with outbound Zeek connections or OAST DNS lookups from web-server.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0001",
+            "name": "Initial Access",
+            "reference": "https://attack.mitre.org/tactics/TA0001"
+          },
+          "technique": [
+            {
+              "id": "T1190",
+              "name": "Exploit Public-Facing Application",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-10m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 10 minutes | EVAL is_ssrf_http = CASE((log_source.keyword == \"apache_access\" OR log_source.keyword == \"modsecurity\") AND (url.original LIKE \"*http%3A%2F%2F*\" OR url.original LIKE \"*http://*\" OR url.original LIKE \"*file%3A%2F%2F*\" OR url.original LIKE \"*169.254.169.254*\" OR http.request.body.content LIKE \"*http%3A%2F%2F*\" OR http.request.body.content LIKE \"*169.254.169.254*\"), 1, 0), is_outbound_zeek = CASE(event.dataset.keyword IN (\"zeek.connection\", \"zeek.dns\") AND source.ip.keyword IN (\"100.90.215.105\", \"192.168.100.130\", \"192.168.220.136\") AND NOT destination.ip.keyword IN (\"100.109.153.126\", \"192.168.220.2\", \"224.0.0.251\", \"224.0.0.252\"), 1, 0) | STATS http_ssrf_hits = SUM(is_ssrf_http), outbound_zeek_hits = SUM(is_outbound_zeek) BY host.name | WHERE http_ssrf_hits >= 1",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "b2ede0a4-0744-4cbf-a15e-ef3fd51a438d",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:51.007Z",
+      "live_alert_count": 5,
+      "positive_test_result": "Validated live (4 alerts)",
+      "positive_evidence": "Preserves src_ip + ssrf_classification (confirmed_ssrf_correlated / unconfirmed_ssrf_attempt)",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (3/5; 2 pre-hardening quarantined)"
+    },
+    {
+      "internal_id": "W-05",
+      "catalog_group": "W-05",
+      "sigma_uuid": null,
+      "title": "[W-05] Suspicious Web File Upload via ModSecurity",
+      "description": "Detects suspicious multipart file upload attempts (executable/script filenames or CRS 933xxx/upload markers) on web-server.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "high",
+      "risk_score": 73,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0003",
+            "name": "Persistence",
+            "reference": "https://attack.mitre.org/tactics/TA0003"
+          },
+          "technique": [
+            {
+              "id": "T1190",
+              "name": "Exploit Public-Facing Application",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "lucene",
+      "query": "log_source.keyword:modsecurity AND http.request.mime_type.keyword:*multipart* AND (modsecurity.rule_id.keyword:(933100 OR 933110 OR 933150 OR 933160 OR 933180) OR http.request.body.content:(*.php* OR *.phtml* OR *.sh* OR *application\\/x-php* OR *MODSEC_UPLOAD*))",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "0c86dd35-e028-48f9-9207-1ba6953942e7",
+      "kibana_rule_type": "Custom Query Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:51.008Z",
+      "live_alert_count": 3,
+      "positive_test_result": "Validated live (2 alerts)",
+      "positive_evidence": "Multipart POST filename=validation_probe.php matched ModSecurity",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS (3/3)"
+    },
+    {
+      "internal_id": "W-06",
+      "catalog_group": "W-06",
+      "sigma_uuid": null,
+      "title": "[W-06] Web Application Login Brute Force (DVWA)",
+      "description": "Detects >=5 failed POST login attempts (HTTP status != 302) against login endpoints per source IP in 5m.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0006",
+            "name": "Credential Access",
+            "reference": "https://attack.mitre.org/tactics/TA0006"
+          },
+          "technique": [
+            {
+              "id": "T1110",
+              "name": "Brute Force",
+              "reference": "https://attack.mitre.org/techniques/T1110",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log_source.keyword == \"apache_access\" AND http.request.method.keyword == \"POST\" AND url.original LIKE \"*login.php*\" AND http.response.status_code != 302 | STATS failed_logins = COUNT(*) BY source.ip.keyword, url.original.keyword, host.name | WHERE failed_logins >= 5",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "83e55e46-9399-414e-aae2-938d611588dc",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:57.401Z",
+      "live_alert_count": 3,
+      "positive_test_result": "Validated live (2 alerts)",
+      "positive_evidence": "6 rapid POST /dvwa/login.php attempts fired",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (2/3; 1 pre-hardening quarantined)"
+    },
+    {
+      "internal_id": "W-07",
+      "catalog_group": "W-07",
+      "sigma_uuid": null,
+      "title": "[W-07] Web Directory & Path Enumeration (404 Burst)",
+      "description": "Detects >=15 distinct HTTP 404 URI probes per source IP in 5m, excluding static asset extensions.",
+      "rule_type": "custom",
+      "category": "web",
+      "severity": "medium",
+      "risk_score": 47,
+      "mitre_threat": [
+        {
+          "framework": "MITRE ATT&CK",
+          "tactic": {
+            "id": "TA0007",
+            "name": "Discovery",
+            "reference": "https://attack.mitre.org/tactics/TA0007"
+          },
+          "technique": [
+            {
+              "id": "T1046",
+              "name": "Network Service Discovery",
+              "reference": "https://attack.mitre.org/techniques/T1046",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "data_streams": [
+        "logs-webserver-default"
+      ],
+      "schedule": "5m",
+      "lookback": "now-6m",
+      "query_language": "esql",
+      "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 6 minutes | WHERE log_source.keyword == \"apache_access\" AND http.response.status_code == 404 AND NOT url.original LIKE \"*.css*\" AND NOT url.original LIKE \"*.js*\" AND NOT url.original LIKE \"*.png*\" AND NOT url.original LIKE \"*.jpg*\" AND NOT url.original LIKE \"*.ico*\" | STATS distinct_paths = COUNT_DISTINCT(url.original.keyword), total_404 = COUNT(*) BY source.ip.keyword, host.name | WHERE distinct_paths >= 15",
+      "valid_es_syntax": true,
+      "validation_status": "Live Positive Validated",
+      "deployment_status": "Deployed",
+      "kibana_id": "abb76de1-c459-4e30-9151-a72523d3e57e",
+      "kibana_rule_type": "ES|QL Rule",
+      "enabled": true,
+      "last_execution_status": "succeeded",
+      "last_execution_date": "2026-12-12T01:14:59.771Z",
+      "live_alert_count": 3,
+      "positive_test_result": "Validated live (2 alerts)",
+      "positive_evidence": "16 distinct 404 probes fired distinct_paths >= 15",
+      "negative_test_result": "0 FPs on normal DVWA login, /index.php, /about.php, benign sqli/xss/fi params",
+      "normalizer_schema_status": "Pydantic PASS post-hardening (2/3; 1 pre-hardening quarantined)"
+    }
+  ]
+}

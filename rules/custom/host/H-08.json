@@ -1,0 +1,43 @@
+{
+  "rule_id": "H-08",
+  "name": "[H-08] Sensitive System Configuration File Access or Modification",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects Auditd/Sysmon access or modification targeting /etc/passwd, /etc/shadow, /etc/sudoers*, or /etc/ssh/sshd_config.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(auditd.log.name:(\\/etc\\/shadow OR \\/etc\\/gshadow OR \\/etc\\/sudoers OR \\/etc\\/sudoers.d\\/* OR \\/etc\\/ssh\\/sshd_config) AND NOT auditd.log.exe:(\\/usr\\/sbin\\/sshd OR \\/usr\\/bin\\/sudo OR \\/usr\\/bin\\/passwd)) OR (log.file.path:*audit.log AND message:(*\\/etc\\/sudoers* OR *\\/etc\\/ssh\\/sshd_config* OR *\\/etc\\/shadow*))",
+  "tags": [
+    "catalog:H-08",
+    "custom",
+    "host",
+    "sensitive-files"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0006",
+        "name": "Credential Access",
+        "reference": "https://attack.mitre.org/tactics/TA0006"
+      },
+      "technique": [
+        {
+          "id": "T1548",
+          "name": "Abuse Elevation Control Mechanism",
+          "reference": "https://attack.mitre.org/techniques/T1548",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

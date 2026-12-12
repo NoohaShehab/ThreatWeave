@@ -1,0 +1,3831 @@
+{
+  "rules_by_cat": [
+    "sig-w-01-web-server-5513deaf",
+    "sig-n-02-web-server-bf74135c",
+    "sig-n-02-fs-srv-01-bf74135c",
+    "sig-n-01-web-server-aff715fa",
+    "sig-n-01-fs-srv-01-aff715fa",
+    "sig-n-04-web-server-139ddcb3",
+    "sig-n-04-fs-srv-01-139ddcb3",
+    "sig-n-03-web-server-a8322756",
+    "sig-n-03-fs-srv-01-a8322756",
+    "sig-w-02-web-server-65354b83",
+    "sig-w-03-web-server-7745c2ea",
+    "sig-w-04-web-server-19aa4f58",
+    "sig-w-05-web-server-953d460b"
+  ],
+  "counts": {
+    "SIG-N-04": 20,
+    "SIG-W-05": 4,
+    "SIG-W-04": 2,
+    "SIG-W-03": 2,
+    "SIG-W-02": 4,
+    "SIG-W-01": 4,
+    "SIG-N-03": 17,
+    "SIG-N-02": 16,
+    "SIG-N-01": 16
+  },
+  "normalized_alerts": [
+    {
+      "alert_id": "sig-94ba57a91b3b810d6056c8ab",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:16.819000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnbE4pRA2igbYYgipp",
+          "timestamp": "2026-12-11T23:29:16.819Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "Cp0LjP2CQArrtsilg4"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "3b2199dc1c5d04b42b45e13779c46a03d8af9e85724ed6c8b164fbc19719572c",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-7cf171e4534c5949eba57748",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:16.817000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJna04pRA2igbbxgsY6",
+          "timestamp": "2026-12-11T23:29:16.817Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CGEdZR2c13WtifKD8f"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "2e5fe4c6084bffd041650a4352e14720d05a63a1ee818f5022fbc5792ac2526d",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-65831566cf518b4b9f49dd73",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:16.815000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJna04pRA2igbbxgsY2",
+          "timestamp": "2026-12-11T23:29:16.815Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "ClUqxL2yS8N6gyqnw2"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d0ced49978b85f738964a8a21852f7fa185bf2b48310e1b09ee3255bc3d6292e",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-7daf4ddc279329a62e40bd02",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:16.813000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJna04pRA2igbbxgsY1",
+          "timestamp": "2026-12-11T23:29:16.813Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "C8gA2N3w6CbrqfjhL2"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (web-server)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "f661e443b70e08402a1832cc45b137dc5a4d7a54ee1edcb4f4cdbe8d913d1550",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f40aa812bb9a22d290f95bc9",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:11.886000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJna04pRA2igbb9gv5l",
+          "timestamp": "2026-12-11T23:29:11.886Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "ClOLet2dDk6NQJCeQd"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "fb340a009633d77026390d1f0c3135ff3ed86663c71125e6701ca307a3847bdd",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d776e146cd34c4ae294afb1d",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:11.883000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJna04pRA2igbb9gv5e",
+          "timestamp": "2026-12-11T23:29:11.883Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CoKzw74HvBHnKpKqL4"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "35f7b94220c687c09524449f9045d247934bbda8af6ee681b91c8d07bbef79f6",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-00573564a3c18f07e446742e",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:11.881000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJna04pRA2igbb9gv5d",
+          "timestamp": "2026-12-11T23:29:11.881Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CfEXNf3iwib2goDv51"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "b6d91a2be8e3a43e69bd4be0a52349f2e5719cdf7f44f4f332829b7b00f9cb87",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-fbe7a8d618036fb8a1820dfa",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:29:11.879000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJna04pRA2igbb9gv5X",
+          "timestamp": "2026-12-11T23:29:11.879Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CbMJTr066757OcLDk"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "40b5cd7eb6839dd31a69bad159cd502056a72000c88b5c59941c70e3421bdc43",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-2c031fb8dc01df60cfff0fbc",
+      "rule_id": "953d460b-f810-420a-97a2-cfca4c98e602",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_05",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:42.349000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbZPdVlW",
+          "timestamp": "2026-12-11T23:19:42.349Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/.git/config",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+        "description": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
+        "tags": [
+          "catalog:SIG-W-05",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:953d460b-f810-420a-97a2-cfca4c98e602"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "4ecf611170c525de862feffa93433d6247753634baaf7587e0b23a3b93737a19",
+          "url.original": "/dvwa/.git/config",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-13cfb7c99713b99fe385a44e",
+      "rule_id": "953d460b-f810-420a-97a2-cfca4c98e602",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_05",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:42.347000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbYndFfs",
+          "timestamp": "2026-12-11T23:19:42.347Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyD3aEAvxAca8epcxxaGwAAAAE",
+          "url_original": "/dvwa/.git/config",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+        "description": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
+        "tags": [
+          "catalog:SIG-W-05",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:953d460b-f810-420a-97a2-cfca4c98e602"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "03f856c2e0372e7310dcf3ed1d9d226f9ce171d6dd9f69d96b05e47664817dee",
+          "url.original": "/dvwa/.git/config",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-e4dae4853c02685267bcecfc",
+      "rule_id": "19aa4f58-94ca-45ff-bc34-92e533c0994a",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:33.252000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbZPdVlV",
+          "timestamp": "2026-12-11T23:19:33.252Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/about.php",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-04] Suspicious User-Agents Related To Recon Tools (web-server)",
+        "description": "Detects known suspicious (default) user-agents related to scanning/recon tools",
+        "tags": [
+          "catalog:SIG-W-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:19aa4f58-94ca-45ff-bc34-92e533c0994a"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "1dbd93e6faa7aed5a4a266671ae277e25cbfafa4bc610da95d92af6f66512254",
+          "url.original": "/dvwa/about.php",
+          "http.request.method": "GET",
+          "user_agent.original": "sqlmap/1.7-lab-validation",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-63e8c06f6e80cd0b7a61be85",
+      "rule_id": "19aa4f58-94ca-45ff-bc34-92e533c0994a",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:33.250000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbYndFfr",
+          "timestamp": "2026-12-11T23:19:33.250Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyD3BMt_jcYQAs2xrJtYgAAAAM",
+          "url_original": "/dvwa/about.php",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-04] Suspicious User-Agents Related To Recon Tools (web-server)",
+        "description": "Detects known suspicious (default) user-agents related to scanning/recon tools",
+        "tags": [
+          "catalog:SIG-W-04",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:19aa4f58-94ca-45ff-bc34-92e533c0994a"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "bbf57322c9721e5fdd2813c8aae1f5239ee37a6d411b37f434c273a6baa2ef8b",
+          "url.original": "/dvwa/about.php",
+          "http.request.method": "GET",
+          "user_agent.original": "sqlmap/1.7-lab-validation",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d4b188791d94c89050cf4466",
+      "rule_id": "7745c2ea-24a5-4290-b680-04359cb84b35",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:30.326000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbZPdVlT",
+          "timestamp": "2026-12-11T23:19:30.326Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/vulnerabilities/fi/?page=../../../etc/passwd",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-03] Path Traversal Exploitation Attempts (web-server)",
+        "description": "Detects path traversal exploitation attempts",
+        "tags": [
+          "catalog:SIG-W-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:7745c2ea-24a5-4290-b680-04359cb84b35"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "868edfdff80af9eebc46a6f59f9cf42955cdd9ed2d9cd05075eb94bfa4d09778",
+          "url.original": "/dvwa/vulnerabilities/fi/?page=../../../etc/passwd",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-cf6f0305e8b618e41fb85691",
+      "rule_id": "7745c2ea-24a5-4290-b680-04359cb84b35",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:30.324000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbYndFfq",
+          "timestamp": "2026-12-11T23:19:30.324Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyD3K4H4Ua8tYr7j-xFGAAAAAY",
+          "url_original": "/dvwa/vulnerabilities/fi/?page=../../../etc/passwd",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-03] Path Traversal Exploitation Attempts (web-server)",
+        "description": "Detects path traversal exploitation attempts",
+        "tags": [
+          "catalog:SIG-W-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:7745c2ea-24a5-4290-b680-04359cb84b35"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "0335d29fe4bd46dce1cd2c603f28fdead658d6e75f67afea463891cbed4be866",
+          "url.original": "/dvwa/vulnerabilities/fi/?page=../../../etc/passwd",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-33efcc16f8dec55c455e02af",
+      "rule_id": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_02",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:19:27.924000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbZPdVlQ",
+          "timestamp": "2026-12-11T23:19:27.924Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+        "description": "Detects XSS attempts injected via GET requests in access logs",
+        "tags": [
+          "catalog:SIG-W-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:65354b83-a2ea-4ea6-8414-3ab38be0d409"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "207dacff1b04d491276c16b6d14dd4870daf9812a8267a4f91412fe17386ddfb",
+          "url.original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-02b2bc5bf71dffb4124ba3e7",
+      "rule_id": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_02",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:19:27.922000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbYndFfo",
+          "timestamp": "2026-12-11T23:19:27.922Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyD3AseN6ryKqJIM6-zLQAAAAU",
+          "url_original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+        "description": "Detects XSS attempts injected via GET requests in access logs",
+        "tags": [
+          "catalog:SIG-W-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:65354b83-a2ea-4ea6-8414-3ab38be0d409"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "f17941a5e8e619630393482032ab7d2ce4d0170999e8943e3c8ea4dbf58eccd5",
+          "url.original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-9f36d7c361e9a5b4757be682",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:11.010000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnY04pRA2igbaRddLU",
+          "timestamp": "2026-12-11T23:19:11.010Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CTN0wu4Gx8u5tHYnnh"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "9183a8897974f6420ec136f7d32b2d7f88d090bb6f804163bf2f76d1c4b74e20",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f725b618b85a9ee44db03f84",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:11.009000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnY04pRA2igbaRddLT",
+          "timestamp": "2026-12-11T23:19:11.009Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CjF4Ho1NqUMsaDTpx1"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e3a5ce8ffeb4d677b47be3e85294927dfc6ed35dd1d5867275fdaabfc2b0db9d",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-6e9680523654c89e3b57a1bd",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:11.006000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnY04pRA2igbZodXuv",
+          "timestamp": "2026-12-11T23:19:11.006Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CbglrO3CSvZqqBuGZe"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e6c7d7633dd904ac1af9223d3e230af7a74c2fb2c9613fe665f611293ead61ea",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-8c9a71fe18de7a619bea83a0",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:19:11.003000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnY04pRA2igbZodXuu",
+          "timestamp": "2026-12-11T23:19:11.003Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CWoIuo4eDppMWhsKk4"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "2f7d9b0e0b544bdadf3a6bf52d48a6587606cceb89276fe374d74a4f44a66786",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-554163c156aa74a9c0a38027",
+      "rule_id": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:18:29.915000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbZPdVlO",
+          "timestamp": "2026-12-11T23:18:29.915Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+        "description": "Detects potential SQL injection attempts via GET requests in access logs.",
+        "tags": [
+          "catalog:SIG-W-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:5513deaf-f49a-46c2-a6c8-3f111b5cb453"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "f9b5efc6ddb660a8eaaaf49b0dd41e433a5aec7ed62438ed91ead3c6ea673ae3",
+          "url.original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-bcc85a00fef943a6427992be",
+      "rule_id": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:18:29.912000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnY04pRA2igbYndFfm",
+          "timestamp": "2026-12-11T23:18:29.912Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyD26EAvxAca8epcxxaGgAAAAE",
+          "url_original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+        "description": "Detects potential SQL injection attempts via GET requests in access logs.",
+        "tags": [
+          "catalog:SIG-W-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:5513deaf-f49a-46c2-a6c8-3f111b5cb453"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "82e6d3d1401acdeca0ec5a06789c2acfe8a4bce642eec0abdefba0e49584f0f8",
+          "url.original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-7c604e48ebe95a902d67379b",
+      "rule_id": "953d460b-f810-420a-97a2-cfca4c98e602",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_05",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:41.251000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igba9aAr9",
+          "timestamp": "2026-12-11T23:09:41.251Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/.git/config",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+        "description": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
+        "tags": [
+          "catalog:SIG-W-05",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:953d460b-f810-420a-97a2-cfca4c98e602"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "0216c9cf48e97aac0bf70b965d20bc906c6151c0019b07db2d979b967bf337d1",
+          "url.original": "/dvwa/.git/config",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-772dbf975190c3bb71cb72e5",
+      "rule_id": "953d460b-f810-420a-97a2-cfca4c98e602",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_05",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:41.248000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igba9aArj",
+          "timestamp": "2026-12-11T23:09:41.248Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyBra4H4Ua8tYr7j-xFFgAAAAY",
+          "url_original": "/dvwa/.git/config",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-05] Source Code Enumeration Detection by Keyword (web-server)",
+        "description": "Detects source code enumeration that use GET requests by keyword searches in URL strings",
+        "tags": [
+          "catalog:SIG-W-05",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:953d460b-f810-420a-97a2-cfca4c98e602"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "fe2c1ee46cbda7d27bcb7ef737d6e8f4fa9929af85403d0551679cb3db3e95c2",
+          "url.original": "/dvwa/.git/config",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-acb7c04f29799a27b71fdb65",
+      "rule_id": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_02",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:09:26.914000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igba9aAr5",
+          "timestamp": "2026-12-11T23:09:26.914Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+        "description": "Detects XSS attempts injected via GET requests in access logs",
+        "tags": [
+          "catalog:SIG-W-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:65354b83-a2ea-4ea6-8414-3ab38be0d409"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "3978a5064e8ebebd7f03aa89dad3b5a0701eef90a1eb482ae4d71857b8a6f922",
+          "url.original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-af73ec29bfe1b35e5eb34aed",
+      "rule_id": "65354b83-a2ea-4ea6-8414-3ab38be0d409",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_02",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:09:26.913000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igbaUaODL",
+          "timestamp": "2026-12-11T23:09:26.913Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyBrBMt_jcYQAs2xrJtXwAAAAM",
+          "url_original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-02] Cross Site Scripting Strings (web-server)",
+        "description": "Detects XSS attempts injected via GET requests in access logs",
+        "tags": [
+          "catalog:SIG-W-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:65354b83-a2ea-4ea6-8414-3ab38be0d409"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "bc31e43e3b40757175508e51ea9921ab0eff10a28ead41254c9ff22db7068b7c",
+          "url.original": "/dvwa/vulnerabilities/xss_r/?name=%3Cscript%3Ealert%281%29%3C%2Fscript%3E",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-4a5df1fd9ef0e63a78a89b45",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.077000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAtO",
+          "timestamp": "2026-12-11T23:09:12.077Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CxLYNm3Jx6qnvju0R5"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "722360140288e0c9b08485486e6a3e5b02d03e71b08c6013995ec3e438828e77",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-5e09736fbd7a78f53d5f4048",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.075000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAtN",
+          "timestamp": "2026-12-11T23:09:12.075Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C79azo4ATqbrX9RUj8"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "1cf860f3388c503ce9d38c9656eecaddc24e36035c096323a49cb7aa3b1c9686",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-a6e6ed531ae52ad5289a2e01",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.073000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAtI",
+          "timestamp": "2026-12-11T23:09:12.073Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CzC4JX24pRwTjW6e58"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "794016462c025a1f0a766929b02e2e855881bb1bb2055543d12135839cc022b9",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-ad3f83eb00904b86e7e968f2",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.071000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAtH",
+          "timestamp": "2026-12-11T23:09:12.071Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CM05YygutqfL5lVp4"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "15e1411c4ba707e40348d0ced0827ef6256ab8dcdc09b8b74178552fee50ca3d",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-92bca6dc21176be33b57779c",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.069000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbaGa-vK",
+          "timestamp": "2026-12-11T23:09:12.069Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CrBq7D1SzOspeKteDl"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "1c6e86574170461f59f55d0f4b2fe1814042d42715834e146208afeb33e9c792",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-8533b813c936affbf7a17cf4",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.067000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbaGa-vG",
+          "timestamp": "2026-12-11T23:09:12.067Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C5MzQO38wvqvZnR7V2"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "b05779898271b954e2bbdf44bd2a13488a8d63282e4bcea1bfdb6f027965eaf9",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f5fe2db81a376dd7db7a0bee",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.065000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbaGa-vF",
+          "timestamp": "2026-12-11T23:09:12.065Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C1nO1e3lynA1hGLka5"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "3ed0e94d2862eef49519d0d955ad60690bab852c29302a905c985d5b30720849",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-56195a4277ee96d052a8fdc5",
+      "rule_id": "139ddcb3-ba90-4407-b0b1-1838131ce8e7",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_04",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:12.064000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbaGa-vB",
+          "timestamp": "2026-12-11T23:09:12.064Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CiYE0g3X1UlY3WGQvh"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-04] DNS Query to Wildcard DNS Services - Network (fs-srv-01)",
+        "description": "Detects DNS queries to public wildcard DNS services that dynamically resolve subdomains to IP addresses embedded in the subdomain.Adversaries abuse these services to establish C2 channels or stage phishing infrastructure without registering a custom domain, potentially to evade detection and attribution.",
+        "tags": [
+          "catalog:SIG-N-04",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:139ddcb3-ba90-4407-b0b1-1838131ce8e7"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "1223726f9621a01c0c938fc7d8e9f2cf7673f11e2527038ef7efe0fc6fee3744",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "127.0.0.1.nip.io"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3907f8a383f35b16c22b482e",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.868000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQu",
+          "timestamp": "2026-12-11T23:09:10.868Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CUy5bh1pkQc5oZKC9l"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "f833a0d586bd81e12391352e35a6e2bedfa942672e03b8863855e37eb72cd151",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-93b9d8cee872d12260a5c4d9",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.864000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQt",
+          "timestamp": "2026-12-11T23:09:10.864Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CEgfnK1OqwSalswVgj"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "5e96af261e509bc20e8237b505b559bb1b88da050340a278ddfdd06b24f2a1ee",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3aa3eda91c9822023a1a63a9",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.860000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQm",
+          "timestamp": "2026-12-11T23:09:10.860Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CnA0HE4fUX0xh8rUL5"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e0fee7a61f3a67ecba32801f2941b3f6b5e9f494e9e88745908ffb4c5eb67cca",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-b1239cf3aef195ecb4851d80",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.855000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQl",
+          "timestamp": "2026-12-11T23:09:10.855Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CmXwMr1wnSvsGrhpda"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e6ed38b1edde8f78389d7aba2ef7d1109bc94f49bb6497942eff74c66ecc1c8f",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-8f7a1ce4c19b950281f91907",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.850000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5h_",
+          "timestamp": "2026-12-11T23:09:10.850Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CAh9zo4j1TLORIovz6"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "289a8a472c1e4eb8cb10870f78dcc083e74465fcee66cf2c118e7bc7afee433c",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d0f3e0eea194dc28f5399b7b",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.846000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5h6",
+          "timestamp": "2026-12-11T23:09:10.846Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CaoOKF3TnVxPu4DdWj"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d4a3d89a38e6be179873ab35c61d59c3533be334659db6612141f3cefc363553",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-0894510245d4966c4b258a7a",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.842000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5h5",
+          "timestamp": "2026-12-11T23:09:10.842Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CdkAqg1yM7r3H5nK7f"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "37c051a35f1f9708befb0df37f4e34f1f8a6757e34180900f2498def41dc4135",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-e42b471e01895e6571da3cdc",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.838000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5h2",
+          "timestamp": "2026-12-11T23:09:10.838Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CkxhHMnnNK5g6Gxel"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "3423afe1acfbb831af92167f1f9e825ad34963b8d344df4d72ae75e9e0105dee",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-fcc33fac16482485eda14226",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:10.835000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igbb2aUhg",
+          "timestamp": "2026-12-11T23:09:10.835Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "Cg4mci2u3n4f4lDeL6"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (web-server)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "189402a072e9893568fabbe29ec4c3732c3ff307841ae004566d191ba76d2971",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-fe0e242c7bdb0512b2e47175",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.244000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAtA",
+          "timestamp": "2026-12-11T23:09:09.244Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CgEYedbhY2KjY8iYi"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "bd8af9d723ea764e20f4cee66fbe23d92180315f6ec6292d95f090ed697955ea",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-721b083c0db0749c62ce8235",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.243000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAs4",
+          "timestamp": "2026-12-11T23:09:09.243Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CyBnKm4VQkk0x71emb"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "6c43b48f9e53c97af44dd4d0664c94099a50dbe1772b46bf0d95c1e06ab2d3d0",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3a63c74ab88c64431ab4d75e",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.242000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAs3",
+          "timestamp": "2026-12-11T23:09:09.242Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CeuEg821dV5pAdQoW8"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "dc5f2e91b88f8bcf10efe379aab126a468fb38f9d47e55284e8f777193fb2561",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-c58598d4472a858ba8a3b445",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.241000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbbVbAsy",
+          "timestamp": "2026-12-11T23:09:09.241Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CCfggc4MyvOvZwegM6"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "935c7d713a1d9de9b9717702a6baf95ad87e1176669f7595c7d68169e79438b1",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-68e053b704882fc57d9e05e8",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.240000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wx",
+          "timestamp": "2026-12-11T23:09:09.240Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CYl9nqlgb09pGMxs9"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "367a2e73bd4b36e00eda8bc6a3f626b385ad1c422f7a306a996894d56470aac0",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-816ea532180be33e9cc9e48f",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.238000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0ww",
+          "timestamp": "2026-12-11T23:09:09.238Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CY1XQd45rWJvNgmLKa"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "39a3f4df9d66e18ed52bbe9b140d931f9f183fabb8341a8d59362401807d5719",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d51eb4c52cd138cdc9d54573",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.237000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wt",
+          "timestamp": "2026-12-11T23:09:09.237Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CWSMJx4b4aGR95nNe4"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "dbce8511ad3ba89550146633c8c9c766fff35cbcb65076254849821718c5a1e8",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d8a67209ce4e410034429fcb",
+      "rule_id": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_03",
+      "severity": "medium",
+      "timestamp": "2026-12-11T23:09:09.234000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0ws",
+          "timestamp": "2026-12-11T23:09:09.234Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CxNehVWowdiy3CFwf"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-03] DNS TOR Proxies (fs-srv-01)",
+        "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+        "tags": [
+          "catalog:SIG-N-03",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "6b4f250b56c6e5a7cfadbc3526bfdc46c60f06aa4f652f617efe88409e8a2dbe",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "exampletest.onion"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f0ce2331aa00ca4e233f15dc",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.153000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbatbM0E",
+          "timestamp": "2026-12-11T23:09:03.153Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CAfgf9xoxXtbz4G32"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "904f1dce1f8b57917426742b9e85573032745a8be78f0b3eae68299906b61902",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-0ec0af9639d23dd11f341994",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.151000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbatbM0D",
+          "timestamp": "2026-12-11T23:09:03.151Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CFQowP2tE0YCpZTq63"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "a0b19d5711d704933d7ae122ca7d0f5b8187698cbbd62fb182c54e2589bd1caa",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f374287ab435aac521790d79",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.150000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata838",
+          "timestamp": "2026-12-11T23:09:03.150Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CNGDby1vfcykbabjca"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e1033674c63fce4d169c158a322a5649c7c3a40f915360535c72283ed4483df7",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-c661a644b25db092593bb3b4",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.149000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata835",
+          "timestamp": "2026-12-11T23:09:03.149Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "ClJM3Ser0ToctKqyc"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "39008c5998c7a4fa3ee17d0ccf5a7fba3ef88e7b7ad732444c67c08fc52cf7f9",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-2f58e664feafb8d1e4be518c",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.148000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wo",
+          "timestamp": "2026-12-11T23:09:03.148Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C8H44o4RnhzAJFNxcg"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "56b71b19970001acb1cb449e78de75dbab7cbdf7e9189b26be10d17c8592053c",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-b2b97484fb607b5de4577a39",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.147000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wk",
+          "timestamp": "2026-12-11T23:09:03.147Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C1zuOp3Vq5ivlwMv3a"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d29737638cf066a459dfc01b38ff6f406914a8c554cc04161b049f060213431d",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-78f00a8904a1976447ee9ff6",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.145000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wj",
+          "timestamp": "2026-12-11T23:09:03.145Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "Cu2lEl3NtzDshIsT59"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "1863be79511288257cc20f989385e84c56bdf08c9338027d61166fe7c058677b",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3e0cec79320185835b210ce6",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:03.144000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbZea0wd",
+          "timestamp": "2026-12-11T23:09:03.144Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CuEFgyELCEbL6l6fk"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (fs-srv-01)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "58184a91daeff0f1b7d8ce1cea850bd8121bbed6cef2213623946ef379f4781e",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-73d157d514093f788419aeab",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.801000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQh",
+          "timestamp": "2026-12-11T23:09:01.801Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CNV3ep1r9yQoO4nf2l"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "ff95149bf672c811c2cd9f024513be0f1f996e78dc4e1ff9699b2255bff94c6b",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-40c4b9e92745428f69fd0791",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.797000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQa",
+          "timestamp": "2026-12-11T23:09:01.797Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CpF5HG2dvcJ2QwApg8"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "3d260d2e9a7d64b44e8c1ce33d02fbabd8dc16fe5b8d8edba465052d7ef39c78",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-4531f10ed03203278b58aae9",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.793000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQX",
+          "timestamp": "2026-12-11T23:09:01.793Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CrdHNq46U1vGQU77h2"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "7af91dc26f4b3831569ca1ffe53d9ccb5efdd677369e13dcbb4594fc3886132d",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-81da24365e8388b9a2346478",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.789000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQU",
+          "timestamp": "2026-12-11T23:09:01.789Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "C5bId14efRWlLk46Ye"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "a7a40fec16a4344163fd2f1583f5303d9723bece2a51586c80bd4cf7d6b50d30",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-40b1f4a3fa7cbfc21dc58036",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.785000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5hw",
+          "timestamp": "2026-12-11T23:09:01.785Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "Cq5MXA271OdqfCPKfd"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d7753c0c1081f3d0a437c4946e520013954ed1e3538d6a4f864440f305f8b900",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-1f8feeea2d372d90bc1e4233",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.783000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZra5hv",
+          "timestamp": "2026-12-11T23:09:01.783Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CegZvl1uMbh01DaTh"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "98c9a747ea26aa2950536d89b3e5b843df83453ff97fde4956d83e87d83ad669",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-b4d793bdfd78155dd2e49630",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.779000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gW",
+          "timestamp": "2026-12-11T23:09:01.779Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CFERPE4El5IuwfY2Tg"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "5b7efe27bd060ebe620bfdd02b6b9875e92c32dfeaea7e8c56428bb14e5405ed",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-90c609035896b1b2bef91615",
+      "rule_id": "bf74135c-18e8-4a72-a926-0e4f47888c19",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_02",
+      "severity": "low",
+      "timestamp": "2026-12-11T23:09:01.776000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gV",
+          "timestamp": "2026-12-11T23:09:01.776Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "C0vFVe3YikfTMKNnU1"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-02] DNS Events Related To Mining Pools (web-server)",
+        "description": "Identifies clients that may be performing DNS lookups associated with common currency mining pools.",
+        "tags": [
+          "catalog:SIG-N-02",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:bf74135c-18e8-4a72-a926-0e4f47888c19"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "e9ba914eef10984a02a2ce083dfeb2a2a85bd0802dec944f46140c848bddf990",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "pool.supportxmr.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-d95b646d036734da4f587fcf",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.064000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQW",
+          "timestamp": "2026-12-11T23:08:56.064Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CibDOPA6rpiq1Tjt1"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "66873ec8fb809e2a33a3fc556e259ef229c5bb2a5d69b8bc939b4aebd50ed2a5",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3b696fd1ac504250d549dd05",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.061000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQT",
+          "timestamp": "2026-12-11T23:08:56.061Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CimCfq1DEWumhw73D3"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "9cc51dc3c5e41c0151ff7302c78fc4781b4d3822a416aba4e63eb8c3482c3470",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-cda6e23007c7954a7b4a2750",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.058000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igba8bBQR",
+          "timestamp": "2026-12-11T23:08:56.058Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "C9VRac2d0RMxCOGwjj"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "94828362b3ca644a548a87e8f100fb31c94e58f04e114ff20f9d46082e0e8b30",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-c3ded740be378874e1c5aa97",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.054000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbaTa_rj",
+          "timestamp": "2026-12-11T23:08:56.054Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CYhb121U1gAvolnAd8"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "89eac0980ffa33ae417cccb4362e8a7a949309d9121df0aa161b973ca7aa96f1",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-4da064e08611dcc0ac995e01",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.051000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gR",
+          "timestamp": "2026-12-11T23:08:56.051Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "Cr55o64mZhOdq3LpCl"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "055362ed8980e39a35361947c04648d6dd7a3cb866a8d8aa8ee6a1d400145cf7",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-9a963a49733de0a324baef7a",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.048000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gO",
+          "timestamp": "2026-12-11T23:08:56.048Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CJcTjEn9p7F4mpNc"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "0b3bbc3ae916c0ec5a3ddc739a00be2705e0f6a82b6a6efb99e293f091c85afe",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f872908f985d534847fc2581",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.046000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gN",
+          "timestamp": "2026-12-11T23:08:56.046Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CV34Nf3v7vtDIeMb5f"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "9d75eb099489202bf7500746e38b1edb37d2127887615b39c4576a718a2dbc79",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-8522576250b2aafa38962fa4",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:56.044000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnXU4pRA2igbZBa-gF",
+          "timestamp": "2026-12-11T23:08:56.044Z",
+          "event_dataset": "zeek.dns",
+          "log_source": "zeek",
+          "zeek_uid": "CQLP0R7QjRyo75ZO7"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (web-server)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d4f57872eba61dd155e3ea1f7dff12d82b309c4f7916993382c3a4cb9b265b49",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-17253903f7cf8910fbe70a71",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.470000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata837",
+          "timestamp": "2026-12-11T23:08:51.470Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "Chxaqf2OEmlfevsIh"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "05cbb7d2851efefaae7c192ab4553f6111b6f08fa37ea0a1aa0af8ebe430bbb8",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-f1560fe01c4ef08a9202f6b9",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.465000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata834",
+          "timestamp": "2026-12-11T23:08:51.465Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CUtwYV2R6OzgI584v5"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "8d26fa9b6e6c2d02394a4c2cfe83c9863d1f46cd61099cb4245ac39165737880",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-fe03616639fd3de223ad685b",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.461000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata832",
+          "timestamp": "2026-12-11T23:08:51.461Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CoeGvL2R96AJCbwrxa"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "18bb22236518852df02b80e83d013c09bbac00828a733a9a87c783ce5b0c36a9",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-ec9c992c777a3d64f7962266",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.459000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.130",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbata83r",
+          "timestamp": "2026-12-11T23:08:51.459Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CFqeSF2cSkvSCa2J5g"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "2b725823611977d0926880da1a68777e3facd0ad2daa15233f28784b2a33fc0f",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-541468fc1e3f4de6048f0716",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.456000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbY0avX4",
+          "timestamp": "2026-12-11T23:08:51.456Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "C0v5jnfD5mCJDOD07"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "31dabc83b329771d25e95e4348052d9ca85a015b379defcc2333179e9785c5a6",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-b485e0df65197bfbb39182d8",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.454000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbY0avX3",
+          "timestamp": "2026-12-11T23:08:51.454Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CJbklu4WP91qGPnra"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "9f612657cf530d6354e5044e43cc1d7c6895052a755914c9fafbf57beee85147",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-a3634440547c0997712cc378",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.451000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbY0avX0",
+          "timestamp": "2026-12-11T23:08:51.451Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CRzXl61Hy9riVmicp2"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "d8097f8dcf6f0239cbddb4091c4176986e1dc7046d8c0a3800876e0206cc7534",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-4fd8ecd8575f1e894667250f",
+      "rule_id": "aff715fa-4dd5-497a-8db3-910bea555566",
+      "rule_type": "sigma",
+      "alert_type": "sig_n_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:51.448000Z",
+      "source": {
+        "ip": "192.168.100.1"
+      },
+      "target": {
+        "ip": "192.168.100.129",
+        "asset": "fs-srv-01"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-debian-default",
+          "index": ".ds-logs-debian-default-2026.12.07-000001",
+          "doc_id": "AaJnXU4pRA2igbY0avXz",
+          "timestamp": "2026-12-11T23:08:51.448Z",
+          "event_dataset": "zeek.dns",
+          "zeek_uid": "CsPd9M3r4hKh8kpMAg"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-N-01] DNS Query to External Service Interaction Domains (fs-srv-01)",
+        "description": "Detects DNS queries to well-known out-of-band application security testing (OAST) and callback domains.These services (e.g. Burp Collaborator, interactsh, canarytokens, dnslog.cn) are used by securityresearchers and attackers alike to confirm blind vulnerabilities such as SSRF, XXE, blind RCE, andLog4Shell-style injections, where the exploit payload triggers an external DNS lookup to a controlled domain.A detection indicates that a host on your network resolved one of these domains, which may mean:    (1) an attacker is actively probing or exploiting a vulnerable service and using the callback to    confirm code execution or data exfiltration,    (2) a security scanner (e.g. Nuclei, Gobies) is running against internal targets.Investigate the source host, the full DNS query string (the unique subdomain prefix encodes the callback session),and any concurrent outbound connections or process activity to determine intent.",
+        "tags": [
+          "catalog:SIG-N-01",
+          "ds:logs-debian-default",
+          "sigma",
+          "sigma_uuid:aff715fa-4dd5-497a-8db3-910bea555566"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-debian-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "aaec86601e4d4fe6d06b7908ea1ee12a3107564c63e53439023731cc4e75b688",
+          "url.original": null,
+          "http.request.method": null,
+          "user_agent.original": null,
+          "dns.question.name": "probe-test.oastify.com"
+        }
+      }
+    },
+    {
+      "alert_id": "sig-3c56e73eea1439ca1177276c",
+      "rule_id": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:27.562000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igba9aAr3",
+          "timestamp": "2026-12-11T23:08:27.562Z",
+          "log_source": "apache_access",
+          "url_original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+        "description": "Detects potential SQL injection attempts via GET requests in access logs.",
+        "tags": [
+          "catalog:SIG-W-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:5513deaf-f49a-46c2-a6c8-3f111b5cb453"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "598892de6ee50a89e887bf6110a29d1ed4acba1a2f97e593df9103640085a04d",
+          "url.original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    },
+    {
+      "alert_id": "sig-59ba046051cb0fbc63df4259",
+      "rule_id": "5513deaf-f49a-46c2-a6c8-3f111b5cb453",
+      "rule_type": "sigma",
+      "alert_type": "sig_w_01",
+      "severity": "high",
+      "timestamp": "2026-12-11T23:08:27.554000Z",
+      "source": {
+        "ip": "100.109.153.126"
+      },
+      "target": {
+        "ip": "100.90.215.105",
+        "asset": "web-server"
+      },
+      "evidence": [
+        {
+          "data_stream": "logs-webserver-default",
+          "index": ".ds-logs-webserver-default-2026.12.10-000001",
+          "doc_id": "AaJnWk4pRA2igbaUaOCk",
+          "timestamp": "2026-12-11T23:08:27.554Z",
+          "event_dataset": "modsecurity.audit",
+          "log_source": "modsecurity",
+          "modsecurity_tx_id": "axyBqq4H4Ua8tYr7j-xFFQAAAAY",
+          "url_original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http_method": "GET"
+        }
+      ],
+      "details": {
+        "rule_title": "[SIG-W-01] SQL Injection Strings In URI (web-server)",
+        "description": "Detects potential SQL injection attempts via GET requests in access logs.",
+        "tags": [
+          "catalog:SIG-W-01",
+          "ds:logs-webserver-default",
+          "sigma",
+          "sigma_uuid:5513deaf-f49a-46c2-a6c8-3f111b5cb453"
+        ],
+        "mitre_techniques": [],
+        "data_stream": "logs-webserver-default",
+        "matched_fields": {
+          "kibana_alert_doc_id": "40622052326dd5f4ea542ff577ae88bb245965982e6fdf4f9a2e53a474f7b9df",
+          "url.original": "/dvwa/vulnerabilities/sqli/?id=1%27%20UNION%20SELECT%201,2--&Submit=Submit",
+          "http.request.method": "GET",
+          "user_agent.original": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) DetectionValidation/1.0",
+          "dns.question.name": null
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-W-06] Server Side Template Injection Strings (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Nasreddine Bencherchali (Nextron Systems)"
+      ],
+      "description": "Detects SSTI attempts sent via GET requests in access logs",
+      "ruleId": "ada3bc4f-f0fd-42b9-ba91-e105e8af7342",
+      "falsePositives": [
+        "User searches in search boxes of the respective website",
+        "Internal vulnerability scanners can cause some serious FPs when used, if you experience a lot of FPs due to this think of adding more filters such as \"User Agent\" strings and more response codes"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 73,
+      "riskScoreMapping": [],
+      "severity": "high",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0005",
+            "reference": "https://attack.mitre.org/tactics/TA0005",
+            "name": "Stealth"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1221",
+              "reference": "https://attack.mitre.org/techniques/T1221",
+              "name": "Template Injection",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://book.hacktricks.xyz/pentesting-web/ssti-server-side-template-injection",
+        "https://web.archive.org/web/20251112054341/https://github.com/payloadbox/ssti-payloads"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: ada3bc4f-f0fd-42b9-ba91-e105e8af7342 | Catalog: SIG-W-06 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\{\\{* OR *\\=%7B%7B* OR *\\=$\\{* OR *\\=$%7B* OR *\\=\\<%\\=* OR *\\=%3C%25\\=* OR *\\=@\\(* OR *freemarker.template.utility.Execute* OR *.getClass\\(\\).forName\\('javax.script.ScriptEngineManager'\\)* OR *T\\(org.apache.commons.io.IOUtils\\)*) AND (NOT http.response.status_code:404))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-W-06",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:ada3bc4f-f0fd-42b9-ba91-e105e8af7342"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-w-06-web-server-ada3bc4f"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "(log_source.keyword:(apache_access OR modsecurity)) AND (http.request.method.keyword:GET AND (*\\=\\{\\{* OR *\\=%7B%7B* OR *\\=$\\{* OR *\\=$%7B* OR *\\=\\<%\\=* OR *\\=%3C%25\\=* OR *\\=@\\(* OR *freemarker.template.utility.Execute* OR *.getClass\\(\\).forName\\('javax.script.ScriptEngineManager'\\)* OR *T\\(org.apache.commons.io.IOUtils\\)*) AND (NOT http.response.status_code:404))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "ada3bc4f-f0fd-42b9-ba91-e105e8af7342",
+  "catalog_id": "SIG-W-06",
+  "data_stream": "logs-webserver-default"
+}
