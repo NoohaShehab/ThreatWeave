@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "next_incident_seq": 1,
+  "findings": {},
+  "incidents": {},
+  "relationships": {},
+  "uncertain_relationships": {},
+  "recommendations": {},
+  "merge_recommendations": {},
+  "correlation_runs": {}
+}

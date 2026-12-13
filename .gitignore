@@ -232,3 +232,4 @@ frontend/coverage/
 .zed/
 hidden/
 AGENTS.md
+backend/reports/
