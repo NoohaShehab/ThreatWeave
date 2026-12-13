@@ -9,6 +9,12 @@ from arq.connections import RedisSettings
 from redis.asyncio import Redis
 
 from app.core.config import get_settings
+from app.core.db import (
+    apply_schema,
+    close_db_pool,
+    init_db_pool,
+    verify_schema,
+)
 from app.core.redis import (
     ACTIVE_WORKERS_KEY,
     get_active_workers,
@@ -17,6 +23,10 @@ from app.core.redis import (
 from app.modules.orchestration.graph import (
     ProgressCallback,
     run_orchestrator,
+)
+from app.modules.persistence.repository import (
+    TERMINAL_STATUSES,
+    PersistenceRepository,
 )
 from app.modules.queue.events import publish_event
 from app.modules.queue.ingestion import build_dedup_key
@@ -98,6 +108,56 @@ def _resolve_report_status(report: dict[str, Any]) -> InvestigationStatus:
     return "completed"
 
 
+async def _persist_status(
+    repository: PersistenceRepository | None,
+    investigation_id: str,
+    status: str,
+    *,
+    error: str | None = None,
+) -> None:
+    """Best-effort durable status write; Redis remains the live queue state."""
+
+    if repository is None:
+        return
+    try:
+        await repository.update_investigation_status(
+            investigation_id,
+            status,
+            error=error,
+        )
+    except Exception:  # pragma: no cover - durable best effort
+        logger.exception(
+            "Failed to persist status %s for %s", status, investigation_id
+        )
+
+
+async def _persist_terminal(
+    repository: PersistenceRepository | None,
+    investigation_id: str,
+    status: str,
+    report: dict[str, Any],
+    *,
+    error: str | None = None,
+) -> None:
+    """Best-effort durable write of terminal status and report in one transaction."""
+
+    if repository is None:
+        return
+    try:
+        await repository.finish_investigation(
+            investigation_id,
+            status,
+            report,
+            error=error,
+        )
+    except Exception:  # pragma: no cover - durable best effort
+        logger.exception(
+            "Failed to persist terminal state %s for %s",
+            status,
+            investigation_id,
+        )
+
+
 async def _release_dedup_key_if_owned(
     redis: Redis,
     dedup_key: str,
@@ -113,6 +173,92 @@ async def _release_dedup_key_if_owned(
         await redis.delete(dedup_key)
 
 
+STUCK_INVESTIGATION_ERROR = (
+    "Investigation job ended without reaching a terminal status "
+    "(timed out or cancelled)"
+)
+
+
+async def _fail_stuck_investigation(
+    repository: PersistenceRepository,
+    redis: Redis | None,
+    investigation_id: str,
+) -> None:
+    """Persist a terminal failure for a job that was aborted or timed out."""
+
+    try:
+        await repository.finish_investigation(
+            investigation_id,
+            "failed",
+            {
+                "status": "failed",
+                "error": STUCK_INVESTIGATION_ERROR,
+                "investigation_id": investigation_id,
+            },
+            error=STUCK_INVESTIGATION_ERROR,
+        )
+    except Exception:  # pragma: no cover - durable best effort
+        logger.exception(
+            "Failed to persist stuck investigation %s", investigation_id
+        )
+        return
+
+    if redis is None:
+        return
+    alert_id: str | None = None
+    try:
+        record = await repository.get_investigation(investigation_id)
+        if record is not None and record.primary_alert is not None:
+            alert_id = record.primary_alert.alert_id
+    except Exception:  # pragma: no cover - best effort lookup
+        logger.exception(
+            "Failed to load investigation %s for failure event", investigation_id
+        )
+    try:
+        await publish_event(
+            redis,
+            "investigation_failed",
+            {
+                "investigation_id": investigation_id,
+                "alert_id": alert_id,
+                "error": STUCK_INVESTIGATION_ERROR,
+            },
+        )
+    except Exception:  # pragma: no cover - best effort publish
+        logger.exception(
+            "Failed to publish failure event for %s", investigation_id
+        )
+
+
+async def on_job_end(ctx: dict[str, Any]) -> None:
+    """Reconcile any job that ended without a terminal durable status.
+
+    ARQ raises ``asyncio.CancelledError`` when a job exceeds ``job_timeout``,
+    which bypasses the job's ``except Exception`` handler. This hook runs for
+    every job after it finishes, so it can mark a stuck investigation failed
+    and store a failure report instead of leaving it visibly running.
+    """
+
+    repository: PersistenceRepository | None = ctx.get("persistence_repository")
+    investigation_id = ctx.get("job_id")
+    if repository is None or not investigation_id:
+        return
+
+    try:
+        current = await repository.get_investigation_status(str(investigation_id))
+    except Exception:  # pragma: no cover - durable best effort
+        logger.exception(
+            "Failed to read status for job %s", investigation_id
+        )
+        return
+
+    if current is None or current in TERMINAL_STATUSES:
+        return
+
+    redis: Redis | None = ctx.get("redis")
+    await _fail_stuck_investigation(repository, redis, str(investigation_id))
+
+
 async def run_investigation_job(
     ctx: dict[str, Any],
     investigation_id: str,
@@ -122,6 +268,9 @@ async def run_investigation_job(
 
     redis: Redis = ctx.get("redis") or await get_redis()
     store: InvestigationStore = ctx.get("store") or InvestigationStore(redis)
+    repository: PersistenceRepository | None = ctx.get(
+        "persistence_repository"
+    )
     alert = AlertSchema.model_validate(alert_payload)
     max_jobs = int(ctx.get("max_jobs", get_settings().arq_max_jobs))
 
@@ -131,6 +280,7 @@ async def run_investigation_job(
     await redis.sadd(ACTIVE_WORKERS_KEY, investigation_id)
     try:
         await store.update_status(investigation_id, "running")
+        await _persist_status(repository, investigation_id, "running")
         _, active_count = await get_active_workers(redis)
         await publish_event(
             redis,
@@ -173,6 +323,13 @@ async def run_investigation_job(
                 error=error_msg,
                 report=report,
             )
+            await _persist_terminal(
+                repository,
+                investigation_id,
+                "failed",
+                report,
+                error=error_msg,
+            )
             await _release_dedup_key_if_owned(redis, dedup_key, investigation_id)
             await publish_event(
                 redis,
@@ -193,6 +350,12 @@ async def run_investigation_job(
             investigation_id,
             report,
             status=final_status,
+        )
+        await _persist_terminal(
+            repository,
+            investigation_id,
+            final_status,
+            report,
         )
         await publish_event(
             redis,
@@ -220,6 +383,18 @@ async def run_investigation_job(
             "failed",
             error=str(exc),
         )
+        failure_report = {
+            "status": "failed",
+            "error": str(exc),
+            "alert_id": alert.alert_id,
+        }
+        await _persist_terminal(
+            repository,
+            investigation_id,
+            "failed",
+            failure_report,
+            error=str(exc),
+        )
         await _release_dedup_key_if_owned(redis, dedup_key, investigation_id)
         await publish_event(
             redis,
@@ -243,6 +418,13 @@ async def on_startup(ctx: dict[str, Any]) -> None:
     """Initialize shared Redis client, InvestigationStore, and orchestrator runner."""
 
     settings = get_settings()
+    if settings.durable_enabled:
+        pool = await init_db_pool(settings.database_url)
+        await apply_schema(pool)
+        await verify_schema(pool)
+        ctx["persistence_repository"] = PersistenceRepository(pool)
+    else:
+        ctx["persistence_repository"] = None
     redis = Redis.from_url(settings.redis_url, decode_responses=True)
     ctx["redis"] = redis
     ctx["store"] = InvestigationStore(redis)
@@ -256,6 +438,7 @@ async def on_shutdown(ctx: dict[str, Any]) -> None:
     redis: Redis | None = ctx.get("redis")
     if redis is not None:
         await redis.aclose()
+    await close_db_pool()
 
 
 _settings = get_settings()
@@ -272,6 +455,7 @@ class WorkerSettings:
     max_tries = 1
     on_startup = on_startup
     on_shutdown = on_shutdown
+    on_job_end = on_job_end
 
 
 __all__ = [
@@ -279,6 +463,7 @@ __all__ = [
     "ProgressCallback",
     "WorkerSettings",
     "get_orchestrator_runner",
+    "on_job_end",
     "on_shutdown",
     "on_startup",
     "run_investigation_job",

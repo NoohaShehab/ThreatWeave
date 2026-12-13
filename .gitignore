@@ -233,6 +233,7 @@ frontend/coverage/
 .agents/
 .opencode/
 .specify/
+specs/
 hidden/
 AGENTS.md
 

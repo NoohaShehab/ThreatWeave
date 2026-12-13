@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from datetime import datetime, timezone
 from ipaddress import ip_address
 from typing import Any
@@ -16,6 +17,8 @@ from app.modules.queue.store import InvestigationStore
 from app.schemas.alerts import AlertSchema
 from app.schemas.queue import AlertIngestionResponse, InvestigationRecord
 
+
+logger = logging.getLogger(__name__)
 
 DEDUP_KEY_PREFIX = "tw:dedup:"
 
@@ -60,6 +63,7 @@ async def submit_alert(
     store: InvestigationStore,
     *,
     dedup_ttl_seconds: int | None = None,
+    repository: Any | None = None,
 ) -> AlertIngestionResponse:
     """Ingest an alert, deduplicating bursts atomically before ARQ enqueue."""
 
@@ -81,17 +85,46 @@ async def submit_alert(
 
         if acquired:
             now = datetime.now(timezone.utc)
-            record = InvestigationRecord(
-                investigation_id=candidate_inv_id,
-                dedup_key=dedup_key,
-                status="queued",
-                alert_ids=[alert.alert_id],
-                primary_alert=alert,
-                created_at=now,
-                updated_at=now,
-            )
+            effective_inv_id = candidate_inv_id
             created = False
             try:
+                if repository is not None:
+                    effective_inv_id = (
+                        await repository.create_alert_with_investigation(
+                            alert,
+                            investigation_id=candidate_inv_id,
+                            dedup_key=dedup_key,
+                            created_at=now,
+                        )
+                        or candidate_inv_id
+                    )
+                if effective_inv_id != candidate_inv_id:
+                    # The same alert identity already owns an investigation:
+                    # point the fresh dedup key at it and reuse that record.
+                    await redis.set(dedup_key, effective_inv_id, ex=ttl)
+                    existing_record = await store.get(effective_inv_id)
+                    linked = (
+                        existing_record.alert_ids
+                        if existing_record is not None
+                        else [alert.alert_id]
+                    )
+                    return AlertIngestionResponse(
+                        investigation_id=effective_inv_id,
+                        alert_id=alert.alert_id,
+                        status="deduplicated",
+                        deduplicated=True,
+                        linked_alert_ids=linked,
+                    )
+
+                record = InvestigationRecord(
+                    investigation_id=candidate_inv_id,
+                    dedup_key=dedup_key,
+                    status="queued",
+                    alert_ids=[alert.alert_id],
+                    primary_alert=alert,
+                    created_at=now,
+                    updated_at=now,
+                )
                 await store.create(record)
                 created = True
                 await arq_pool.enqueue_job(
@@ -107,9 +140,26 @@ async def submit_alert(
                         "failed",
                         error=str(exc),
                     )
+                if repository is not None:
+                    try:
+                        await repository.update_investigation_status(
+                            candidate_inv_id,
+                            "failed",
+                            error=str(exc),
+                        )
+                    except Exception:  # pragma: no cover - best effort
+                        logger.exception(
+                            "Failed to mark %s failed in PostgreSQL",
+                            candidate_inv_id,
+                        )
                 await redis.delete(dedup_key)
                 raise
 
+            target_label = (
+                alert.target.asset
+                or (str(alert.target.ip) if alert.target.ip is not None else None)
+                or "unknown"
+            )
             await publish_event(
                 redis,
                 "investigation_queued",
@@ -119,6 +169,11 @@ async def submit_alert(
                     "alert_type": alert.alert_type,
                     "severity": alert.severity,
                     "dedup_key": dedup_key,
+                    "source_ip": str(alert.source.ip),
+                    "target": target_label,
+                    "event_timestamp": alert.timestamp.isoformat(),
+                    "duplicate_count": 1,
+                    "status": "queued",
                 },
             )
             return AlertIngestionResponse(
@@ -147,6 +202,18 @@ async def submit_alert(
             updated.alert_ids if updated is not None else [alert.alert_id]
         )
 
+        duplicate_count: int | None = None
+        if repository is not None:
+            try:
+                duplicate_count = await repository.increment_duplicate(
+                    existing_inv_id,
+                    alert.alert_id,
+                )
+            except Exception:  # pragma: no cover - durable best effort
+                logger.exception(
+                    "Failed to persist duplicate for %s", existing_inv_id
+                )
+
         await publish_event(
             redis,
             "alert_deduplicated",
@@ -155,6 +222,9 @@ async def submit_alert(
                 "alert_id": alert.alert_id,
                 "dedup_key": dedup_key,
                 "linked_alert_ids": linked_alert_ids,
+                "duplicate_count": duplicate_count,
+                "alert_type": alert.alert_type,
+                "severity": alert.severity,
             },
         )
         return AlertIngestionResponse(

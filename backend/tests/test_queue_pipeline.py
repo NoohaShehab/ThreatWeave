@@ -22,6 +22,7 @@ from app.core.redis import (
     get_redis,
 )
 from app.main import app
+from app.modules.auth.dependencies import get_current_user
 from app.modules.orchestration.graph import run_orchestrator
 from app.modules.queue.events import (
     format_sse_event,
@@ -36,6 +37,20 @@ from app.modules.queue.worker import (
     set_orchestrator_runner,
 )
 from app.schemas.alerts import AlertSchema, Source, Target
+from app.schemas.auth import UserView
+
+
+def _api_user() -> UserView:
+    """Signed-in principal used to exercise session-gated routes."""
+
+    return UserView(
+        id="00000000-0000-0000-0000-000000000001",
+        username="test-admin",
+        full_name="Test Admin",
+        role="admin",
+        status="active",
+        created_at=datetime.now(timezone.utc),
+    )
 
 
 class FakeArqPool:
@@ -733,6 +748,7 @@ def test_api_routes_alerts_and_investigations() -> None:
 
         app.dependency_overrides[get_redis] = lambda: redis
         app.dependency_overrides[get_arq_pool] = lambda: arq_pool
+        app.dependency_overrides[get_current_user] = _api_user
 
         try:
             transport = httpx.ASGITransport(app=app)
@@ -853,6 +869,7 @@ def test_sse_endpoint_headers_and_initial_frame() -> None:
         server = fakeredis.FakeServer()
         redis = fakeredis_async.FakeRedis(server=server, decode_responses=True)
         app.dependency_overrides[get_redis] = lambda: redis
+        app.dependency_overrides[get_current_user] = _api_user
 
         disconnected = asyncio.Event()
         sent_messages: list[dict[str, Any]] = []

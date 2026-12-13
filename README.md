@@ -20,9 +20,11 @@ ThreatWeave/
 │   ├── pyproject.toml
 │   └── uv.lock
 ├── frontend/
+│   └── src/
 ├── configs/
 ├── rules/
 ├── docker-compose.yml
+├── CREATE_DB.sql
 ├── .env.example
 └── README.md
 ```
@@ -94,8 +96,8 @@ uv run --extra dev python -m uvicorn app.main:app --reload
 
 Visit:
 
-- Health check: http://127.0.0.1:8000/health
-- API docs: http://127.0.0.1:8000/docs
+- Health check: http://127.0.0.1:8080/health
+- API docs: http://127.0.0.1:8080/docs
 
 Stop the server with **Ctrl+C**.
 
@@ -202,6 +204,83 @@ This updates your local environment to match the project's dependency files.
 ## Environment variables and secrets
 
 Use `.env.example` to document required settings as integrations are added. Create local `.env` files only when needed, and **never commit API keys, passwords, access tokens, or other secrets**.
+
+## SOC dashboard, durable history, and roles
+
+This feature adds a PostgreSQL-backed dashboard with authentication and two fixed roles (`admin`, `soc_analyst`).
+
+### 1. Start PostgreSQL and Redis
+
+From the repository root:
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+`postgres:16-alpine` mounts `CREATE_DB.sql` into `/docker-entrypoint-initdb.d/` and creates the `users`, `alerts`, `investigations`, and `reports` tables. The same file is re-applied idempotently at backend startup.
+
+### 2. Configure environment variables
+
+Copy `.env.example` to `.env` and set at least:
+
+```dotenv
+DATABASE_URL=postgresql://threatweave:threatweave@localhost:5432/threatweave
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD=<at least 8 characters>
+ADMIN_FULL_NAME=SOC Administrator
+JWT_SECRET=<random string of at least 32 characters>
+JWT_ALGORITHM=HS256
+JWT_EXPIRE_MINUTES=480
+LOGIN_MAX_ATTEMPTS=10
+LOGIN_WINDOW_SECONDS=60
+ALERTS_PAGE_SIZE=50
+```
+
+Leave `DATABASE_URL` empty to run the backend without durability. The administrator is seeded once on startup and never overwritten.
+
+### 3. Run the backend
+
+```bash
+cd backend
+uv sync --extra dev
+uv run uvicorn app.main:app --reload --port 8080
+```
+
+Startup applies and verifies the schema, then seeds `ADMIN_USERNAME`. If durable mode is on and a required setting is blank, startup fails with a message naming it.
+
+### 4. Run the ARQ worker
+
+```bash
+cd backend
+uv run arq app.modules.queue.worker.WorkerSettings
+```
+
+The worker verifies the schema before consuming jobs and writes investigation status plus the final report to PostgreSQL.
+
+### 5. Run the frontend
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Open `http://localhost:5173`. Sign-in is username/password only. Both roles see Alerts and Investigations; Team Management appears for `admin` only. The dashboard uses a server-sent event stream with the bearer token, so notifications and status badges update live.
+
+Usernames are compared case-sensitively and are trimmed of surrounding whitespace before being stored or matched: `" admin "` and `"admin"` are the same account, while `"Admin"` is a distinct one. No partial or fuzzy match ever resolves an account.
+
+### 6. Run the tests
+
+```bash
+cd backend
+uv run pytest tests -q
+TEST_DATABASE_URL=postgresql://threatweave:threatweave@localhost:5432/threatweave uv run pytest tests/integration -q
+cd ../frontend
+npm run typecheck && npm run build
+```
+
+The integration suite is skipped automatically when `TEST_DATABASE_URL` is unset.
 
 ## Planned MVP scope
 

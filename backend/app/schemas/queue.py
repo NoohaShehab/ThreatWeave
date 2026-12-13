@@ -59,3 +59,7 @@ class InvestigationListResponse(BaseModel):
 
     investigations: list[InvestigationRecord] = Field(default_factory=list)
     stats: QueueStatsResponse
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=50, ge=1, le=100)
+    total_items: int = Field(default=0, ge=0)
+    total_pages: int = Field(default=0, ge=0)
