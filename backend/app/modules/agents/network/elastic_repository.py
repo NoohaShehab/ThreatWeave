@@ -6,7 +6,16 @@ from typing import Any
 from app.modules.agents.network.exceptions import (
     NetworkRepositoryError,
 )
+from datetime import timezone
 
+from app.infrastructure.elasticsearch.client import (
+    ElasticsearchClient,
+    ElasticsearchClientError,
+)
+
+from app.modules.agents.network.repository import (
+    BaseNetworkRepository,
+)
 
 def build_connection_query(
     source_ip: str,
@@ -144,3 +153,96 @@ def normalize_connection(
             normalized[network_field] = value
 
     return normalized
+
+
+
+class ElasticNetworkRepository(BaseNetworkRepository):
+    """Read-only repository for real Zeek connection logs."""
+
+    MAX_RESULTS = 10_000
+
+    def __init__(
+        self,
+        client: ElasticsearchClient,
+    ) -> None:
+        super().__init__()
+        self.client = client
+
+    def _validated_matches(
+        self,
+        source_ip: str,
+        destination_ip: str | None,
+        start_time: datetime,
+        end_time: datetime,
+    ) -> list[dict]:
+
+        query = build_connection_query(
+            source_ip=source_ip,
+            destination_ip=destination_ip,
+            start_time=start_time,
+            end_time=end_time,
+            size=self.MAX_RESULTS,
+        )
+
+        try:
+            response = self.client.search(query=query)
+
+        except ElasticsearchClientError as exc:
+            raise NetworkRepositoryError(
+                f"Failed to retrieve network logs: {exc}"
+            ) from exc
+
+        hits_data = response["hits"]
+        hits = hits_data["hits"]
+        total = hits_data.get("total")
+
+        # Never silently investigate incomplete results.
+        if (
+            not isinstance(total, dict)
+            or total.get("relation") != "eq"
+            or total.get("value") != len(hits)
+        ):
+            raise NetworkRepositoryError(
+                "Incomplete network search results. "
+                "Pagination or a smaller time window is required."
+            )
+
+        normalized_logs = []
+
+        for index, hit in enumerate(hits):
+            try:
+                normalized_logs.append(
+                    normalize_connection(hit)
+                )
+
+            except (TypeError, AttributeError, ValueError):
+                self._record_issue(
+                    "normalization_failed",
+                    index,
+                    "Failed to normalize Elasticsearch hit",
+                )
+
+        validated_records = self._validate_records(
+            normalized_logs
+        )
+
+        matched = []
+
+        start_utc = start_time.astimezone(timezone.utc)
+        end_utc = end_time.astimezone(timezone.utc)
+
+        for event, event_time in validated_records:
+
+            event_utc = event_time.astimezone(timezone.utc)
+
+            if (
+                event["source_ip"] == source_ip
+                and (
+                    destination_ip is None
+                    or event["destination_ip"] == destination_ip
+                )
+                and start_utc <= event_utc < end_utc
+            ):
+                matched.append(event)
+
+        return matched

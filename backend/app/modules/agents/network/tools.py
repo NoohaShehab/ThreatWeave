@@ -3,14 +3,14 @@ from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 
 from app.modules.agents.network.repository import (
-    DummyNetworkRepository,
+    BaseNetworkRepository,
 )
 
 
 class NetworkTools:
     """Read-only tools used by the Network Agent."""
 
-    def __init__(self, repository: DummyNetworkRepository):
+    def __init__(self, repository: BaseNetworkRepository):
         self.repository = repository
 
     def search_network_connections(
