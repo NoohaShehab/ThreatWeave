@@ -18,7 +18,7 @@ load_dotenv(BACKEND_ROOT / ".env")
 
 
 class Settings(BaseModel):
-    """Runtime settings for Redis, ARQ worker pool, and SSE streaming."""
+    """Runtime settings for Redis, ARQ, PostgreSQL, and authentication."""
 
     redis_url: str = "redis://localhost:6379/0"
     alert_dedup_ttl_seconds: int = Field(default=300, ge=1)
@@ -26,12 +26,33 @@ class Settings(BaseModel):
     arq_job_timeout_seconds: int = Field(default=120, ge=1)
     sse_events_channel: str = "tw:events:stream"
 
+    database_url: str = ""
+    admin_username: str = ""
+    admin_password: str = ""
+    admin_full_name: str = ""
+    jwt_secret: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_expire_minutes: int = Field(default=480, ge=1)
+    login_max_attempts: int = Field(default=10, ge=1)
+    login_window_seconds: int = Field(default=60, ge=1)
+    alerts_page_size: int = Field(default=50, ge=1, le=100)
+
+    @property
+    def durable_enabled(self) -> bool:
+        """Return True when a PostgreSQL connection string is configured."""
+
+        return bool(self.database_url.strip())
+
+
+def _env(name: str, default: str = "") -> str:
+    return os.getenv(name, default).strip()
+
 
 def load_settings() -> Settings:
     """Build a Settings instance from the current environment."""
 
     return Settings(
-        redis_url=os.getenv("REDIS_URL", "redis://localhost:6379/0").strip()
+        redis_url=_env("REDIS_URL", "redis://localhost:6379/0")
         or "redis://localhost:6379/0",
         alert_dedup_ttl_seconds=int(
             os.getenv("ALERT_DEDUP_TTL_SECONDS", "300")
@@ -40,10 +61,18 @@ def load_settings() -> Settings:
         arq_job_timeout_seconds=int(
             os.getenv("ARQ_JOB_TIMEOUT_SECONDS", "120")
         ),
-        sse_events_channel=(
-            os.getenv("SSE_EVENTS_CHANNEL", "tw:events:stream").strip()
-            or "tw:events:stream"
-        ),
+        sse_events_channel=_env("SSE_EVENTS_CHANNEL", "tw:events:stream")
+        or "tw:events:stream",
+        database_url=_env("DATABASE_URL"),
+        admin_username=_env("ADMIN_USERNAME"),
+        admin_password=os.getenv("ADMIN_PASSWORD", ""),
+        admin_full_name=_env("ADMIN_FULL_NAME"),
+        jwt_secret=os.getenv("JWT_SECRET", ""),
+        jwt_algorithm=_env("JWT_ALGORITHM", "HS256") or "HS256",
+        jwt_expire_minutes=int(os.getenv("JWT_EXPIRE_MINUTES", "480")),
+        login_max_attempts=int(os.getenv("LOGIN_MAX_ATTEMPTS", "10")),
+        login_window_seconds=int(os.getenv("LOGIN_WINDOW_SECONDS", "60")),
+        alerts_page_size=int(os.getenv("ALERTS_PAGE_SIZE", "50")),
     )
 
 

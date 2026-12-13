@@ -7,7 +7,9 @@ from fastapi.responses import StreamingResponse
 from redis.asyncio import Redis
 
 from app.core.redis import get_redis
+from app.modules.auth.dependencies import get_current_user
 from app.modules.queue.events import iter_sse_events
+from app.schemas.auth import UserView
 
 
 router = APIRouter(prefix="/events", tags=["events"])
@@ -17,6 +19,7 @@ router = APIRouter(prefix="/events", tags=["events"])
 async def stream_events(
     request: Request,
     redis: Redis = Depends(get_redis),
+    _user: UserView = Depends(get_current_user),
 ) -> StreamingResponse:
     """Stream live ingestion, worker, and investigation events over SSE."""
 

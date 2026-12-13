@@ -1,0 +1,361 @@
+import { create } from "zustand";
+
+import { ApiError, request } from "../services/api";
+import type {
+  AlertRow,
+  AlertTotals,
+  AlertsPage,
+  InvestigationStatus,
+  InvestigationsPage,
+  QueueStats,
+  SseEvent,
+} from "../types/api";
+
+export interface Toast {
+  id: string;
+  investigationId: string;
+  title: string;
+  detail: string;
+  count: number;
+  kind: "new" | "deduplicated";
+  createdAt: number;
+}
+
+export type StreamStatus = "connecting" | "open" | "closed" | "error";
+
+export interface ActivityItem {
+  id: string;
+  event: string;
+  message: string;
+  tone: "info" | "success" | "warning" | "danger" | "muted";
+  time: string;
+  payload: Record<string, unknown>;
+}
+
+interface AlertsState {
+  rows: AlertRow[];
+  totals: AlertTotals | null;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+  totalItems: number;
+  loading: boolean;
+  error: string | null;
+  toasts: Toast[];
+  stats: QueueStats | null;
+  streamStatus: StreamStatus;
+  activity: ActivityItem[];
+  rawActivity: boolean;
+  fetchPage: (page?: number) => Promise<void>;
+  fetchTotals: () => Promise<void>;
+  fetchStats: () => Promise<void>;
+  applyEvent: (event: SseEvent) => void;
+  dismissToast: (id: string) => void;
+  setStreamStatus: (status: StreamStatus) => void;
+  toggleRawActivity: () => void;
+  clearActivity: () => void;
+}
+
+const DEFAULT_PAGE_SIZE = 50;
+
+function messageOf(error: unknown): string {
+  if (error instanceof ApiError) {
+    return error.message;
+  }
+  return "Unable to load alerts";
+}
+
+function describeEvent(
+  name: string,
+  data: Record<string, unknown>,
+): { message: string; tone: ActivityItem["tone"] } {
+  const id = String(data.investigation_id ?? "");
+  const alertType =
+    typeof data.alert_type === "string"
+      ? data.alert_type.replace(/_/g, " ")
+      : "security alert";
+  switch (name) {
+    case "connected":
+      return { message: "Connected to live event stream.", tone: "success" };
+    case "investigation_queued":
+      return { message: `New alert queued as ${id} (${alertType}).`, tone: "info" };
+    case "alert_deduplicated":
+      return {
+        message: `Duplicate alert ${String(data.alert_id ?? "")} merged into ${id}.`,
+        tone: "warning",
+      };
+    case "worker_started":
+      return {
+        message: `Worker picked up ${id} (${data.active_workers ?? "?"}/${data.max_jobs ?? "?"} busy).`,
+        tone: "info",
+      };
+    case "investigation_progress":
+      return {
+        message: `${id}: ${String(data.step ?? "").replace(/_/g, " ")}.`,
+        tone: "muted",
+      };
+    case "investigation_completed":
+      return {
+        message: `${id} finished (${String(data.status ?? "completed")}).`,
+        tone: "success",
+      };
+    case "investigation_failed":
+      return {
+        message: `${id} failed: ${String(data.error ?? "unknown error")}.`,
+        tone: "danger",
+      };
+    default:
+      return { message: `${name}${id ? `: ${id}` : ""}`, tone: "muted" };
+  }
+}
+
+function buildActivity(
+  name: string,
+  data: Record<string, unknown>,
+): ActivityItem {
+  const described = describeEvent(name, data);
+  return {
+    id: `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    event: name,
+    message: described.message,
+    tone: described.tone,
+    time: new Date().toISOString(),
+    payload: data,
+  };
+}
+
+export const useAlertsStore = create<AlertsState>((set, get) => ({
+  rows: [],
+  totals: null,
+  page: 1,
+  pageSize: DEFAULT_PAGE_SIZE,
+  totalPages: 0,
+  totalItems: 0,
+  loading: false,
+  error: null,
+  toasts: [],
+  stats: null,
+  streamStatus: "closed",
+  activity: [],
+  rawActivity: false,
+
+  async fetchPage(page) {
+    const target = page ?? get().page;
+    set({ loading: true, error: null });
+    try {
+      const data = await request<AlertsPage>(
+        `/alerts?page=${target}&page_size=${get().pageSize}`,
+      );
+      set({
+        rows: data.items,
+        totals: data.totals,
+        page: data.page,
+        pageSize: data.page_size,
+        totalPages: data.total_pages,
+        totalItems: data.total_items,
+        loading: false,
+      });
+    } catch (error) {
+      set({ loading: false, error: messageOf(error) });
+    }
+  },
+
+  async fetchTotals() {
+    try {
+      const totals = await request<AlertTotals>("/alerts/summary");
+      set({ totals });
+    } catch {
+      // Keep the last known totals; the table error banner is authoritative.
+    }
+  },
+
+  async fetchStats() {
+    try {
+      const data = await request<InvestigationsPage>(
+        "/investigations?page=1&page_size=1",
+      );
+      set({ stats: data.stats });
+    } catch {
+      // Keep the last known worker stats.
+    }
+  },
+
+  applyEvent(event) {
+    const { event: name, data } = event;
+
+    if (name !== "connected") {
+      void get().fetchStats();
+    }
+    set((state) => ({
+      activity: [buildActivity(name, data), ...state.activity].slice(0, 40),
+    }));
+
+    if (name === "connected") {
+      return;
+    }
+
+    if (name === "investigation_queued") {
+      const row: AlertRow = {
+        alert_id: String(data.alert_id),
+        alert_type: String(data.alert_type ?? "unknown"),
+        severity: String(data.severity ?? "info"),
+        source_ip: String(data.source_ip ?? "unknown"),
+        target: (data.target as string | null) ?? "unknown",
+        event_timestamp: String(data.event_timestamp ?? new Date().toISOString()),
+        duplicate_count: Number(data.duplicate_count ?? 1),
+        investigation_id: String(data.investigation_id),
+        status: (data.status as InvestigationStatus) ?? "queued",
+        confidence: null,
+      };
+      set((state) => ({
+        // New alerts belong to the newest page; on any other page the rows on
+        // screen must not shift, so only the totals and toast update.
+        rows:
+          state.page === 1
+            ? [
+                row,
+                ...state.rows.filter((item) => item.alert_id !== row.alert_id),
+              ].slice(0, state.pageSize)
+            : state.rows,
+        totalItems: state.totalItems + 1,
+        totals: state.totals
+          ? {
+              ...state.totals,
+              alerts: state.totals.alerts + 1,
+              in_progress: state.totals.in_progress + 1,
+            }
+          : state.totals,
+        toasts: [
+          {
+            id: `toast-${row.investigation_id}`,
+            investigationId: row.investigation_id!,
+            title: "New alert queued",
+            detail: `${row.severity.toUpperCase()} · ${row.alert_type} · ${row.source_ip} → ${row.target ?? "unknown"}`,
+            count: 1,
+            kind: "new" as const,
+            createdAt: Date.now(),
+          },
+          ...state.toasts.filter(
+            (toast) => toast.investigationId !== row.investigation_id,
+          ),
+        ],
+      }));
+      void get().fetchTotals();
+      return;
+    }
+
+    if (name === "alert_deduplicated") {
+      const investigationId = String(data.investigation_id);
+      const alertId = String(data.alert_id);
+      set((state) => {
+        const existing = state.rows.find(
+          (row) => row.investigation_id === investigationId,
+        );
+        const nextCount =
+          typeof data.duplicate_count === "number"
+            ? data.duplicate_count
+            : (existing?.duplicate_count ?? 1) + 1;
+
+        const existingToast = state.toasts.find(
+          (toast) => toast.investigationId === investigationId,
+        );
+
+        return {
+          rows: state.rows.map((row) =>
+            row.investigation_id === investigationId
+              ? { ...row, duplicate_count: nextCount }
+              : row,
+          ),
+          totals: state.totals
+            ? {
+                ...state.totals,
+                duplicates_collapsed: state.totals.duplicates_collapsed + 1,
+              }
+            : state.totals,
+          toasts: existingToast
+            ? state.toasts.map((toast) =>
+                toast.id === existingToast.id
+                  ? { ...toast, count: toast.count + 1, createdAt: Date.now() }
+                  : toast,
+              )
+            : [
+                {
+                  id: `toast-${investigationId}`,
+                  investigationId,
+                  title: "Duplicate alert collapsed",
+                  detail: `${alertId} linked to the existing investigation`,
+                  count: 1,
+                  kind: "deduplicated" as const,
+                  createdAt: Date.now(),
+                },
+                ...state.toasts,
+              ],
+        };
+      });
+      void get().fetchTotals();
+      return;
+    }
+
+    if (
+      name === "worker_started" ||
+      name === "investigation_progress" ||
+      name === "investigation_completed" ||
+      name === "investigation_failed"
+    ) {
+      const investigationId = String(data.investigation_id);
+      const nextStatus: InvestigationStatus =
+        name === "worker_started" || name === "investigation_progress"
+          ? "running"
+          : name === "investigation_completed"
+            ? ((data.status as InvestigationStatus) ?? "completed")
+            : "failed";
+
+      set((state) => {
+        const updatedRows = state.rows.map((row) =>
+          row.investigation_id === investigationId
+            ? { ...row, status: nextStatus }
+            : row,
+        );
+        const previous = state.rows.find(
+          (row) => row.investigation_id === investigationId,
+        )?.status;
+        const wasInProgress =
+          previous === "queued" || previous === "running" || previous == null;
+        const totals = state.totals
+          ? {
+              ...state.totals,
+              in_progress:
+                wasInProgress && nextStatus !== "running"
+                  ? Math.max(0, state.totals.in_progress - 1)
+                  : state.totals.in_progress,
+              completed:
+                nextStatus === "completed"
+                  ? state.totals.completed + 1
+                  : state.totals.completed,
+              failed:
+                nextStatus === "failed"
+                  ? state.totals.failed + 1
+                  : state.totals.failed,
+            }
+          : state.totals;
+        return { rows: updatedRows, totals };
+      });
+    }
+  },
+
+  dismissToast(id) {
+    set((state) => ({ toasts: state.toasts.filter((toast) => toast.id !== id) }));
+  },
+
+  setStreamStatus(status) {
+    set({ streamStatus: status });
+  },
+
+  toggleRawActivity() {
+    set((state) => ({ rawActivity: !state.rawActivity }));
+  },
+
+  clearActivity() {
+    set({ activity: [] });
+  },
+}));

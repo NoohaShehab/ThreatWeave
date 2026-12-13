@@ -9,18 +9,38 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.events import router as events_router
+from app.api.v1.investigations import router as investigations_router
+from app.core.config import get_settings
+from app.core.db import (
+    apply_schema,
+    close_db_pool,
+    init_db_pool,
+    verify_schema,
+)
 from app.core.redis import close_redis, init_redis
+from app.modules.auth.router import router as auth_router
+from app.modules.users.repository import UserRepository
+from app.modules.users.router import router as users_router
+from app.modules.users.service import seed_initial_admin
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Initialize and cleanly tear down Redis and ARQ connection pools."""
+    """Initialise PostgreSQL (when configured), Redis, and the ARQ pool."""
+
+    settings = get_settings()
+    if settings.durable_enabled:
+        pool = await init_db_pool(settings.database_url)
+        await apply_schema(pool)
+        await verify_schema(pool)
+        await seed_initial_admin(UserRepository(pool), settings)
 
     await init_redis()
     try:
         yield
     finally:
         await close_redis()
+        await close_db_pool()
 
 
 app = FastAPI(
@@ -37,7 +57,10 @@ app.add_middleware(
 )
 
 api_v1_router = APIRouter(prefix="/api/v1")
+api_v1_router.include_router(auth_router)
+api_v1_router.include_router(users_router)
 api_v1_router.include_router(alerts_router)
+api_v1_router.include_router(investigations_router)
 api_v1_router.include_router(events_router)
 app.include_router(api_v1_router)
 
