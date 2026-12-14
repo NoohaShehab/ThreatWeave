@@ -1,0 +1,83 @@
+[
+  {
+    "rule_id": "N-01-debian",
+    "kibana_id": "1e4efec8-c0dc-4c08-af7c-77d757f3779e",
+    "name": "[N-01] TCP Vertical Port Scan (fs-srv-01)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-01-webserver",
+    "kibana_id": "3a9c0134-88ab-4433-a1f6-8eeb8ac5679d",
+    "name": "[N-01] TCP Vertical Port Scan (web-server)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-02-debian",
+    "kibana_id": "51b02265-3793-4a9f-9194-f61ad7c7b468",
+    "name": "[N-02] UDP Vertical Port Scan (fs-srv-01)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-02-webserver",
+    "kibana_id": "c2da1afe-c6ce-40cf-b719-c787ddf19bb5",
+    "name": "[N-02] UDP Vertical Port Scan (web-server)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-03-debian",
+    "kibana_id": "495a4828-aeb3-4e83-92b5-ec3dc309e435",
+    "name": "[N-03] Slow Port Scan (fs-srv-01)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-03-webserver",
+    "kibana_id": "dbbe7834-37da-4cb2-a242-8bcfa787b5a4",
+    "name": "[N-03] Slow Port Scan (web-server)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-04-horizontal",
+    "kibana_id": "c386f110-4130-4e53-ba61-c672919aa55c",
+    "name": "[N-04] Horizontal Port Scan Across Monitored Hosts",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-05-debian",
+    "kibana_id": "2b49dfd3-3bcd-4f55-9c4d-22c0bc179eba",
+    "name": "[N-05] Service Enumeration Activity (fs-srv-01)",
+    "index": null,
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  },
+  {
+    "rule_id": "N-05-webserver",
+    "kibana_id": "228eab5f-f341-4dba-92b6-969fa1e7543f",
+    "name": "[N-05] Service Enumeration Activity (web-server)",
+    "index": null,
+    "severity": "low",
+    "risk_score": 21,
+    "enabled": true
+  }
+]

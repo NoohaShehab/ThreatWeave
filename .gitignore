@@ -230,6 +230,15 @@ frontend/coverage/
 
 .vscode/
 .zed/
+.agents/
+.opencode/
+.specify/
+specs/
 hidden/
 AGENTS.md
 backend/reports/
+
+# SIEM Alert Forwarder runtime state & logs
+rules/catalog/forwarder_state.json
+rules/catalog/forwarder_sent.jsonl
+rules/catalog/forwarder_quarantine.jsonl

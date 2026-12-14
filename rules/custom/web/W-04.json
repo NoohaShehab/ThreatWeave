@@ -1,0 +1,43 @@
+{
+  "rule_id": "W-04",
+  "name": "[W-04] Suspicious SSRF Request & Outbound Zeek Correlation",
+  "type": "esql",
+  "language": "esql",
+  "description": "Detects HTTP requests carrying URL/SSRF parameter schemes, preserves originating src_ip, and correlates only SSRF-specific outbound Zeek connections (169.254.169.254) or OAST DNS lookups.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-10m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "FROM logs-webserver-default | WHERE @timestamp >= NOW() - 10 minutes | EVAL is_ssrf_http = CASE((log_source.keyword == \"apache_access\" OR log_source.keyword == \"modsecurity\") AND (url.original LIKE \"*http%3A%2F%2F*\" OR url.original LIKE \"*http://*\" OR url.original LIKE \"*file%3A%2F%2F*\" OR url.original LIKE \"*169.254.169.254*\" OR http.request.body.content LIKE \"*http%3A%2F%2F*\" OR http.request.body.content LIKE \"*169.254.169.254*\"), 1, 0), req_src_ip = CASE((log_source.keyword == \"apache_access\" OR log_source.keyword == \"modsecurity\") AND (url.original LIKE \"*http%3A%2F%2F*\" OR url.original LIKE \"*http://*\" OR url.original LIKE \"*file%3A%2F%2F*\" OR url.original LIKE \"*169.254.169.254*\" OR http.request.body.content LIKE \"*http%3A%2F%2F*\" OR http.request.body.content LIKE \"*169.254.169.254*\"), source.ip.keyword, null), is_correlated_zeek = CASE((event.dataset.keyword == \"zeek.connection\" AND source.ip.keyword IN (\"100.90.215.105\", \"192.168.100.130\", \"192.168.220.136\") AND destination.ip.keyword == \"169.254.169.254\") OR (event.dataset.keyword == \"zeek.dns\" AND source.ip.keyword IN (\"100.90.215.105\", \"192.168.100.130\", \"192.168.220.136\") AND (dns.question.name.keyword LIKE \"*.oastify.com\" OR dns.question.name.keyword LIKE \"*.interact.sh\" OR dns.question.name.keyword LIKE \"*.burpcollaborator.net\")), 1, 0) | STATS http_ssrf_hits = SUM(is_ssrf_http), outbound_zeek_hits = SUM(is_correlated_zeek), src_ip = MAX(req_src_ip) BY host.name | WHERE http_ssrf_hits >= 1 | EVAL ssrf_classification = CASE(outbound_zeek_hits >= 1, \"confirmed_ssrf_correlated\", \"unconfirmed_ssrf_attempt\")",
+  "tags": [
+    "catalog:W-04",
+    "correlation",
+    "custom",
+    "ssrf",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0001",
+        "name": "Initial Access",
+        "reference": "https://attack.mitre.org/tactics/TA0001"
+      },
+      "technique": [
+        {
+          "id": "T1190",
+          "name": "Exploit Public-Facing Application",
+          "reference": "https://attack.mitre.org/techniques/T1190",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,108 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-surface: #0b1220;
+  --color-surface-elevated: #111a2e;
+  --color-surface-raised: #16213a;
+  --color-line: #1f2b45;
+  --color-line-strong: #2c3b5c;
+  --color-ink: #e8eef9;
+  --color-ink-muted: #98a6c3;
+
+  --color-sev-critical: #fb7185;
+  --color-sev-high: #fb923c;
+  --color-sev-medium: #facc15;
+  --color-sev-low: #4ade80;
+  --color-sev-info: #60a5fa;
+
+  --color-accent: #22d3ee;
+  --color-accent-strong: #0891b2;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    background-color: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  ::selection {
+    background-color: color-mix(in oklab, var(--color-accent) 35%, transparent);
+  }
+}
+
+@layer components {
+  .soc-card {
+    background-color: var(--color-surface-elevated);
+    border: 1px solid var(--color-line);
+    border-radius: 0.875rem;
+  }
+
+  .soc-input {
+    width: 100%;
+    background-color: var(--color-surface);
+    border: 1px solid var(--color-line-strong);
+    border-radius: 0.625rem;
+    padding: 0.625rem 0.875rem;
+    color: var(--color-ink);
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 120ms ease;
+  }
+
+  .soc-input:focus {
+    border-color: var(--color-accent);
+  }
+
+  .soc-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    border-radius: 0.625rem;
+    padding: 0.625rem 1rem;
+    font-size: 0.875rem;
+    font-weight: 600;
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      opacity 120ms ease;
+    cursor: pointer;
+  }
+
+  .soc-button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+
+  .soc-button-primary {
+    background-color: var(--color-accent-strong);
+    color: #f0fdff;
+  }
+
+  .soc-button-primary:hover:not(:disabled) {
+    background-color: var(--color-accent);
+    color: #04222a;
+  }
+
+  .soc-button-ghost {
+    background-color: transparent;
+    border: 1px solid var(--color-line-strong);
+    color: var(--color-ink-muted);
+  }
+
+  .soc-button-ghost:hover:not(:disabled) {
+    color: var(--color-ink);
+    border-color: var(--color-accent);
+  }
+}

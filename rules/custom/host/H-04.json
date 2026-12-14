@@ -1,0 +1,43 @@
+{
+  "rule_id": "H-04",
+  "name": "[H-04] New User Account Creation (Cross-Host)",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects user account creation across Auditd and systemd/useradd logs on both fs-srv-01 and web-server.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-debian-default",
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "(auditd.log.record_type:ADD_USER OR (log.file.path:*audit.log AND message:(*type=ADD_USER* OR *\\/usr\\/sbin\\/useradd* OR *\\/usr\\/sbin\\/adduser*)) OR (log.syslog.appname:(useradd OR adduser) AND message:*new\\ user*))",
+  "tags": [
+    "catalog:H-04",
+    "custom",
+    "host",
+    "user-creation"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0003",
+        "name": "Persistence",
+        "reference": "https://attack.mitre.org/tactics/TA0003"
+      },
+      "technique": [
+        {
+          "id": "T1136",
+          "name": "Create Account",
+          "reference": "https://attack.mitre.org/techniques/T1136",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

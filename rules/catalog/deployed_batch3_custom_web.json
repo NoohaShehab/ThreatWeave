@@ -1,0 +1,73 @@
+[
+  {
+    "rule_id": "W-01",
+    "kibana_id": "37ab0e7e-b7f2-48a3-a37b-cd76da8f47aa",
+    "name": "[W-01] ModSecurity SQL Injection Detection (Body & CRS Rules)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-02",
+    "kibana_id": "da94a199-e695-4576-85f7-195bd80151da",
+    "name": "[W-02] ModSecurity Command Injection Detection",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "critical",
+    "risk_score": 99,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-03",
+    "kibana_id": "56fabfa6-b0b3-475c-9635-b9c37854936c",
+    "name": "[W-03] Web Path Traversal & LFI Exploitation (Apache + ModSecurity)",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-04",
+    "kibana_id": "b2ede0a4-0744-4cbf-a15e-ef3fd51a438d",
+    "name": "[W-04] Suspicious SSRF Request & Outbound Zeek Correlation",
+    "index": null,
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-05",
+    "kibana_id": "0c86dd35-e028-48f9-9207-1ba6953942e7",
+    "name": "[W-05] Suspicious Web File Upload via ModSecurity",
+    "index": [
+      "logs-webserver-default"
+    ],
+    "severity": "high",
+    "risk_score": 73,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-06",
+    "kibana_id": "83e55e46-9399-414e-aae2-938d611588dc",
+    "name": "[W-06] Web Application Login Brute Force (DVWA)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  },
+  {
+    "rule_id": "W-07",
+    "kibana_id": "abb76de1-c459-4e30-9151-a72523d3e57e",
+    "name": "[W-07] Web Directory & Path Enumeration (404 Burst)",
+    "index": null,
+    "severity": "medium",
+    "risk_score": 47,
+    "enabled": true
+  }
+]

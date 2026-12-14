@@ -1,0 +1,98 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-H-04] Modification of ld.so.preload (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "E.M. Anhaus (originally from Atomic Blue Detections, Tony Lambert), oscd.community"
+      ],
+      "description": "Identifies modification of ld.so.preload for shared object injection. This technique is used by attackers to load arbitrary code into processes.",
+      "ruleId": "4b3cb710-5e83-4715-8c45-8b2b5b3e5751",
+      "falsePositives": [
+        "Unknown"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 73,
+      "riskScoreMapping": [],
+      "severity": "high",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0004",
+            "reference": "https://attack.mitre.org/tactics/TA0004",
+            "name": "Privilege-Escalation"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1574",
+              "reference": "https://attack.mitre.org/techniques/T1574",
+              "name": "Hijack Execution Flow",
+              "subtechnique": [
+                {
+                  "id": "T1574.006",
+                  "reference": "https://attack.mitre.org/techniques/T1574/006",
+                  "name": "Dynamic Linker Hijacking"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1574.006/T1574.006.md",
+        "https://eqllib.readthedocs.io/en/latest/analytics/fd9b987a-1101-4ed3-bda6-a70300eaf57e.html"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 4b3cb710-5e83-4715-8c45-8b2b5b3e5751 | Catalog: SIG-H-04 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (auditd.log.record_type:PATH AND auditd.log.name:\\/etc\\/ld.so.preload)",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-H-04",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:4b3cb710-5e83-4715-8c45-8b2b5b3e5751"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-h-04-fs-srv-01-4b3cb710"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND (auditd.log.record_type:PATH AND auditd.log.name:\\/etc\\/ld.so.preload)",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "4b3cb710-5e83-4715-8c45-8b2b5b3e5751",
+  "catalog_id": "SIG-H-04",
+  "data_stream": "logs-debian-default"
+}

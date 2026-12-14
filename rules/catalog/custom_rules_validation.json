@@ -1,0 +1,534 @@
+[
+  {
+    "rule_id": "N-01-debian",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 6,
+    "sample_24h": [
+      [
+        17,
+        19,
+        "100.109.153.126",
+        "100.73.235.62",
+        "fs-srv-01"
+      ],
+      [
+        16,
+        240,
+        "192.168.100.1",
+        "192.168.100.129",
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-01-webserver",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 6,
+    "sample_24h": [
+      [
+        19,
+        210,
+        "100.109.153.126",
+        "100.90.215.105",
+        "web-server"
+      ],
+      [
+        16,
+        240,
+        "192.168.100.1",
+        "192.168.100.129",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-02-debian",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 2,
+    "sample_24h": [
+      [
+        8,
+        24,
+        "192.168.100.1",
+        "192.168.100.130",
+        "fs-srv-01"
+      ],
+      [
+        8,
+        24,
+        "192.168.100.1",
+        "192.168.100.129",
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-02-webserver",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 2,
+    "sample_24h": [
+      [
+        8,
+        24,
+        "192.168.100.1",
+        "192.168.100.130",
+        "web-server"
+      ],
+      [
+        8,
+        24,
+        "192.168.100.1",
+        "192.168.100.129",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-03-debian",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 6,
+    "sample_24h": [
+      [
+        21,
+        23,
+        "100.109.153.126",
+        "100.73.235.62",
+        "fs-srv-01"
+      ],
+      [
+        24,
+        264,
+        "192.168.100.1",
+        "192.168.100.129",
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-03-webserver",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 6,
+    "sample_24h": [
+      [
+        23,
+        214,
+        "100.109.153.126",
+        "100.90.215.105",
+        "web-server"
+      ],
+      [
+        24,
+        264,
+        "192.168.100.1",
+        "192.168.100.129",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-04-horizontal",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 26,
+    "sample_24h": [
+      [
+        2,
+        31,
+        "192.168.100.128",
+        80,
+        "fs-srv-01"
+      ],
+      [
+        2,
+        73,
+        "192.168.100.1",
+        22,
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "N-05-debian",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 0,
+    "sample_24h": [],
+    "error": null
+  },
+  {
+    "rule_id": "N-05-webserver",
+    "domain": "network",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 0,
+    "sample_24h": [],
+    "error": null
+  },
+  {
+    "rule_id": "W-01",
+    "domain": "web",
+    "type": "query",
+    "valid": true,
+    "total_hits": 9,
+    "per_ds": {
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 9,
+        "sample_ids": [
+          "AaJn0E4pRA2igbc_KmI0",
+          "AaJn0E4pRA2igbc_KmIr"
+        ]
+      }
+    }
+  },
+  {
+    "rule_id": "W-02",
+    "domain": "web",
+    "type": "query",
+    "valid": true,
+    "total_hits": 11,
+    "per_ds": {
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 11,
+        "sample_ids": [
+          "AaJoGk4pRA2igbcmmWah",
+          "AaJoGU4pRA2igbebmBrR"
+        ]
+      }
+    }
+  },
+  {
+    "rule_id": "W-03",
+    "domain": "web",
+    "type": "query",
+    "valid": true,
+    "total_hits": 12,
+    "per_ds": {
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 12,
+        "sample_ids": [
+          "AaJoGk4pRA2igbcmmWah",
+          "AaJoGU4pRA2igbebmBrR"
+        ]
+      }
+    }
+  },
+  {
+    "rule_id": "W-04",
+    "domain": "web",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        6,
+        0,
+        "100.109.153.126",
+        "web-server",
+        "unconfirmed_ssrf_attempt"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "W-05",
+    "domain": "web",
+    "type": "query",
+    "valid": true,
+    "total_hits": 4,
+    "per_ds": {
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 4,
+        "sample_ids": [
+          "AaJn0E4pRA2igbc_KmI2",
+          "AaJnu04pRA2igbfBAeBL"
+        ]
+      }
+    }
+  },
+  {
+    "rule_id": "W-06",
+    "domain": "web",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 2,
+    "sample_24h": [
+      [
+        10,
+        "192.168.100.128",
+        "/dvwa/login.php",
+        "web-server"
+      ],
+      [
+        30,
+        "100.109.153.126",
+        "/dvwa/login.php",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "W-07",
+    "domain": "web",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        16,
+        48,
+        "100.109.153.126",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "H-01-debian",
+    "domain": "host",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        18,
+        18,
+        "192.168.100.1",
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "H-01-webserver",
+    "domain": "host",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        20,
+        19,
+        "192.168.100.1",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "H-02-debian",
+    "domain": "host",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        4,
+        29,
+        "2026-12-10T01:36:52.083Z",
+        "2026-12-10T07:45:42.537Z",
+        "100.109.153.126",
+        "fs-srv-01"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "H-02-webserver",
+    "domain": "host",
+    "type": "esql",
+    "valid": true,
+    "rows_current_window": 0,
+    "rows_24h": 1,
+    "sample_24h": [
+      [
+        20,
+        33,
+        "2026-12-11T17:08:57.958Z",
+        "2026-12-11T19:18:13.542Z",
+        "192.168.100.1",
+        "web-server"
+      ]
+    ],
+    "error": null
+  },
+  {
+    "rule_id": "H-03",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 0,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-04",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 3,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 3,
+        "sample_ids": [
+          "AaJmKE4pRA2igbM2_rJJ",
+          "AaJmJ04pRA2igbPp9AxV"
+        ]
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-05",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 2,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 2,
+        "sample_ids": [
+          "AaJSMVZeCnwpnt3xaBms",
+          "AaJSMVZeCnwpnt3xaBml"
+        ]
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-06",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 0,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-07",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 0,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-08",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 0,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  },
+  {
+    "rule_id": "H-09",
+    "domain": "host",
+    "type": "query",
+    "valid": true,
+    "total_hits": 0,
+    "per_ds": {
+      "logs-debian-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      },
+      "logs-webserver-default": {
+        "valid": true,
+        "hits": 0,
+        "sample_ids": []
+      }
+    }
+  }
+]

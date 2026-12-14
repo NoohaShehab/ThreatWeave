@@ -1,0 +1,92 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-A-01] Suspicious OpenSSH Daemon Error (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Florian Roth (Nextron Systems)"
+      ],
+      "description": "Detects suspicious SSH / SSHD error messages that indicate a fatal or suspicious error that could be caused by exploiting attempts",
+      "ruleId": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+      "falsePositives": [
+        "Unknown"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0001",
+            "reference": "https://attack.mitre.org/tactics/TA0001",
+            "name": "Initial-Access"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1190",
+              "reference": "https://attack.mitre.org/techniques/T1190",
+              "name": "Exploit Public-Facing Application",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/openssh/openssh-portable/blob/c483a5c0fb8e8b8915fad85c5f6113386a4341ca/ssherr.c",
+        "https://github.com/ossec/ossec-hids/blob/1ecffb1b884607cb12e619f9ab3c04f530801083/etc/rules/sshd_rules.xml"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: e76b413a-83d0-4b94-8e4c-85db4a5b8bdc | Catalog: SIG-A-01 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND (*unexpected\\ internal\\ error* OR *unknown\\ or\\ unsupported\\ key\\ type* OR *invalid\\ certificate\\ signing\\ key* OR *invalid\\ elliptic\\ curve\\ value* OR *incorrect\\ signature* OR *error\\ in\\ libcrypto* OR *unexpected\\ bytes\\ remain\\ after\\ decoding* OR *fatal\\:\\ buffer_get_string\\:\\ bad\\ string* OR *Local\\:\\ crc32\\ compensation\\ attack* OR *bad\\ client\\ public\\ DH\\ value* OR *Corrupted\\ MAC\\ on\\ input*)",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-A-01",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:e76b413a-83d0-4b94-8e4c-85db4a5b8bdc"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-a-01-fs-srv-01-e76b413a"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "(log.syslog.appname:(sshd OR sshd\\-session)) AND (*unexpected\\ internal\\ error* OR *unknown\\ or\\ unsupported\\ key\\ type* OR *invalid\\ certificate\\ signing\\ key* OR *invalid\\ elliptic\\ curve\\ value* OR *incorrect\\ signature* OR *error\\ in\\ libcrypto* OR *unexpected\\ bytes\\ remain\\ after\\ decoding* OR *fatal\\:\\ buffer_get_string\\:\\ bad\\ string* OR *Local\\:\\ crc32\\ compensation\\ attack* OR *bad\\ client\\ public\\ DH\\ value* OR *Corrupted\\ MAC\\ on\\ input*)",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "e76b413a-83d0-4b94-8e4c-85db4a5b8bdc",
+  "catalog_id": "SIG-A-01",
+  "data_stream": "logs-debian-default"
+}

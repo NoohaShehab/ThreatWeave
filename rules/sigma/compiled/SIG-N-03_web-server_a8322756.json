@@ -1,0 +1,91 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-N-03] DNS TOR Proxies (web-server)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Saw Winn Naung , Azure-Sentinel"
+      ],
+      "description": "Identifies IPs performing DNS lookups associated with common Tor proxies.",
+      "ruleId": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+      "falsePositives": [
+        "Unknown"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0010",
+            "reference": "https://attack.mitre.org/tactics/TA0010",
+            "name": "Exfiltration"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1048",
+              "reference": "https://attack.mitre.org/techniques/T1048",
+              "name": "Exfiltration Over Alternative Protocol",
+              "subtechnique": []
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/Azure/Azure-Sentinel/blob/f99542b94afe0ad2f19a82cc08262e7ac8e1428e/Detections/ASimDNS/imDNS_TorProxies.yaml"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: a8322756-015c-42e7-afb1-436e85ed3ff5 | Catalog: SIG-N-03 | DataStream: logs-webserver-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-webserver-default"
+      ],
+      "query": "event.dataset.keyword:zeek.dns AND (dns.question.name.keyword:(*.hiddenservice.net OR *.onion.ca OR *.onion.cab OR *.onion.casa OR *.onion.city OR *.onion.direct OR *.onion.dog OR *.onion.glass OR *.onion.gq OR *.onion.guide OR *.onion.in.net OR *.onion.ink OR *.onion.it OR *.onion.link OR *.onion.lt OR *.onion.lu OR *.onion.ly OR *.onion.mn OR *.onion.network OR *.onion.nu OR *.onion.pet OR *.onion.plus OR *.onion.pt OR *.onion.pw OR *.onion.rip OR *.onion.sh OR *.onion.si OR *.onion.to OR *.onion.top OR *.onion.ws OR *.onion OR *.s1.tor\\-gateways.de OR *.s2.tor\\-gateways.de OR *.s3.tor\\-gateways.de OR *.s4.tor\\-gateways.de OR *.s5.tor\\-gateways.de OR *.t2w.pw OR *.tor2web.ae.org OR *.tor2web.blutmagie.de OR *.tor2web.com OR *.tor2web.fi OR *.tor2web.io OR *.tor2web.org OR *.tor2web.xyz OR *.torlink.co))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-N-03",
+      "ds:logs-webserver-default",
+      "sigma",
+      "sigma_uuid:a8322756-015c-42e7-afb1-436e85ed3ff5"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-n-03-web-server-a8322756"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "event.dataset.keyword:zeek.dns AND (dns.question.name.keyword:(*.hiddenservice.net OR *.onion.ca OR *.onion.cab OR *.onion.casa OR *.onion.city OR *.onion.direct OR *.onion.dog OR *.onion.glass OR *.onion.gq OR *.onion.guide OR *.onion.in.net OR *.onion.ink OR *.onion.it OR *.onion.link OR *.onion.lt OR *.onion.lu OR *.onion.ly OR *.onion.mn OR *.onion.network OR *.onion.nu OR *.onion.pet OR *.onion.plus OR *.onion.pt OR *.onion.pw OR *.onion.rip OR *.onion.sh OR *.onion.si OR *.onion.to OR *.onion.top OR *.onion.ws OR *.onion OR *.s1.tor\\-gateways.de OR *.s2.tor\\-gateways.de OR *.s3.tor\\-gateways.de OR *.s4.tor\\-gateways.de OR *.s5.tor\\-gateways.de OR *.t2w.pw OR *.tor2web.ae.org OR *.tor2web.blutmagie.de OR *.tor2web.com OR *.tor2web.fi OR *.tor2web.io OR *.tor2web.org OR *.tor2web.xyz OR *.torlink.co))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "a8322756-015c-42e7-afb1-436e85ed3ff5",
+  "catalog_id": "SIG-N-03",
+  "data_stream": "logs-webserver-default"
+}

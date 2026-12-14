@@ -1,0 +1,99 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-H-01] Creation Of An User Account (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Marie Euler, Pawel Mazur"
+      ],
+      "description": "Detects the creation of a new user account. Such accounts may be used for persistence that do not require persistent remote access tools to be deployed on the system.",
+      "ruleId": "759d0d51-bc99-4b5e-9add-8f5b2c8e7512",
+      "falsePositives": [
+        "Admin activity"
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0003",
+            "reference": "https://attack.mitre.org/tactics/TA0003",
+            "name": "Persistence"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1136",
+              "reference": "https://attack.mitre.org/techniques/T1136",
+              "name": "Create Account",
+              "subtechnique": [
+                {
+                  "id": "T1136.001",
+                  "reference": "https://attack.mitre.org/techniques/T1136/001",
+                  "name": "Local Account"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://access.redhat.com/documentation/en-us/red_hat_enterprise_linux/7/html/security_guide/sec-understanding_audit_log_files",
+        "https://access.redhat.com/articles/4409591#audit-record-types-2",
+        "https://www.youtube.com/watch?v=VmvY5SQm5-Y&ab_channel=M45C07"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 759d0d51-bc99-4b5e-9add-8f5b2c8e7512 | Catalog: SIG-H-01 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:SYSCALL AND auditd.log.exe:*\\/useradd) OR auditd.log.record_type:ADD_USER)",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-H-01",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:759d0d51-bc99-4b5e-9add-8f5b2c8e7512"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-h-01-fs-srv-01-759d0d51"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:SYSCALL AND auditd.log.exe:*\\/useradd) OR auditd.log.record_type:ADD_USER)",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "759d0d51-bc99-4b5e-9add-8f5b2c8e7512",
+  "catalog_id": "SIG-H-01",
+  "data_stream": "logs-debian-default"
+}

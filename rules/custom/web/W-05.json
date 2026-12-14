@@ -1,0 +1,43 @@
+{
+  "rule_id": "W-05",
+  "name": "[W-05] Suspicious Web File Upload via ModSecurity",
+  "type": "query",
+  "language": "lucene",
+  "description": "Detects suspicious multipart file upload attempts (executable/script filenames or CRS 933xxx/upload markers) on web-server.",
+  "enabled": true,
+  "severity": "high",
+  "risk_score": 73,
+  "index": [
+    "logs-webserver-default"
+  ],
+  "interval": "1m",
+  "from": "now-2m",
+  "to": "now",
+  "max_signals": 100,
+  "query": "log_source.keyword:modsecurity AND http.request.mime_type.keyword:*multipart* AND (modsecurity.rule_id.keyword:(933100 OR 933110 OR 933150 OR 933160 OR 933180) OR http.request.body.content:(*.php* OR *.phtml* OR *.sh* OR *application\\/x-php* OR *MODSEC_UPLOAD*))",
+  "tags": [
+    "catalog:W-05",
+    "custom",
+    "file-upload",
+    "modsecurity",
+    "web"
+  ],
+  "threat": [
+    {
+      "framework": "MITRE ATT&CK",
+      "tactic": {
+        "id": "TA0003",
+        "name": "Persistence",
+        "reference": "https://attack.mitre.org/tactics/TA0003"
+      },
+      "technique": [
+        {
+          "id": "T1190",
+          "name": "Exploit Public-Facing Application",
+          "reference": "https://attack.mitre.org/techniques/T1190",
+          "subtechnique": []
+        }
+      ]
+    }
+  ]
+}

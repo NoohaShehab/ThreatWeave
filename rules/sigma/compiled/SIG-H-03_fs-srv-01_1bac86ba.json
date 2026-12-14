@@ -1,0 +1,97 @@
+{
+  "kibana_rule": {
+    "name": "[SIG-H-03] Systemd Service Creation (fs-srv-01)",
+    "consumer": "siem",
+    "enabled": true,
+    "throttle": null,
+    "schedule": {
+      "interval": "1m"
+    },
+    "params": {
+      "author": [
+        "Pawel Mazur"
+      ],
+      "description": "Detects a creation of systemd services which could be used by adversaries to execute malicious code.",
+      "ruleId": "1bac86ba-41aa-4f62-9d6b-405eac99b485",
+      "falsePositives": [
+        "Admin work like legit service installs."
+      ],
+      "from": "now-2m",
+      "immutable": false,
+      "license": "DRL",
+      "outputIndex": "",
+      "maxSignals": 100,
+      "riskScore": 47,
+      "riskScoreMapping": [],
+      "severity": "medium",
+      "severityMapping": [],
+      "threat": [
+        {
+          "tactic": {
+            "id": "TA0004",
+            "reference": "https://attack.mitre.org/tactics/TA0004",
+            "name": "Privilege-Escalation"
+          },
+          "framework": "MITRE ATT&CK",
+          "technique": [
+            {
+              "id": "T1543",
+              "reference": "https://attack.mitre.org/techniques/T1543",
+              "name": "Create or Modify System Process",
+              "subtechnique": [
+                {
+                  "id": "T1543.002",
+                  "reference": "https://attack.mitre.org/techniques/T1543/002",
+                  "name": "Systemd Service"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "to": "now",
+      "references": [
+        "https://github.com/redcanaryco/atomic-red-team/blob/f339e7da7d05f6057fdfcdd3742bfcf365fee2a9/atomics/T1543.002/T1543.002.md"
+      ],
+      "version": 1,
+      "exceptionsList": [],
+      "relatedIntegrations": [],
+      "requiredFields": [],
+      "setup": "Sigma UUID: 1bac86ba-41aa-4f62-9d6b-405eac99b485 | Catalog: SIG-H-03 | DataStream: logs-debian-default",
+      "type": "query",
+      "language": "lucene",
+      "index": [
+        "logs-debian-default"
+      ],
+      "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:PATH AND auditd.log.nametype:CREATE) AND ((auditd.log.name:(\\/usr\\/lib\\/systemd\\/system\\/* OR \\/etc\\/systemd\\/system\\/*)) OR auditd.log.name:*\\/.config\\/systemd\\/user\\/*))",
+      "filters": []
+    },
+    "rule_type_id": "siem.queryRule",
+    "tags": [
+      "catalog:SIG-H-03",
+      "ds:logs-debian-default",
+      "sigma",
+      "sigma_uuid:1bac86ba-41aa-4f62-9d6b-405eac99b485"
+    ],
+    "notify_when": "onActiveAlert",
+    "actions": [],
+    "rule_id": "sig-h-03-fs-srv-01-1bac86ba"
+  },
+  "es_dsl": {
+    "query": {
+      "bool": {
+        "must": [
+          {
+            "query_string": {
+              "query": "log.file.path:\\/var\\/log\\/audit\\/audit.log AND ((auditd.log.record_type:PATH AND auditd.log.nametype:CREATE) AND ((auditd.log.name:(\\/usr\\/lib\\/systemd\\/system\\/* OR \\/etc\\/systemd\\/system\\/*)) OR auditd.log.name:*\\/.config\\/systemd\\/user\\/*))",
+              "analyze_wildcard": true
+            }
+          }
+        ]
+      }
+    }
+  },
+  "sigma_uuid": "1bac86ba-41aa-4f62-9d6b-405eac99b485",
+  "catalog_id": "SIG-H-03",
+  "data_stream": "logs-debian-default"
+}

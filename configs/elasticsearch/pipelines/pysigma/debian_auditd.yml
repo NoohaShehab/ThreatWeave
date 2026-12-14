@@ -1,0 +1,33 @@
+name: Filebeat Auditd Pipeline for logs-debian-default
+priority: 30
+transformations:
+  - id: auditd_fieldmap
+    type: field_name_mapping
+    mapping:
+      type: auditd.log.record_type
+      SYSCALL: auditd.log.syscall
+      exe: auditd.log.exe
+      comm: auditd.log.comm
+      name: auditd.log.name
+      nametype: auditd.log.nametype
+      unit: auditd.log.unit
+      key: auditd.log.key
+      euid: auditd.log.euid
+      uid: auditd.log.uid
+      auid: auditd.log.auid
+      a0: auditd.log.a0
+      a1: auditd.log.a1
+      a2: auditd.log.a2
+      a3: auditd.log.a3
+    rule_conditions:
+      - type: logsource
+        product: linux
+        service: auditd
+  - id: auditd_logsource_cond
+    type: add_condition
+    conditions:
+      log.file.path: /var/log/audit/audit.log
+    rule_conditions:
+      - type: logsource
+        product: linux
+        service: auditd
