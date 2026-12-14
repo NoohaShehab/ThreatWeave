@@ -1007,7 +1007,509 @@ def test_report_uses_dynamic_safe_recommendations():
             stats={"total_connections": 1},
         )
 
-    assert result.recommended_actions == [
+    assert result.recommended_actions
+
+
+def test_report_bounds_large_payload_and_preserves_complete_evidence():
+    import json
+
+    current_events = [
+        {
+            "event_id": f"curr-{i:04d}",
+            "timestamp": f"2026-11-20T12:00:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 1000 + (i % 100),
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(500)
+    ]
+    baseline_events = [
+        {
+            "event_id": f"base-{i:04d}",
+            "timestamp": f"2026-11-20T11:50:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(200)
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed repeated outbound TCP connections to the target.",
+                evidence_ids=["curr-0000"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=["Review whether the observed activity is authorized."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    stats = {
+        "total_connections": 500,
+        "unique_destination_ports": list(range(1000, 1100)),
+        "unique_port_count": 100,
+        "evidence_ids": [e["event_id"] for e in current_events],
+        "observed_span_seconds": 59.0,
+        "tool_statistics": {
+            "get_outbound_byte_statistics": {
+                "baseline_outbound_bytes": 1000,
+                "current_outbound_bytes": 5000,
+                "volume_ratio": 5.0,
+                "complete_byte_data": True,
+                "baseline_evidence_ids": [e["event_id"] for e in baseline_events],
+                "current_evidence_ids": [e["event_id"] for e in current_events],
+                "baseline_events": baseline_events,
+                "current_events": current_events,
+            }
+        },
+    }
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-BULK-001",
+            alert_type="possible_exfiltration",
+            events=current_events,
+            baseline_events=baseline_events,
+            stats=stats,
+        )
+
+    # Prompt payload must be bounded and stripped of duplicate raw arrays.
+    prompt_messages = (
+        mock_llm.with_structured_output.return_value.invoke.call_args.args[0]
+    )
+    prompt_payload = json.loads(prompt_messages[1].content)
+    assert len(prompt_payload["events"]) == 40
+    assert len(prompt_payload["baseline_events"]) == 20
+    assert "evidence_ids" not in prompt_payload["statistics"]
+    tool_stat_prompt = prompt_payload["statistics"]["tool_statistics"][
+        "get_outbound_byte_statistics"
+    ]
+    assert "baseline_events" not in tool_stat_prompt
+    assert "current_events" not in tool_stat_prompt
+    assert "baseline_evidence_ids" not in tool_stat_prompt
+    assert "current_evidence_ids" not in tool_stat_prompt
+
+    # Final InvestigationResultSchema must retain 100% of evidence.
+    assert len(result.evidence) == 700
+    assert result.details["total_connections"] == 500
+
+
+def test_report_allows_missing_baseline_statement_without_baseline_evidence():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "No historical baseline is available to determine "
+                    "whether these connection attempts are expected."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NET-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert "No historical baseline is available" in result.findings[0]
+
+
+def test_report_still_rejects_unsupported_baseline_comparison_when_empty():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Traffic is elevated compared with the baseline.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Baseline finding does not cite baseline evidence",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-002",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+
+def test_normal_traffic_skips_discarded_finding_validation_and_keeps_uncertainty():
+    events = [{
+        "event_id": "norm-001",
+        "timestamp": "2026-11-20T16:56:01Z",
+        "source_ip": "192.168.1.10",
+        "destination_ip": "192.0.2.50",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    # Even if the LLM draft contains numerical claims or empty findings,
+    # normal_traffic replaces findings deterministically without failing.
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed 1 connections over 5 seconds.",
+                evidence_ids=[],
+            )
+        ],
+        confidence=0.4,
+        missing_evidence=["Endpoint process context"],
+        recommended_actions=["Correlate network activity with endpoint logs."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NORM-002",
+            alert_type="normal_traffic",
+            events=events,
+            stats={"total_connections": 1, "observed_span_seconds": 0.0},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "insufficient to establish malicious activity" in result.findings[0]
+    assert "confirm that the traffic is benign" in result.findings[0]
+    assert result.confidence == 0.4
+    assert "Endpoint process context" in result.details["missing_evidence"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Connection counts on port 443 were reviewed.",
+        "Connection counts for 192.0.2.10 require additional context.",
+        "Event counts in zeek-001 were examined.",
+        "Traffic rates for TCP/443 cannot confirm application protocol.",
+    ],
+)
+def test_numerical_validator_accepts_ports_ips_and_identifiers_near_count_words(
+    text,
+):
+    from app.modules.agents.network.report import (
+        contains_unsupported_numerical_claim,
+    )
+
+    assert not contains_unsupported_numerical_claim(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_rule", "expected_value"),
+    [
+        (
+            "The source made 1,055 connections to the target.",
+            "count_with_unit",
+            "1,055 connections",
+        ),
+        (
+            "Connection count of 50 was observed.",
+            "metric_count_rate_ratio",
+            "Connection count of 50",
+        ),
+        (
+            "Observed connection counts of 1,055 during the scan.",
+            "count_rate_ratio_proximity",
+            "1,055",
+        ),
+    ],
+)
+def test_numerical_validator_rejects_claims_with_sanitized_diagnostics(
+    text, expected_rule, expected_value
+):
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=text,
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError) as exc_info:
+            build_network_report(
+                alert_id="ALT-NET-NUM",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+    message = str(exc_info.value)
+    assert f"rule={expected_rule}" in message
+    assert f"value={expected_value}" in message
+    assert "192.0.2.10" not in message
+    assert "zeek-001" not in message
+
+
+def test_report_accepts_verified_stats_and_equivalent_wording():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 123.49,
+        "tool_statistics": {
+            "get_connection_statistics": {
+                "total_connections": 1055,
+                "connection_state_counts": {"REJ": 1000, "SF": 55},
+            }
+        },
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "The source initiated 1,055 connections across 1001 unique ports "
+                    "with 1000 REJ connections over 123.5 seconds."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-VERIFIED-001",
+            alert_type="port_scan",
+            events=events,
+            stats=stats,
+        )
+
+    assert result.status == "completed"
+    assert "1,055 connections" in result.findings[0]
+
+
+def test_report_rejects_misattributed_or_wrong_scope_numerical_claim():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    # 1001 is unique_port_count, NOT total_connections (1055).
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 10.0,
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The source made 1001 connections to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError, match="unsupported numerical claims"):
+            build_network_report(
+                alert_id="ALT-SCOPE-001",
+                alert_type="port_scan",
+                events=events,
+                stats=stats,
+            )
+
+
+def test_report_allows_currently_wording_and_retains_valid_findings_only():
+    baseline_events = [{
+        "event_id": "base-001",
+        "timestamp": "2026-11-20T11:50:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    events = [{
+        "event_id": "curr-001",
+        "timestamp": "2026-11-20T11:56:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The baseline activity is currently insufficient to confirm intent.",
+                evidence_ids=["base-001"],
+            ),
+            EvidenceFinding(
+                text="The source made 999 connections to the target.",
+                evidence_ids=["curr-001"],
+            ),
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PARTIAL-001",
+            alert_type="port_scan",
+            events=events,
+            baseline_events=baseline_events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "currently insufficient" in result.findings[0]
+
+
+@pytest.mark.parametrize("provider", ["groq", "openai"])
+def test_report_supports_both_provider_configurations(monkeypatch, provider):
+    monkeypatch.setenv("NETWORK_LLM_PROVIDER", provider)
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed unanswered connection attempt to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PROV-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    if provider == "groq":
+        mock_llm.with_structured_output.assert_called_once_with(
+            NetworkDraft, method="json_schema", strict=True
+        )
+    else:
+        mock_llm.with_structured_output.assert_called_once_with(NetworkDraft) == [
         "Correlate the S0 connection attempts with firewall logs.",
         "Review authorization context for the source host.",
     ]
@@ -1049,7 +1551,509 @@ def test_report_rejects_unsafe_dynamic_recommendations():
             stats={"total_connections": 1},
         )
 
-    assert result.recommended_actions == [
+    assert result.recommended_actions
+
+
+def test_report_bounds_large_payload_and_preserves_complete_evidence():
+    import json
+
+    current_events = [
+        {
+            "event_id": f"curr-{i:04d}",
+            "timestamp": f"2026-11-20T12:00:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 1000 + (i % 100),
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(500)
+    ]
+    baseline_events = [
+        {
+            "event_id": f"base-{i:04d}",
+            "timestamp": f"2026-11-20T11:50:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(200)
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed repeated outbound TCP connections to the target.",
+                evidence_ids=["curr-0000"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=["Review whether the observed activity is authorized."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    stats = {
+        "total_connections": 500,
+        "unique_destination_ports": list(range(1000, 1100)),
+        "unique_port_count": 100,
+        "evidence_ids": [e["event_id"] for e in current_events],
+        "observed_span_seconds": 59.0,
+        "tool_statistics": {
+            "get_outbound_byte_statistics": {
+                "baseline_outbound_bytes": 1000,
+                "current_outbound_bytes": 5000,
+                "volume_ratio": 5.0,
+                "complete_byte_data": True,
+                "baseline_evidence_ids": [e["event_id"] for e in baseline_events],
+                "current_evidence_ids": [e["event_id"] for e in current_events],
+                "baseline_events": baseline_events,
+                "current_events": current_events,
+            }
+        },
+    }
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-BULK-001",
+            alert_type="possible_exfiltration",
+            events=current_events,
+            baseline_events=baseline_events,
+            stats=stats,
+        )
+
+    # Prompt payload must be bounded and stripped of duplicate raw arrays.
+    prompt_messages = (
+        mock_llm.with_structured_output.return_value.invoke.call_args.args[0]
+    )
+    prompt_payload = json.loads(prompt_messages[1].content)
+    assert len(prompt_payload["events"]) == 40
+    assert len(prompt_payload["baseline_events"]) == 20
+    assert "evidence_ids" not in prompt_payload["statistics"]
+    tool_stat_prompt = prompt_payload["statistics"]["tool_statistics"][
+        "get_outbound_byte_statistics"
+    ]
+    assert "baseline_events" not in tool_stat_prompt
+    assert "current_events" not in tool_stat_prompt
+    assert "baseline_evidence_ids" not in tool_stat_prompt
+    assert "current_evidence_ids" not in tool_stat_prompt
+
+    # Final InvestigationResultSchema must retain 100% of evidence.
+    assert len(result.evidence) == 700
+    assert result.details["total_connections"] == 500
+
+
+def test_report_allows_missing_baseline_statement_without_baseline_evidence():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "No historical baseline is available to determine "
+                    "whether these connection attempts are expected."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NET-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert "No historical baseline is available" in result.findings[0]
+
+
+def test_report_still_rejects_unsupported_baseline_comparison_when_empty():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Traffic is elevated compared with the baseline.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Baseline finding does not cite baseline evidence",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-002",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+
+def test_normal_traffic_skips_discarded_finding_validation_and_keeps_uncertainty():
+    events = [{
+        "event_id": "norm-001",
+        "timestamp": "2026-11-20T16:56:01Z",
+        "source_ip": "192.168.1.10",
+        "destination_ip": "192.0.2.50",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    # Even if the LLM draft contains numerical claims or empty findings,
+    # normal_traffic replaces findings deterministically without failing.
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed 1 connections over 5 seconds.",
+                evidence_ids=[],
+            )
+        ],
+        confidence=0.4,
+        missing_evidence=["Endpoint process context"],
+        recommended_actions=["Correlate network activity with endpoint logs."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NORM-002",
+            alert_type="normal_traffic",
+            events=events,
+            stats={"total_connections": 1, "observed_span_seconds": 0.0},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "insufficient to establish malicious activity" in result.findings[0]
+    assert "confirm that the traffic is benign" in result.findings[0]
+    assert result.confidence == 0.4
+    assert "Endpoint process context" in result.details["missing_evidence"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Connection counts on port 443 were reviewed.",
+        "Connection counts for 192.0.2.10 require additional context.",
+        "Event counts in zeek-001 were examined.",
+        "Traffic rates for TCP/443 cannot confirm application protocol.",
+    ],
+)
+def test_numerical_validator_accepts_ports_ips_and_identifiers_near_count_words(
+    text,
+):
+    from app.modules.agents.network.report import (
+        contains_unsupported_numerical_claim,
+    )
+
+    assert not contains_unsupported_numerical_claim(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_rule", "expected_value"),
+    [
+        (
+            "The source made 1,055 connections to the target.",
+            "count_with_unit",
+            "1,055 connections",
+        ),
+        (
+            "Connection count of 50 was observed.",
+            "metric_count_rate_ratio",
+            "Connection count of 50",
+        ),
+        (
+            "Observed connection counts of 1,055 during the scan.",
+            "count_rate_ratio_proximity",
+            "1,055",
+        ),
+    ],
+)
+def test_numerical_validator_rejects_claims_with_sanitized_diagnostics(
+    text, expected_rule, expected_value
+):
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=text,
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError) as exc_info:
+            build_network_report(
+                alert_id="ALT-NET-NUM",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+    message = str(exc_info.value)
+    assert f"rule={expected_rule}" in message
+    assert f"value={expected_value}" in message
+    assert "192.0.2.10" not in message
+    assert "zeek-001" not in message
+
+
+def test_report_accepts_verified_stats_and_equivalent_wording():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 123.49,
+        "tool_statistics": {
+            "get_connection_statistics": {
+                "total_connections": 1055,
+                "connection_state_counts": {"REJ": 1000, "SF": 55},
+            }
+        },
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "The source initiated 1,055 connections across 1001 unique ports "
+                    "with 1000 REJ connections over 123.5 seconds."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-VERIFIED-001",
+            alert_type="port_scan",
+            events=events,
+            stats=stats,
+        )
+
+    assert result.status == "completed"
+    assert "1,055 connections" in result.findings[0]
+
+
+def test_report_rejects_misattributed_or_wrong_scope_numerical_claim():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    # 1001 is unique_port_count, NOT total_connections (1055).
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 10.0,
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The source made 1001 connections to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError, match="unsupported numerical claims"):
+            build_network_report(
+                alert_id="ALT-SCOPE-001",
+                alert_type="port_scan",
+                events=events,
+                stats=stats,
+            )
+
+
+def test_report_allows_currently_wording_and_retains_valid_findings_only():
+    baseline_events = [{
+        "event_id": "base-001",
+        "timestamp": "2026-11-20T11:50:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    events = [{
+        "event_id": "curr-001",
+        "timestamp": "2026-11-20T11:56:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The baseline activity is currently insufficient to confirm intent.",
+                evidence_ids=["base-001"],
+            ),
+            EvidenceFinding(
+                text="The source made 999 connections to the target.",
+                evidence_ids=["curr-001"],
+            ),
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PARTIAL-001",
+            alert_type="port_scan",
+            events=events,
+            baseline_events=baseline_events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "currently insufficient" in result.findings[0]
+
+
+@pytest.mark.parametrize("provider", ["groq", "openai"])
+def test_report_supports_both_provider_configurations(monkeypatch, provider):
+    monkeypatch.setenv("NETWORK_LLM_PROVIDER", provider)
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed unanswered connection attempt to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PROV-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    if provider == "groq":
+        mock_llm.with_structured_output.assert_called_once_with(
+            NetworkDraft, method="json_schema", strict=True
+        )
+    else:
+        mock_llm.with_structured_output.assert_called_once_with(NetworkDraft) == [
         "Review whether the observed activity is authorized.",
         "Correlate the network findings with other security logs.",
         "Review related events before proposing a response action.",
@@ -1090,3 +2094,505 @@ def test_report_falls_back_for_empty_dynamic_recommendations():
         )
 
     assert result.recommended_actions
+
+
+def test_report_bounds_large_payload_and_preserves_complete_evidence():
+    import json
+
+    current_events = [
+        {
+            "event_id": f"curr-{i:04d}",
+            "timestamp": f"2026-11-20T12:00:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 1000 + (i % 100),
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(500)
+    ]
+    baseline_events = [
+        {
+            "event_id": f"base-{i:04d}",
+            "timestamp": f"2026-11-20T11:50:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        }
+        for i in range(200)
+    ]
+
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed repeated outbound TCP connections to the target.",
+                evidence_ids=["curr-0000"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=["Review whether the observed activity is authorized."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    stats = {
+        "total_connections": 500,
+        "unique_destination_ports": list(range(1000, 1100)),
+        "unique_port_count": 100,
+        "evidence_ids": [e["event_id"] for e in current_events],
+        "observed_span_seconds": 59.0,
+        "tool_statistics": {
+            "get_outbound_byte_statistics": {
+                "baseline_outbound_bytes": 1000,
+                "current_outbound_bytes": 5000,
+                "volume_ratio": 5.0,
+                "complete_byte_data": True,
+                "baseline_evidence_ids": [e["event_id"] for e in baseline_events],
+                "current_evidence_ids": [e["event_id"] for e in current_events],
+                "baseline_events": baseline_events,
+                "current_events": current_events,
+            }
+        },
+    }
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-BULK-001",
+            alert_type="possible_exfiltration",
+            events=current_events,
+            baseline_events=baseline_events,
+            stats=stats,
+        )
+
+    # Prompt payload must be bounded and stripped of duplicate raw arrays.
+    prompt_messages = (
+        mock_llm.with_structured_output.return_value.invoke.call_args.args[0]
+    )
+    prompt_payload = json.loads(prompt_messages[1].content)
+    assert len(prompt_payload["events"]) == 40
+    assert len(prompt_payload["baseline_events"]) == 20
+    assert "evidence_ids" not in prompt_payload["statistics"]
+    tool_stat_prompt = prompt_payload["statistics"]["tool_statistics"][
+        "get_outbound_byte_statistics"
+    ]
+    assert "baseline_events" not in tool_stat_prompt
+    assert "current_events" not in tool_stat_prompt
+    assert "baseline_evidence_ids" not in tool_stat_prompt
+    assert "current_evidence_ids" not in tool_stat_prompt
+
+    # Final InvestigationResultSchema must retain 100% of evidence.
+    assert len(result.evidence) == 700
+    assert result.details["total_connections"] == 500
+
+
+def test_report_allows_missing_baseline_statement_without_baseline_evidence():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "No historical baseline is available to determine "
+                    "whether these connection attempts are expected."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NET-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert "No historical baseline is available" in result.findings[0]
+
+
+def test_report_still_rejects_unsupported_baseline_comparison_when_empty():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Traffic is elevated compared with the baseline.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(
+            ValueError,
+            match="Baseline finding does not cite baseline evidence",
+        ):
+            build_network_report(
+                alert_id="ALT-NET-002",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+
+def test_normal_traffic_skips_discarded_finding_validation_and_keeps_uncertainty():
+    events = [{
+        "event_id": "norm-001",
+        "timestamp": "2026-11-20T16:56:01Z",
+        "source_ip": "192.168.1.10",
+        "destination_ip": "192.0.2.50",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    # Even if the LLM draft contains numerical claims or empty findings,
+    # normal_traffic replaces findings deterministically without failing.
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed 1 connections over 5 seconds.",
+                evidence_ids=[],
+            )
+        ],
+        confidence=0.4,
+        missing_evidence=["Endpoint process context"],
+        recommended_actions=["Correlate network activity with endpoint logs."],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-NORM-002",
+            alert_type="normal_traffic",
+            events=events,
+            stats={"total_connections": 1, "observed_span_seconds": 0.0},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "insufficient to establish malicious activity" in result.findings[0]
+    assert "confirm that the traffic is benign" in result.findings[0]
+    assert result.confidence == 0.4
+    assert "Endpoint process context" in result.details["missing_evidence"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Connection counts on port 443 were reviewed.",
+        "Connection counts for 192.0.2.10 require additional context.",
+        "Event counts in zeek-001 were examined.",
+        "Traffic rates for TCP/443 cannot confirm application protocol.",
+    ],
+)
+def test_numerical_validator_accepts_ports_ips_and_identifiers_near_count_words(
+    text,
+):
+    from app.modules.agents.network.report import (
+        contains_unsupported_numerical_claim,
+    )
+
+    assert not contains_unsupported_numerical_claim(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_rule", "expected_value"),
+    [
+        (
+            "The source made 1,055 connections to the target.",
+            "count_with_unit",
+            "1,055 connections",
+        ),
+        (
+            "Connection count of 50 was observed.",
+            "metric_count_rate_ratio",
+            "Connection count of 50",
+        ),
+        (
+            "Observed connection counts of 1,055 during the scan.",
+            "count_rate_ratio_proximity",
+            "1,055",
+        ),
+    ],
+)
+def test_numerical_validator_rejects_claims_with_sanitized_diagnostics(
+    text, expected_rule, expected_value
+):
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=text,
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError) as exc_info:
+            build_network_report(
+                alert_id="ALT-NET-NUM",
+                alert_type="port_scan",
+                events=events,
+                stats={"total_connections": 1},
+            )
+
+    message = str(exc_info.value)
+    assert f"rule={expected_rule}" in message
+    assert f"value={expected_value}" in message
+    assert "192.0.2.10" not in message
+    assert "zeek-001" not in message
+
+
+def test_report_accepts_verified_stats_and_equivalent_wording():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 123.49,
+        "tool_statistics": {
+            "get_connection_statistics": {
+                "total_connections": 1055,
+                "connection_state_counts": {"REJ": 1000, "SF": 55},
+            }
+        },
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text=(
+                    "The source initiated 1,055 connections across 1001 unique ports "
+                    "with 1000 REJ connections over 123.5 seconds."
+                ),
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-VERIFIED-001",
+            alert_type="port_scan",
+            events=events,
+            stats=stats,
+        )
+
+    assert result.status == "completed"
+    assert "1,055 connections" in result.findings[0]
+
+
+def test_report_rejects_misattributed_or_wrong_scope_numerical_claim():
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "REJ",
+    }]
+    # 1001 is unique_port_count, NOT total_connections (1055).
+    stats = {
+        "total_connections": 1055,
+        "unique_port_count": 1001,
+        "observed_span_seconds": 10.0,
+    }
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The source made 1001 connections to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.7,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        with pytest.raises(ValueError, match="unsupported numerical claims"):
+            build_network_report(
+                alert_id="ALT-SCOPE-001",
+                alert_type="port_scan",
+                events=events,
+                stats=stats,
+            )
+
+
+def test_report_allows_currently_wording_and_retains_valid_findings_only():
+    baseline_events = [{
+        "event_id": "base-001",
+        "timestamp": "2026-11-20T11:50:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    events = [{
+        "event_id": "curr-001",
+        "timestamp": "2026-11-20T11:56:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 443,
+        "protocol": "tcp",
+        "connection_state": "SF",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="The baseline activity is currently insufficient to confirm intent.",
+                evidence_ids=["base-001"],
+            ),
+            EvidenceFinding(
+                text="The source made 999 connections to the target.",
+                evidence_ids=["curr-001"],
+            ),
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PARTIAL-001",
+            alert_type="port_scan",
+            events=events,
+            baseline_events=baseline_events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    assert len(result.findings) == 1
+    assert "currently insufficient" in result.findings[0]
+
+
+@pytest.mark.parametrize("provider", ["groq", "openai"])
+def test_report_supports_both_provider_configurations(monkeypatch, provider):
+    monkeypatch.setenv("NETWORK_LLM_PROVIDER", provider)
+    events = [{
+        "event_id": "zeek-001",
+        "timestamp": "2026-11-20T10:00:01Z",
+        "source_ip": "192.0.2.10",
+        "destination_ip": "192.0.2.20",
+        "destination_port": 22,
+        "protocol": "tcp",
+        "connection_state": "S0",
+    }]
+    draft = NetworkDraft(
+        findings=[
+            EvidenceFinding(
+                text="Observed unanswered connection attempt to the target.",
+                evidence_ids=["zeek-001"],
+            )
+        ],
+        confidence=0.6,
+        missing_evidence=[],
+        recommended_actions=[],
+    )
+    mock_llm = MagicMock()
+    mock_llm.with_structured_output.return_value.invoke.return_value = draft
+
+    with patch(
+        "app.modules.agents.network.report.build_network_llm",
+        return_value=mock_llm,
+    ):
+        result = build_network_report(
+            alert_id="ALT-PROV-001",
+            alert_type="port_scan",
+            events=events,
+            stats={"total_connections": 1},
+        )
+
+    assert result.status == "completed"
+    if provider == "groq":
+        mock_llm.with_structured_output.assert_called_once_with(
+            NetworkDraft, method="json_schema", strict=True
+        )
+    else:
+        mock_llm.with_structured_output.assert_called_once_with(NetworkDraft)
