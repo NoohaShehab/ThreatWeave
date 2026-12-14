@@ -82,6 +82,9 @@ class CorrelatorLLMConfig(BaseModel):
     groq_model: str | None = None
     gemini_api_key: str | None = None
     gemini_model: str | None = None
+    packet_api_key: str | None = None
+    packet_model: str | None = None
+    packet_api_base: str | None = None
     timeout_seconds: float = Field(default=30.0, gt=0)
     max_retries: int = Field(default=1, ge=0, le=5)
 
@@ -107,6 +110,11 @@ class CorrelatorLLMConfig(BaseModel):
             or _clean_opt(os.getenv("CORRELATION_GEMINI_MODEL"))
             or ("gemini/gemini-2.5-flash" if gemini_key else None)
         )
+        packet_key = _clean_opt(os.getenv("PACKET_API_KEY_correlator"))
+        packet_model = _clean_opt(os.getenv("PACKET_LLM_MODEL")) or (
+            "DeepSeek-V4.1-Flash-1017" if packet_key else None
+        )
+        packet_base = _clean_opt(os.getenv("PACKET_API_BASE")) or "https://api.packet.ai/v1"
         timeout = (
             _read_float_env("correlator_LLM_TIMEOUT", 0.0)
             if os.getenv("correlator_LLM_TIMEOUT")
@@ -124,6 +132,9 @@ class CorrelatorLLMConfig(BaseModel):
             groq_model=groq_model,
             gemini_api_key=gemini_key,
             gemini_model=gemini_model,
+            packet_api_key=packet_key,
+            packet_model=packet_model,
+            packet_api_base=packet_base,
             timeout_seconds=timeout,
             max_retries=max_retries,
         )
@@ -141,7 +152,7 @@ class CorrelatorLLMRouterProtocol(Protocol):
         system_prompt: str,
         user_payload: dict[str, Any],
         schema_cls: type[SchemaT],
-    ) -> tuple[SchemaT | None, Literal["groq", "gemini"] | None, list[CorrelatorLLMProviderEvent]]:
+    ) -> tuple[SchemaT | None, Literal["groq", "gemini", "packet"] | None, list[CorrelatorLLMProviderEvent]]:
         ...
 
 
@@ -252,6 +263,29 @@ def _build_gemini_client(config: CorrelatorLLMConfig) -> Any:
     return ChatLiteLLM(**kwargs)
 
 
+def _normalize_packet_model(model: str) -> str:
+    cleaned = model.strip()
+    return cleaned if cleaned.startswith("openai/") else f"openai/{cleaned}"
+
+
+def _build_packet_client(config: CorrelatorLLMConfig) -> Any:
+    import litellm
+    from langchain_litellm import ChatLiteLLM
+
+    litellm.drop_params = True
+    assert config.packet_model is not None
+    kwargs: dict[str, Any] = {
+        "model": _normalize_packet_model(config.packet_model),
+        "temperature": 0,
+        "request_timeout": config.timeout_seconds,
+        "max_retries": 0,
+        "api_base": config.packet_api_base or "https://api.packet.ai/v1",
+    }
+    if config.packet_api_key:
+        kwargs["api_key"] = config.packet_api_key
+    return ChatLiteLLM(**kwargs)
+
+
 async def _invoke_structured_client(
     client: Any,
     messages: list[AnyMessage],
@@ -317,22 +351,25 @@ class CorrelatorLLMRouter:
         groq_client: Any | None = None,
         gemini_client: Any | None = None,
         litellm_client: Any | None = None,
+        packet_client: Any | None = None,
     ) -> None:
         self.config = config or CorrelatorLLMConfig.from_env()
         self._groq_client = groq_client
         self._gemini_client = gemini_client if gemini_client is not None else litellm_client
+        self._packet_client = packet_client
 
     def resolve_primary_tool_client(self) -> Any | None:
         """Return a client suitable for tool binding if configured."""
         clients = self.resolve_tool_clients()
         return clients[0][1] if clients else None
 
-    def resolve_tool_clients(self) -> list[tuple[Literal["groq", "gemini"], Any]]:
-        """Return ordered configured clients (Groq primary, Gemini fallback) for tool binding."""
-        clients: list[tuple[Literal["groq", "gemini"], Any]] = []
+    def resolve_tool_clients(self) -> list[tuple[Literal["groq", "gemini", "packet"], Any]]:
+        """Return ordered configured clients (Groq primary, Gemini secondary, Packet AI fallback) for tool binding."""
+        clients: list[tuple[Literal["groq", "gemini", "packet"], Any]] = []
         for provider, resolver in (
             ("groq", self._resolve_groq_safe),
             ("gemini", self._resolve_gemini_safe),
+            ("packet", self._resolve_packet_safe),
         ):
             try:
                 client = resolver()
@@ -356,6 +393,13 @@ class CorrelatorLLMRouter:
             return None
         return _build_gemini_client(self.config)
 
+    def _resolve_packet_safe(self) -> Any | None:
+        if self._packet_client is not None:
+            return self._packet_client
+        if not self.config.packet_api_key or not self.config.packet_model:
+            return None
+        return _build_packet_client(self.config)
+
     async def _attempt_provider(
         self,
         *,
@@ -376,7 +420,7 @@ class CorrelatorLLMRouter:
                 error_message=f"{provider} provider is not configured.",
             )
 
-        secrets = (self.config.groq_api_key, self.config.gemini_api_key)
+        secrets = (self.config.groq_api_key, self.config.gemini_api_key, self.config.packet_api_key)
         max_attempts = 1 + self.config.max_retries
         last_exc: Exception | None = None
 
@@ -419,7 +463,7 @@ class CorrelatorLLMRouter:
         schema_cls: type[SchemaT],
     ) -> tuple[
         SchemaT | None,
-        Literal["groq", "gemini"] | None,
+        Literal["groq", "gemini", "packet"] | None,
         list[CorrelatorLLMProviderEvent],
     ]:
         messages: list[AnyMessage] = [
@@ -437,6 +481,7 @@ class CorrelatorLLMRouter:
         for provider, resolver, secret in (
             ("groq", self._resolve_groq_safe, self.config.groq_api_key),
             ("gemini", self._resolve_gemini_safe, self.config.gemini_api_key),
+            ("packet", self._resolve_packet_safe, self.config.packet_api_key),
         ):
             try:
                 client = resolver()

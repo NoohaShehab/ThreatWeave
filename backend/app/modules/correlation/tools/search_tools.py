@@ -71,7 +71,6 @@ def _compact_finding_summary(f: NormalizedFinding) -> dict[str, Any]:
 def _compact_incident_summary(i: IncidentRecord) -> dict[str, Any]:
     return {
         "incident_id": i.incident_id,
-        "status": i.status,
         "severity": i.severity,
         "title": i.title,
         "first_observed_time": i.first_observed_time.isoformat() if i.first_observed_time else None,
@@ -126,7 +125,6 @@ def _compact_incident_detail(inc: IncidentRecord) -> dict[str, Any]:
     return {
         "incident_id": inc.incident_id,
         "title": inc.title,
-        "status": inc.status,
         "severity": inc.severity,
         "confidence": inc.confidence,
         "confidence_rationale": _truncate_str(inc.confidence_rationale, 400),
@@ -142,7 +140,6 @@ def _compact_incident_detail(inc: IncidentRecord) -> dict[str, Any]:
         "impact_assessment": _truncate_str(inc.impact_assessment, 500),
         "missing_information": inc.missing_information[:15],
         "rejected_candidates": inc.rejected_candidates[:15],
-        "related_closed_incident_ids": inc.related_closed_incident_ids[:20],
         "timeline": [
             {
                 "entry_id": t.entry_id,
@@ -274,7 +271,7 @@ class CorrelationSearchToolContext:
             if f.finding_id not in self.new_finding_ids:
                 self.retrieved_findings[f.finding_id] = f
         for inc in incidents:
-            if inc.status != "MERGED":
+            if inc.merged_into_incident_id is None:
                 self.retrieved_incidents[inc.incident_id] = inc
 
     def build_tools(self) -> list[BaseTool]:
@@ -494,7 +491,7 @@ class CorrelationSearchToolContext:
             incident = ctx.repository.get_incident(incident_id)
             if incident is None:
                 return json.dumps({"error": f"Incident {incident_id!r} not found."})
-            if incident.status == "MERGED":
+            if incident.merged_into_incident_id is not None:
                 return json.dumps(
                     {
                         "error": f"Incident {incident_id!r} has status MERGED and cannot be used as an active candidate."

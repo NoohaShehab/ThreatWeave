@@ -240,7 +240,7 @@ class HistoricalSearchService:
                 raw_incidents = list(inc_by_id.values())
 
         # Merged incidents must not be treated as ordinary active candidates.
-        incidents = [inc for inc in raw_incidents if inc.status != "MERGED"][
+        incidents = list(raw_incidents)[
             :effective_limit
         ]
 

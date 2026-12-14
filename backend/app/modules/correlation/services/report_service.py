@@ -40,7 +40,7 @@ def render_incident_markdown(
         "",
         "## 1. Executive Summary",
         f"- **What Happened:** {incident.summary}",
-        f"- **Incident Status:** `{incident.status}` | **Severity:** `{incident.severity}` | **Confidence:** `{incident.confidence:.2f}`",
+        f"- **Severity:** `{incident.severity}` | **Confidence:** `{incident.confidence:.2f}`",
     ]
     if incident.confidence_rationale:
         lines.append(f"- **Assessment Rationale:** {incident.confidence_rationale}")
@@ -65,12 +65,15 @@ def render_incident_markdown(
             f"- **Report Generated / Updated:** `{_fmt_dt(gen_ts)}`",
             f"- **Severity:** `{incident.severity}`",
             f"- **Confidence:** `{incident.confidence:.2f}`",
-            f"- **Incident Status:** `{incident.status}`",
         ]
     )
-    if incident.related_closed_incident_ids:
+    if getattr(incident, "merged_into_incident_id", None):
         lines.append(
-            f"- **Related Closed Incidents:** {', '.join(f'`{cid}`' for cid in incident.related_closed_incident_ids)}"
+            f"- **Merged Into Canonical Incident:** `{incident.merged_into_incident_id}`"
+        )
+    if getattr(incident, "merged_source_incident_ids", None):
+        lines.append(
+            f"- **Merged Source Incidents:** {', '.join(f'`{sid}`' for sid in incident.merged_source_incident_ids)}"
         )
 
     lines.extend(["", "## 3. Detection and Investigation Overview"])

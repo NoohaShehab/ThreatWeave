@@ -302,8 +302,7 @@ class MockFindingsRepository:
 
         matched: list[IncidentRecord] = []
         for inc in incidents:
-            if status_set and inc.status.upper() not in status_set:
-                continue
+            # Status filtering removed: incidents have no status field.
             inc_first = _to_utc(inc.first_observed_time) or _to_utc(inc.created_at)
             inc_last = _to_utc(inc.last_observed_time) or _to_utc(inc.updated_at)
             if start_utc is not None and inc_last is not None and inc_last < start_utc:
@@ -540,6 +539,28 @@ class MockFindingsRepository:
     ) -> MergeRecommendation:
         with self._lock:
             store = self._read_store()
+            store["merge_recommendations"][proposal.merge_id] = proposal.model_dump(
+                mode="json"
+            )
+            self._write_store(store)
+        return proposal
+
+    def get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
+        with self._lock:
+            store = self._read_store()
+            raw = store.get("merge_recommendations", {}).get(merge_id)
+            return MergeRecommendation.model_validate(raw) if raw is not None else None
+
+    def update_merge_recommendation(
+        self,
+        proposal: MergeRecommendation,
+    ) -> MergeRecommendation:
+        with self._lock:
+            store = self._read_store()
+            if proposal.merge_id not in store.get("merge_recommendations", {}):
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {proposal.merge_id!r} not found."
+                )
             store["merge_recommendations"][proposal.merge_id] = proposal.model_dump(
                 mode="json"
             )

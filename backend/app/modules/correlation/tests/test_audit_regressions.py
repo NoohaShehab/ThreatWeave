@@ -378,7 +378,6 @@ def test_validation_blocks_empty_converted_create_historical_reassignment_and_me
     inc_closed = IncidentRecord(
         incident_id="INC-0001",
         title="Closed",
-        status="CLOSED",
         summary="Closed",
         finding_ids=["FND-HIST-A"],
         alert_ids=["ALT-HA"],
@@ -386,7 +385,7 @@ def test_validation_blocks_empty_converted_create_historical_reassignment_and_me
     inc_merged = IncidentRecord(
         incident_id="INC-0002",
         title="Merged",
-        status="MERGED",
+        merged_into_incident_id="INC-0001",
         summary="Already merged",
         finding_ids=[],
         alert_ids=[],
@@ -533,7 +532,7 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
     merged_inc = IncidentRecord(
         incident_id="INC-0002",
         title="Merged Inc",
-        status="MERGED",
+        merged_into_incident_id="INC-0001",
         summary="Merged",
         finding_ids=[],
         alert_ids=[],
@@ -562,11 +561,7 @@ def test_persistence_service_preserves_unassigned_on_plan_failure_and_blocks_mul
             ValidatedIncidentPlan(
                 action="create_new",
                 existing_incident_id=None,
-                reopen_closed_incident=False,
-                reopen_reason=None,
-                related_closed_incident_ids=[],
                 title="Duplicate Multi",
-                status="OPEN",
                 severity="MEDIUM",
                 confidence=0.5,
                 confidence_rationale="",
@@ -605,11 +600,7 @@ def test_persistence_service_preserves_unassigned_on_plan_failure_and_blocks_mul
             ValidatedIncidentPlan(
                 action="create_new",
                 existing_incident_id=None,
-                reopen_closed_incident=False,
-                reopen_reason=None,
-                related_closed_incident_ids=[],
                 title="Will Fail",
-                status="OPEN",
                 severity="LOW",
                 confidence=0.5,
                 confidence_rationale="",

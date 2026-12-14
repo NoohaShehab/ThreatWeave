@@ -176,7 +176,7 @@ def test_scenario_i_existing_incident_reevaluated_preserving_prior_history(tmp_p
     c2 = correlate_orchestrator_output(orch2, deps, alert=make_alert(alert_id="ALT-I2", timestamp=t1))
 
     inc = c2.incidents[0]
-    assert inc.status == "OPEN"
+    assert not hasattr(inc, "status")
     assert inc.severity == "CRITICAL"
     assert inc.confidence == 0.94
     assert len(inc.confirmed_facts) == 2

@@ -131,6 +131,17 @@ class FindingsRepository(Protocol):
         """Persist a non-destructive incident merge recommendation."""
         ...
 
+    def get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
+        """Retrieve a merge recommendation by ID."""
+        ...
+
+    def update_merge_recommendation(
+        self,
+        proposal: MergeRecommendation,
+    ) -> MergeRecommendation:
+        """Update an existing merge recommendation."""
+        ...
+
     def update_incident_report_metadata(
         self,
         incident_id: str,

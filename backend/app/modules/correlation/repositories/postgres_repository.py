@@ -126,6 +126,15 @@ class PostgresFindingsRepository:
     ) -> MergeRecommendation:
         return self._not_implemented("save_merge_recommendation")
 
+    def get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
+        return self._not_implemented("get_merge_recommendation")
+
+    def update_merge_recommendation(
+        self,
+        proposal: MergeRecommendation,
+    ) -> MergeRecommendation:
+        return self._not_implemented("update_merge_recommendation")
+
     def update_incident_report_metadata(
         self,
         incident_id: str,

@@ -141,15 +141,10 @@ def update_incident_record(
         raise CorrelationRepositoryError(
             f"Cannot update incident: {incident_id!r} not found."
         )
-    if existing.status == "MERGED":
+    if existing.merged_into_incident_id is not None:
         raise CorrelationRepositoryError(
             f"Merged incident {incident_id!r} cannot be updated as an active incident."
         )
-    if existing.status == "CLOSED" and (not allow_reopen_closed or not reason.strip()):
-        raise CorrelationRepositoryError(
-            f"Closed incident {incident_id!r} cannot be updated without explicit reopen authorization and reason."
-        )
-
     raw_add_ids = list(additional_finding_ids or [])
     if len(set(raw_add_ids)) != len(raw_add_ids):
         raise CorrelationRepositoryError(
@@ -187,16 +182,6 @@ def update_incident_record(
     last_obs = max(obs_times) if obs_times else existing.last_observed_time
 
     audit_entries = list(existing.audit_history)
-    if existing.status == "CLOSED" and allow_reopen_closed:
-        audit_entries.append(
-            IncidentAuditEntry(
-                action="REOPENED",
-                reason=reason,
-                alert_ids=[f.alert_id for f in new_findings],
-                finding_ids=[f.finding_id for f in new_findings],
-                details={"previous_status": existing.status},
-            )
-        )
     audit_entries.append(
         IncidentAuditEntry(
             action="UPDATED",
@@ -215,11 +200,6 @@ def update_incident_record(
                 max(0.0, min(1.0, float(confidence)))
                 if confidence is not None
                 else existing.confidence
-            ),
-            "status": (
-                "OPEN"
-                if existing.status == "CLOSED" and allow_reopen_closed
-                else existing.status
             ),
             "finding_ids": merged_fids,
             "alert_ids": merged_alerts,
@@ -283,7 +263,7 @@ def save_relationship_assessment(
             raise CorrelationRepositoryError(
                 f"Unknown target_incident_id {target_incident_id!r}."
             )
-        if tgt_incident.status == "MERGED":
+        if tgt_incident.merged_into_incident_id is not None:
             raise CorrelationRepositoryError(
                 f"Target incident {target_incident_id!r} is MERGED."
             )
@@ -337,7 +317,7 @@ def save_recommended_action(
         raise CorrelationRepositoryError(
             f"Unknown incident_id {incident_id!r} for recommendation."
         )
-    if incident.status == "MERGED":
+    if incident.merged_into_incident_id is not None:
         raise CorrelationRepositoryError(
             f"Cannot attach recommendation to MERGED incident {incident_id!r}."
         )

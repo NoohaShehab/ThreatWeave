@@ -9,7 +9,6 @@ from pydantic import BaseModel, Field
 from app.modules.correlation.schemas.findings import NormalizedFinding
 from app.modules.correlation.schemas.incidents import (
     IncidentRecord,
-    IncidentStatus,
     SeverityLevel,
 )
 from app.modules.correlation.schemas.recommendations import ActionType
@@ -33,7 +32,7 @@ class CorrelatorLLMProviderEvent(BaseModel):
 
     stage: Literal["investigate", "correlate"]
     round_number: int = Field(default=0, ge=0)
-    provider: Literal["groq", "gemini"]
+    provider: Literal["groq", "gemini", "packet"]
     outcome: Literal["succeeded", "failed", "skipped"]
     error_category: str | None = None
     error_message: str | None = None
@@ -122,11 +121,7 @@ class DraftRecommendedAction(BaseModel):
 class DraftIncidentDecision(BaseModel):
     action: Literal["create_new", "update_existing"]
     existing_incident_id: str | None = None
-    reopen_closed_incident: bool = False
-    reopen_reason: str | None = None
-    related_closed_incident_ids: list[str] = Field(default_factory=list)
     title: str
-    status: IncidentStatus = "OPEN"
     severity: SeverityLevel = "MEDIUM"
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     confidence_rationale: str = ""

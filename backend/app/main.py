@@ -43,11 +43,14 @@ async def lifespan(_app: FastAPI):
         await close_db_pool()
 
 
+from app.modules.correlation.router import router as correlation_router
+
 app = FastAPI(
     title="ThreatWeave API",
     version="0.1.0",
     lifespan=lifespan,
 )
+app.include_router(correlation_router)
 
 app.add_middleware(
     CORSMiddleware,
