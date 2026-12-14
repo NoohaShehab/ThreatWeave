@@ -29,6 +29,9 @@ from langgraph.prebuilt import ToolNode
 from litellm.exceptions import BadRequestError
 from pydantic import BaseModel, Field, ValidationError
 
+from app.modules.agents.os_agent.es_repository import (
+    ElasticsearchOSLogRepository,
+)
 from app.modules.agents.os_agent.llm import (
     ainvoke_with_rate_limit_cooldown,
     build_os_llm_chain,
@@ -979,6 +982,43 @@ def _build_no_evidence_result(
     )
 
 
+_DEFAULT_OS_REPOSITORY: ElasticsearchOSLogRepository | None = None
+
+
+def build_default_os_repository() -> OSLogRepository:
+    """Select the OS telemetry backend from configuration.
+
+    ``OS_LOG_BACKEND=mock`` always uses the in-memory telemetry. When the
+    backend is unset but Elasticsearch is configured (``ES_URL`` and
+    ``ES_READONLY_API_KEY``), the live Elasticsearch repository is used.
+    ``OS_LOG_BACKEND=elasticsearch`` forces Elasticsearch even when the
+    environment partially configured.
+
+    The Elasticsearch repository is cached so a single client is shared for
+    the lifetime of the process.
+    """
+
+    backend = os.getenv("OS_LOG_BACKEND", "").strip().lower()
+
+    if backend == "mock":
+        return MockOSLogRepository(MOCK_OS_LOGS)
+
+    es_url = os.getenv("ES_URL", "").strip()
+    es_api_key = os.getenv("ES_READONLY_API_KEY", "").strip()
+
+    if backend == "elasticsearch" or (
+        not backend and es_url and es_api_key
+    ):
+        global _DEFAULT_OS_REPOSITORY
+
+        if _DEFAULT_OS_REPOSITORY is None:
+            _DEFAULT_OS_REPOSITORY = ElasticsearchOSLogRepository()
+
+        return _DEFAULT_OS_REPOSITORY
+
+    return MockOSLogRepository(MOCK_OS_LOGS)
+
+
 def _prepare_investigation(
     alert: AlertSchema,
     repository: OSLogRepository | None,
@@ -988,7 +1028,7 @@ def _prepare_investigation(
     scope = scope_from_alert(alert)
 
     if repository is None:
-        repository = MockOSLogRepository(MOCK_OS_LOGS)
+        repository = build_default_os_repository()
 
     tools = build_os_tools(
         repository,

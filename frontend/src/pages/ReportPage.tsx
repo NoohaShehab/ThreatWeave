@@ -24,6 +24,118 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+function pickText(value: unknown): string | null {
+  return typeof value === "string" && value.trim() ? value : null;
+}
+
+function formatTimestamp(value: string): string {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+  return parsed.toLocaleString(undefined, {
+    month: "short",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function formatTimeWindow(start: unknown, end: unknown): string {
+  const from = pickText(start);
+  const to = pickText(end);
+  if (!from && !to) {
+    return "—";
+  }
+  if (from && to) {
+    return `${formatTimestamp(from)} → ${formatTimestamp(to)}`;
+  }
+  return formatTimestamp(from ?? to ?? "");
+}
+
+function actionTitle(action: RecommendedAction, index: number): string {
+  if (typeof action === "string") {
+    return action;
+  }
+  const candidate =
+    pickText(action.title) ??
+    pickText(action.description) ??
+    pickText(action.text) ??
+    pickText(action.action);
+  return candidate ?? `Recommended action ${index + 1}`;
+}
+
+function SummaryOverview({
+  result,
+  reportStatus,
+}: {
+  result: Record<string, unknown>;
+  reportStatus: string;
+}) {
+  const details = isRecord(result.details) ? result.details : {};
+  const correction = isRecord(details.assessment_correction)
+    ? details.assessment_correction
+    : {};
+  const assessment =
+    pickText(correction.verified_assessment) ??
+    pickText(details.assessment) ??
+    pickText(details.llm_assessment) ??
+    "—";
+  const status = pickText(result.status) ?? reportStatus;
+  const agentId = pickText(result.agent_id) ?? "—";
+  const eventCount =
+    typeof details.event_count === "number"
+      ? String(details.event_count)
+      : "—";
+  const window = isRecord(details.time_window) ? details.time_window : {};
+  const missingEvidence = Array.isArray(details.missing_evidence)
+    ? details.missing_evidence.filter(
+        (item): item is string =>
+          typeof item === "string" && item.trim().length > 0,
+      )
+    : [];
+
+  const overview = [
+    { label: "Status", value: status },
+    { label: "Assessment", value: assessment },
+    { label: "Agent ID", value: agentId },
+    { label: "Event Count", value: eventCount },
+    { label: "Time Window", value: formatTimeWindow(window.start, window.end) },
+  ];
+
+  return (
+    <div className="space-y-3">
+      <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {overview.map((item) => (
+          <div
+            key={item.label}
+            className="rounded-lg border border-line bg-surface px-3 py-2.5"
+          >
+            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+              {item.label}
+            </dt>
+            <dd className="mt-1 break-words text-sm text-ink">{item.value}</dd>
+          </div>
+        ))}
+      </dl>
+      <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
+        <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+          Missing Evidence
+        </p>
+        {missingEvidence.length === 0 ? (
+          <p className="mt-1 text-sm text-ink-muted">None recorded.</p>
+        ) : (
+          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
+            {missingEvidence.map((item, index) => (
+              <li key={index}>{item}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function DetailList({ data }: { data: Record<string, unknown> }) {
   const entries = Object.entries(data);
   if (entries.length === 0) {
@@ -93,16 +205,20 @@ function ActionCard({
     (state) => state.decisions[`${investigationId}:${index}`],
   );
 
-  const title =
-    (typeof action.action === "string" && action.action) ||
-    (typeof action.description === "string" && action.description) ||
-    `Recommended action ${index + 1}`;
+  const title = actionTitle(action, index);
+  const rationale =
+    typeof action === "object" &&
+    action !== null &&
+    !Array.isArray(action) &&
+    typeof action.rationale === "string"
+      ? action.rationale
+      : null;
 
   return (
     <div className="rounded-lg border border-line bg-surface px-3 py-3">
       <p className="text-sm font-medium text-ink">{title}</p>
-      {typeof action.rationale === "string" && action.rationale && (
-        <p className="mt-1 text-xs text-ink-muted">{action.rationale}</p>
+      {rationale && (
+        <p className="mt-1 text-xs text-ink-muted">{rationale}</p>
       )}
       {decision && (
         <p
@@ -204,6 +320,14 @@ export function ReportPage() {
   const confidence =
     report.confidence === null ? "—" : `${Math.round(report.confidence * 100)}%`;
 
+  const summaryResults: Record<string, unknown>[] = Array.isArray(
+    report.results,
+  )
+    ? report.results.filter(isRecord)
+    : isRecord(report.results) && Object.keys(report.results).length > 0
+      ? [report.results]
+      : [];
+
   return (
     <div className="mx-auto w-full max-w-4xl space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -244,25 +368,18 @@ export function ReportPage() {
             Confidence {confidence}
           </span>
         </div>
-        {Array.isArray(report.results) && report.results.length > 0 ? (
-          <ul className="space-y-3">
-            {report.results.map((result, index) => (
-              <li
-                key={index}
-                className="rounded-lg border border-line bg-surface px-3 py-2.5"
-              >
-                {isRecord(result) ? (
-                  <DetailList data={result} />
-                ) : (
-                  <p className="text-sm text-ink">{renderValue(result)}</p>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : isRecord(report.results) && Object.keys(report.results).length > 0 ? (
-          <DetailList data={report.results} />
-        ) : (
+        {summaryResults.length === 0 ? (
           <p className="text-sm text-ink-muted">No summary was recorded.</p>
+        ) : (
+          <div className="space-y-4">
+            {summaryResults.map((result, index) => (
+              <SummaryOverview
+                key={index}
+                result={result}
+                reportStatus={report.status}
+              />
+            ))}
+          </div>
         )}
       </section>
 
@@ -384,6 +501,15 @@ export function ReportPage() {
           </ul>
         )}
       </CollapsibleSection>
+
+      <details className="soc-card overflow-hidden">
+        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ink">
+          Raw Telemetry
+        </summary>
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-line px-4 py-3 font-mono text-[11px] text-ink-muted">
+          {JSON.stringify(report.results, null, 2)}
+        </pre>
+      </details>
     </div>
   );
 }
