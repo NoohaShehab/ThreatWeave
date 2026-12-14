@@ -26,6 +26,14 @@ FIXTURE_DIR = (
     Path(__file__).parent / "fixtures" / "network"
 )
 
+@pytest.fixture(autouse=True)
+def isolate_network_settings(monkeypatch):
+    """Keep dummy investigations independent of local .env settings."""
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "4")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_CALLS", "12")
+
+
 def make_alert(
     alert_type="port_scan",
     target_ip="192.0.2.20",

@@ -522,3 +522,69 @@ def test_internal_lateral_statistics_excludes_unrelated_connections(tmp_path):
     assert result["unique_internal_destination_ips"] == ["192.168.1.20"]
     assert result["evidence_ids"] == ["valid-001"]
     assert result["destination_port_counts"] == {"445": 1, "3389": 0}
+
+
+@pytest.fixture
+def multi_network_tools(tmp_path):
+    import json
+
+    events = []
+    for event_id, destination, port, size in [
+        ("internal-lan", "192.168.1.20", 445, 9000),
+        ("internal-vpn", "100.109.153.126", 3389, 8000),
+        ("external", "203.0.113.50", 445, 1000),
+    ]:
+        events.append({
+            "event_id": event_id,
+            "timestamp": "2026-11-20T13:58:00Z",
+            "source_ip": "192.168.1.10",
+            "destination_ip": destination,
+            "destination_port": port,
+            "protocol": "tcp",
+            "connection_state": "SF",
+            "orig_bytes": size,
+        })
+    path = tmp_path / "multi_network.json"
+    path.write_text(json.dumps(events), encoding="utf-8")
+    return NetworkTools(DummyNetworkRepository(path))
+
+
+def test_outbound_bytes_excludes_multiple_internal_networks(multi_network_tools):
+    result = multi_network_tools.get_outbound_byte_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
+        internal_cidr="192.168.1.0/24, 100.64.0.0/10",
+    )
+    assert result["current_outbound_bytes"] == 1000
+    assert result["current_connection_count"] == 1
+    assert result["current_evidence_ids"] == ["external"]
+
+
+def test_lateral_statistics_includes_multiple_internal_networks(multi_network_tools):
+    result = multi_network_tools.get_internal_lateral_statistics(
+        source_ip="192.168.1.10",
+        alert_time=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
+        internal_cidr="192.168.1.0/24,100.64.0.0/10",
+    )
+    assert result["connection_count"] == 2
+    assert result["unique_internal_destination_count"] == 2
+    assert set(result["evidence_ids"]) == {"internal-lan", "internal-vpn"}
+
+
+@pytest.mark.parametrize("cidr", ["", "192.168.1.0/24,", "invalid-cidr"])
+def test_invalid_internal_network_configuration(multi_network_tools, cidr):
+    with pytest.raises(ValueError):
+        multi_network_tools.get_outbound_byte_statistics(
+            source_ip="192.168.1.10",
+            alert_time=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
+            internal_cidr=cidr,
+        )
+
+
+def test_external_source_rejected_with_multiple_networks(multi_network_tools):
+    with pytest.raises(ValueError, match="Source IP must belong"):
+        multi_network_tools.get_internal_lateral_statistics(
+            source_ip="203.0.113.50",
+            alert_time=datetime(2026, 11, 20, 14, 0, tzinfo=timezone.utc),
+            internal_cidr="192.168.1.0/24,100.64.0.0/10",
+        )
