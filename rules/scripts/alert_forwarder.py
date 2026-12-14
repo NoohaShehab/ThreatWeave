@@ -33,7 +33,7 @@ def _load_dotenv() -> None:
 
 _load_dotenv()
 
-DEFAULT_TARGET_URL = os.getenv("SIEM_ALERT_INGEST_URL", "http://100.119.107.99:8000/api/v1/alerts")
+DEFAULT_TARGET_URL = os.getenv("SIEM_ALERT_INGEST_URL", "http://100.119.107.99:8080/api/v1/alerts")
 DEFAULT_INTERVAL = float(os.getenv("SIEM_FORWARDER_INTERVAL_SECONDS", "5.0"))
 DEFAULT_STATE_FILE = os.path.join(ROOT, "catalog", "forwarder_state.json")
 DEFAULT_QUARANTINE_FILE = os.path.join(ROOT, "catalog", "forwarder_quarantine.jsonl")
