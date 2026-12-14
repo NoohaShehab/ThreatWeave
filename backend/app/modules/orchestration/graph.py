@@ -3,9 +3,14 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime
 import logging
 import operator
-from typing import Annotated, Any, TypedDict
+from typing import TYPE_CHECKING, Annotated, Any, TypedDict
+
+if TYPE_CHECKING:
+    from app.modules.correlation.schemas.reports import CorrelationResult
+    from app.modules.correlation.state import CorrelatorDependencies
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Send
 from app.modules.orchestration.adapters import ADAPTER_REGISTRY
@@ -551,4 +556,102 @@ def investigate_alert(
         return executor.submit(
             asyncio.run,
             ainvestigate_alert(alert, dependencies),
+        ).result()
+
+
+async def ainvestigate_and_correlate(
+    alert: AlertSchema,
+    orchestrator_dependencies: OrchestratorDependencies | None = None,
+    correlator_dependencies: CorrelatorDependencies | None = None,
+    *,
+    on_progress: ProgressCallback | None = None,
+    ingestion_time: datetime | None = None,
+) -> tuple[OrchestratorResult, CorrelationResult]:
+    """Run the full Orchestrator -> Correlator pipeline asynchronously."""
+    from app.modules.correlation.agent import acorrelate_orchestrator_output
+
+    orch_result = await ainvestigate_alert(
+        alert,
+        orchestrator_dependencies,
+        on_progress=on_progress,
+    )
+    await _emit_progress(
+        on_progress,
+        "correlating",
+        {
+            "alert_id": orch_result.alert_id,
+            "orchestrator_status": orch_result.status,
+        },
+    )
+    corr_result = await acorrelate_orchestrator_output(
+        orch_result,
+        correlator_dependencies,
+        alert=alert,
+        ingestion_time=ingestion_time,
+    )
+    await _emit_progress(
+        on_progress,
+        "correlation_completed",
+        {
+            "alert_id": orch_result.alert_id,
+            "correlation_status": corr_result.status,
+            "incident_ids": [inc.incident_id for inc in corr_result.incidents],
+        },
+    )
+    return orch_result, corr_result
+
+
+async def run_orchestrator_and_correlate(
+    alert: AlertSchema,
+    *,
+    orchestrator_dependencies: OrchestratorDependencies | None = None,
+    correlator_dependencies: CorrelatorDependencies | None = None,
+    on_progress: ProgressCallback | None = None,
+    ingestion_time: datetime | None = None,
+) -> dict[str, Any]:
+    """Official async pipeline entry point for Message Queue -> Orchestrator -> Correlator."""
+    orch_result, corr_result = await ainvestigate_and_correlate(
+        alert,
+        orchestrator_dependencies,
+        correlator_dependencies,
+        on_progress=on_progress,
+        ingestion_time=ingestion_time,
+    )
+    return {
+        "status": _EXTERNAL_STATUS_MAP[orch_result.status],
+        "report": orch_result.model_dump(mode="json"),
+        "correlation_status": corr_result.status.lower(),
+        "correlation": corr_result.model_dump(mode="json"),
+    }
+
+
+def investigate_and_correlate(
+    alert: AlertSchema,
+    orchestrator_dependencies: OrchestratorDependencies | None = None,
+    correlator_dependencies: CorrelatorDependencies | None = None,
+    *,
+    ingestion_time: datetime | None = None,
+) -> tuple[OrchestratorResult, CorrelationResult]:
+    """Synchronous entry point for the full Orchestrator -> Correlator pipeline."""
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(
+            ainvestigate_and_correlate(
+                alert,
+                orchestrator_dependencies,
+                correlator_dependencies,
+                ingestion_time=ingestion_time,
+            )
+        )
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        return executor.submit(
+            asyncio.run,
+            ainvestigate_and_correlate(
+                alert,
+                orchestrator_dependencies,
+                correlator_dependencies,
+                ingestion_time=ingestion_time,
+            ),
         ).result()

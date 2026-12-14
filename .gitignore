@@ -236,6 +236,7 @@ frontend/coverage/
 specs/
 hidden/
 AGENTS.md
+backend/reports/
 
 # SIEM Alert Forwarder runtime state & logs
 rules/catalog/forwarder_state.json

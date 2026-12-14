@@ -3,9 +3,12 @@
 from app.modules.orchestration.graph import (
     OrchestratorState,
     ainvestigate_alert,
+    ainvestigate_and_correlate,
     build_orchestrator_graph,
     investigate_alert,
+    investigate_and_correlate,
     run_orchestrator,
+    run_orchestrator_and_correlate,
 )
 from app.modules.orchestration.llm import (
     OrchestratorLLMConfig,
@@ -49,7 +52,10 @@ __all__ = [
     "RoutingPlanDraft",
     "StoppedStage",
     "ainvestigate_alert",
+    "ainvestigate_and_correlate",
     "build_orchestrator_graph",
     "investigate_alert",
+    "investigate_and_correlate",
     "run_orchestrator",
+    "run_orchestrator_and_correlate",
 ]
