@@ -159,7 +159,9 @@ def normalize_connection(
 class ElasticNetworkRepository(BaseNetworkRepository):
     """Read-only repository for real Zeek connection logs."""
 
-    MAX_RESULTS = 10_000
+    PAGE_SIZE = 1_000
+    MAX_RESULTS = 100_000
+    MAX_PAGES = 100
 
     def __init__(
         self,
@@ -181,30 +183,58 @@ class ElasticNetworkRepository(BaseNetworkRepository):
             destination_ip=destination_ip,
             start_time=start_time,
             end_time=end_time,
-            size=self.MAX_RESULTS,
+            size=self.PAGE_SIZE,
         )
 
         try:
-            response = self.client.search(query=query)
+            response = self.client.search_all(
+                query=query,
+                page_size=self.PAGE_SIZE,
+                max_results=self.MAX_RESULTS,
+                max_pages=self.MAX_PAGES,
+            )
 
         except ElasticsearchClientError as exc:
             raise NetworkRepositoryError(
                 f"Failed to retrieve network logs: {exc}"
             ) from exc
 
-        hits_data = response["hits"]
-        hits = hits_data["hits"]
+        if not isinstance(response, dict):
+            raise NetworkRepositoryError(
+                "Incomplete network search results. "
+                "Elasticsearch returned an invalid response."
+            )
+
+        hits_data = response.get("hits")
+        if not isinstance(hits_data, dict):
+            raise NetworkRepositoryError(
+                "Incomplete network search results. "
+                "Elasticsearch returned invalid hits."
+            )
+
+        hits = hits_data.get("hits")
+        if not isinstance(hits, list):
+            raise NetworkRepositoryError(
+                "Incomplete network search results. "
+                "Elasticsearch returned invalid hits."
+            )
+
         total = hits_data.get("total")
 
         # Never silently investigate incomplete results.
         if (
             not isinstance(total, dict)
             or total.get("relation") != "eq"
+            or isinstance(total.get("value"), bool)
+            or not isinstance(total.get("value"), int)
+            or total["value"] < 0
+            or total["value"] > self.MAX_RESULTS
             or total.get("value") != len(hits)
         ):
             raise NetworkRepositoryError(
                 "Incomplete network search results. "
-                "Pagination or a smaller time window is required."
+                "The result count is invalid, exceeded the safety limit, "
+                "or did not match the retrieved evidence."
             )
 
         normalized_logs = []
