@@ -29,6 +29,9 @@ from langgraph.prebuilt import ToolNode
 from litellm.exceptions import BadRequestError
 from pydantic import BaseModel, Field, ValidationError
 
+from app.modules.agents.os_agent.es_repository import (
+    ElasticsearchOSLogRepository,
+)
 from app.modules.agents.os_agent.llm import (
     ainvoke_with_rate_limit_cooldown,
     build_os_llm_chain,
@@ -235,6 +238,8 @@ class OSFinding(BaseModel):
     text: str = Field(
         description=(
             "Concise, evidence-grounded finding for a SOC analyst. "
+            "A complete sentence naming the account, host, timestamp, and "
+            "action. Never an ellipsis or placeholder such as '...'. "
             "Do not invent facts."
         )
     )
@@ -272,15 +277,18 @@ class OSDraft(BaseModel):
     )
     missing_evidence: list[str] = Field(
         description=(
-            "Specific evidence that is missing or incomplete. Empty only when "
-            "the investigation is fully supported."
+            "Specific evidence that is missing or incomplete, naming the log "
+            "source, host, field, and time range. Empty only when the "
+            "investigation is fully supported. Never a placeholder or '...'."
         )
     )
     recommended_actions: list[str] = Field(
         description=(
             "Investigation-specific SOC recommendations for human approval. "
-            "Never include raw shell commands or automatic remediation. When "
-            "telemetry is missing, name the data source and time range."
+            "Each entry is one concrete sentence; never a placeholder or "
+            "'...'. Never include raw shell commands or automatic "
+            "remediation. When telemetry is missing, name the data source "
+            "and time range."
         )
     )
 
@@ -769,7 +777,7 @@ def _sanitize_recommendations(
     for action in draft.recommended_actions:
         text = action.strip()
 
-        if not text:
+        if not text or _is_placeholder_text(text):
             continue
 
         if _contains_raw_command(text):
@@ -794,6 +802,45 @@ def _missing_telemetry_recommendation(
         f"{DEFAULT_POST_LOGIN_WINDOW_MINUTES} minutes, then rerun the "
         f"investigation."
     )
+
+
+_EVENT_ID_TAG_RE = re.compile(r"\[event_ids:[^\]]*\]", re.IGNORECASE)
+_PLACEHOLDER_ONLY_RE = re.compile(r"^[.\u2026\s]+$")
+_PLACEHOLDER_TOKENS = frozenset(
+    {
+        "n/a",
+        "na",
+        "none",
+        "todo",
+        "tbd",
+        "placeholder",
+        "null",
+        "nil",
+    }
+)
+
+
+def _is_placeholder_text(value: str) -> bool:
+    """Return True for empty or ellipsis/placeholder-only strings.
+
+    ``[event_ids: ...]`` tags are ignored so a finding that carries real
+    evidence references but only placeholder prose is still rejected.
+    """
+
+    text = value.strip()
+
+    if not text:
+        return True
+
+    without_tags = _EVENT_ID_TAG_RE.sub(" ", text).strip()
+
+    if not without_tags:
+        return True
+
+    if _PLACEHOLDER_ONLY_RE.match(without_tags):
+        return True
+
+    return without_tags.lower() in _PLACEHOLDER_TOKENS
 
 
 def _render_finding(finding: OSFinding) -> str:
@@ -822,6 +869,12 @@ def _validate_findings(
         if not finding.text.strip():
             raise ValueError(
                 "Investigation finding cannot be empty"
+            )
+
+        if _is_placeholder_text(finding.text):
+            raise ValueError(
+                "Investigation finding must be a concrete sentence, "
+                "not an ellipsis or placeholder"
             )
 
         if evidence and not finding.event_ids:
@@ -861,7 +914,7 @@ def _build_result(
     missing_evidence = list(dict.fromkeys(
         item.strip()
         for item in draft.missing_evidence
-        if item.strip()
+        if not _is_placeholder_text(item)
     ))
 
     if assessment == "inconclusive" and not missing_evidence:
@@ -979,6 +1032,43 @@ def _build_no_evidence_result(
     )
 
 
+_DEFAULT_OS_REPOSITORY: ElasticsearchOSLogRepository | None = None
+
+
+def build_default_os_repository() -> OSLogRepository:
+    """Select the OS telemetry backend from configuration.
+
+    ``OS_LOG_BACKEND=mock`` always uses the in-memory telemetry. When the
+    backend is unset but Elasticsearch is configured (``ES_URL`` and
+    ``ES_READONLY_API_KEY``), the live Elasticsearch repository is used.
+    ``OS_LOG_BACKEND=elasticsearch`` forces Elasticsearch even when the
+    environment partially configured.
+
+    The Elasticsearch repository is cached so a single client is shared for
+    the lifetime of the process.
+    """
+
+    backend = os.getenv("OS_LOG_BACKEND", "").strip().lower()
+
+    if backend == "mock":
+        return MockOSLogRepository(MOCK_OS_LOGS)
+
+    es_url = os.getenv("ES_URL", "").strip()
+    es_api_key = os.getenv("ES_READONLY_API_KEY", "").strip()
+
+    if backend == "elasticsearch" or (
+        not backend and es_url and es_api_key
+    ):
+        global _DEFAULT_OS_REPOSITORY
+
+        if _DEFAULT_OS_REPOSITORY is None:
+            _DEFAULT_OS_REPOSITORY = ElasticsearchOSLogRepository()
+
+        return _DEFAULT_OS_REPOSITORY
+
+    return MockOSLogRepository(MOCK_OS_LOGS)
+
+
 def _prepare_investigation(
     alert: AlertSchema,
     repository: OSLogRepository | None,
@@ -988,7 +1078,7 @@ def _prepare_investigation(
     scope = scope_from_alert(alert)
 
     if repository is None:
-        repository = MockOSLogRepository(MOCK_OS_LOGS)
+        repository = build_default_os_repository()
 
     tools = build_os_tools(
         repository,
@@ -1078,6 +1168,34 @@ _SYNTHESIS_FALLBACK_EXCEPTIONS = (
 )
 
 
+def _build_structured_runnables(models: list) -> list:
+    """Structured-output chain: strict JSON schema, then function calling.
+
+    Some OpenAI-compatible providers (e.g. Packet.ai DeepSeek) reject
+    ``method="json_schema"`` with ``BadRequestError``, so each model keeps a
+    function-calling runnable directly behind it for the retry loop.
+    """
+
+    runnables = []
+
+    for model in models:
+        runnables.append(
+            model.with_structured_output(
+                OSDraft,
+                method="json_schema",
+                strict=True,
+            )
+        )
+        runnables.append(
+            model.with_structured_output(
+                OSDraft,
+                method="function_calling",
+            )
+        )
+
+    return runnables
+
+
 def _build_os_graph(
     *,
     alert: AlertSchema,
@@ -1103,14 +1221,7 @@ def _build_os_graph(
         ]
 
     def _structured_models() -> list:
-        return [
-            model.with_structured_output(
-                OSDraft,
-                method="json_schema",
-                strict=True,
-            )
-            for model in models
-        ]
+        return _build_structured_runnables(models)
 
     def _normalize_tool_messages(result: dict) -> dict:
         return {

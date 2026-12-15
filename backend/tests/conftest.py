@@ -22,6 +22,12 @@ def auth_settings(monkeypatch):
     monkeypatch.setenv("ADMIN_FULL_NAME", "SOC Administrator")
     monkeypatch.setenv("LOGIN_MAX_ATTEMPTS", "10")
     monkeypatch.setenv("LOGIN_WINDOW_SECONDS", "60")
+    # Keep tests hermetic: never let the default repository builder reach a
+    # live Elasticsearch cluster because the developer's .env is configured.
+    monkeypatch.setenv("OS_LOG_BACKEND", "mock")
+    # Packet.ai settings in the developer's .env must not leak into tests.
+    monkeypatch.delenv("PACKET_API_BASE", raising=False)
+    monkeypatch.delenv("OS_API_KEY", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
