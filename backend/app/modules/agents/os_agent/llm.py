@@ -50,11 +50,17 @@ def _reasoning_effort(model_name: str) -> str | None:
     return None
 
 
-def _fallback_models(model_name: str) -> list[str]:
+def _fallback_models(
+    model_name: str,
+    *,
+    api_base_set: bool = False,
+) -> list[str]:
     """Return the fallback model chain for the configured model.
 
     ``OS_LLM_FALLBACK_MODELS`` is a comma-separated list. When it is unset,
     Groq models fall back to a separate Groq model with its own TPM budget.
+    Groq fallbacks are never used when a custom ``api_base`` is configured or
+    when the primary model is not a Groq model.
     """
 
     configured = os.getenv("OS_LLM_FALLBACK_MODELS")
@@ -65,10 +71,10 @@ def _fallback_models(model_name: str) -> list[str]:
             for candidate in configured.split(",")
             if candidate.strip()
         ]
-    elif model_name.lower().startswith("groq/"):
-        candidates = list(GROQ_FALLBACK_MODELS)
-    else:
+    elif api_base_set or not model_name.lower().startswith("groq/"):
         candidates = []
+    else:
+        candidates = list(GROQ_FALLBACK_MODELS)
 
     return [
         candidate
@@ -219,6 +225,20 @@ def build_os_llm(
     if not model_name:
         raise ValueError("OS_LLM_MODEL cannot be empty")
 
+    api_key = os.getenv("OS_API_KEY", "").strip() or None
+    api_base = (
+        os.getenv("PACKET_API_BASE", "").strip().rstrip("/") or None
+    )
+
+    if api_base is not None:
+        if api_key is None:
+            raise ValueError("OS_API_KEY is missing from .env")
+
+        # Route through LiteLLM's OpenAI-compatible provider while preserving
+        # the exact model casing (Packet.ai model IDs are case-sensitive).
+        if not model_name.lower().startswith("openai/"):
+            model_name = f"openai/{model_name}"
+
     if (
         model_name.lower().startswith("groq/")
         and not os.getenv("GROQ_API_KEY")
@@ -232,6 +252,14 @@ def build_os_llm(
     if reasoning_effort is not None:
         model_kwargs["reasoning_effort"] = reasoning_effort
 
+    connection_kwargs: dict[str, object] = {}
+
+    if api_key is not None:
+        connection_kwargs["api_key"] = api_key
+
+    if api_base is not None:
+        connection_kwargs["api_base"] = api_base
+
     effective_retries = 3 if max_retries is None else max_retries
 
     return ChatLiteLLM(
@@ -243,6 +271,7 @@ def build_os_llm(
             os.getenv("OS_LLM_TIMEOUT", "30")
         ),
         max_retries=effective_retries,
+        **connection_kwargs,
         **(
             {"model_kwargs": model_kwargs}
             if model_kwargs
@@ -264,8 +293,14 @@ def build_os_llm_chain() -> list[ChatLiteLLM]:
         "OS_LLM_MODEL",
         "groq/openai/gpt-oss-20b",
     ).strip()
+    api_base = (
+        os.getenv("PACKET_API_BASE", "").strip().rstrip("/") or None
+    )
     fallbacks = (
-        _fallback_models(configured_primary)
+        _fallback_models(
+            configured_primary,
+            api_base_set=api_base is not None,
+        )
         if configured_primary
         else []
     )
@@ -277,6 +312,9 @@ def build_os_llm_chain() -> list[ChatLiteLLM]:
         primary,
         *(
             build_os_llm(name, max_retries=chain_retries)
-            for name in _fallback_models(primary.model)
+            for name in _fallback_models(
+                primary.model,
+                api_base_set=api_base is not None,
+            )
         ),
     ]
