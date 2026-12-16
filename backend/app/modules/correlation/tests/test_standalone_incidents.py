@@ -1,5 +1,6 @@
 """Tests for Scenario A, B, and partial/empty Orchestrator standalone incidents."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -90,8 +91,8 @@ def test_first_alert_empty_repo_creates_standalone_incident(tmp_path: Path) -> N
     assert inc.alert_ids == ["ALT-FIRST-001"]
     assert inc.report.status == "GENERATED"
     assert Path(inc.report.path).exists()
-    assert deps.repository.get_incident("INC-0001") is not None
-    assert len(deps.repository.list_findings()) == 1
+    assert asyncio.run(deps.repository.get_incident("INC-0001")) is not None
+    assert len(asyncio.run(deps.repository.list_findings())) == 1
 
 
 def test_unrelated_second_alert_creates_separate_incident(tmp_path: Path) -> None:
@@ -160,7 +161,7 @@ def test_unrelated_second_alert_creates_separate_incident(tmp_path: Path) -> Non
 
     assert c1.created_incident_ids == ["INC-0001"]
     assert c2.created_incident_ids == ["INC-0002"]
-    assert len(deps.repository.list_incidents()) == 2
+    assert len(asyncio.run(deps.repository.list_incidents())) == 2
     assert Path(c1.incidents[0].report.path).name == "INC-0001.md"
     assert Path(c2.incidents[0].report.path).name == "INC-0002.md"
 
@@ -206,7 +207,7 @@ def test_orchestrator_with_no_results_is_preserved_not_discarded(tmp_path: Path)
     assert len(corr.unassigned_findings) == 1
     assert corr.unassigned_findings[0].alert_id == "ALT-EMPTY-001"
     assert any("PARTIAL" in w or "FAILED" in w for w in corr.warnings)
-    assert len(deps.repository.list_findings()) == 1
+    assert len(asyncio.run(deps.repository.list_findings())) == 1
 
 
 def test_partial_orchestrator_single_and_multi_agent_findings(tmp_path: Path) -> None:

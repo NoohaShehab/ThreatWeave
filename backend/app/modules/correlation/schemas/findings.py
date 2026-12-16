@@ -25,6 +25,10 @@ class EvidenceReference(BaseModel):
     timestamp: datetime | None = None
     summary: str = ""
     raw_ref: dict[str, Any] = Field(default_factory=dict)
+    # Provenance for follow-up investigations: the originating result that
+    # triggered this follow-up and the orchestrator round that produced it.
+    source_result_id: str | None = None
+    orchestrator_round: int | None = None
 
 
 class EntitySummary(BaseModel):
@@ -98,6 +102,11 @@ class CorrelatorInput(BaseModel):
     alert: AlertSchema | None = None
     ingestion_time: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     correlation_run_id: str | None = None
+    # Durable identity of the originating queue investigation (e.g. Worker
+    # investigation_id), when the caller supplies one. Traceability only:
+    # never invented here, and no separate database column is required
+    # because it is carried inside persisted finding/result JSON details.
+    investigation_id: str | None = None
 
     @field_validator("ingestion_time", mode="before")
     @classmethod
@@ -114,11 +123,16 @@ class CorrelatorInput(BaseModel):
         alert: AlertSchema | None = None,
         ingestion_time: datetime | None = None,
         correlation_run_id: str | None = None,
+        investigation_id: str | None = None,
     ) -> CorrelatorInput:
         """Accept either OrchestratorResult or run_orchestrator() dict envelope."""
+        envelope_investigation_id: str | None = None
         if isinstance(output, OrchestratorResult):
             orch_result = output
         elif isinstance(output, dict):
+            raw_inv = output.get("investigation_id")
+            if isinstance(raw_inv, str) and raw_inv.strip():
+                envelope_investigation_id = raw_inv.strip()
             if "report" in output and isinstance(output["report"], dict):
                 orch_result = OrchestratorResult.model_validate(output["report"])
             else:
@@ -137,12 +151,14 @@ class CorrelatorInput(BaseModel):
             alert=alert,
             ingestion_time=resolved_ingestion,
             correlation_run_id=correlation_run_id,
+            investigation_id=investigation_id or envelope_investigation_id,
         )
 
 
 class OrchestratorContextSummary(BaseModel):
     """Summary of Orchestrator execution metadata preserved for incident reporting."""
 
+    investigation_id: str | None = None
     alert_id: str
     status: OrchestratorStatus
     rounds_executed: int = 0
@@ -152,3 +168,6 @@ class OrchestratorContextSummary(BaseModel):
     stopped_at_stage: str | None = None
     outcomes: list[AgentExecutionRecord] = Field(default_factory=list)
     followup_decisions: list[FollowUpDecision] = Field(default_factory=list)
+    # Diagnostics for results rejected at the Correlator boundary (e.g.
+    # identity-mismatched payloads). Never silently discarded.
+    validation_warnings: list[str] = Field(default_factory=list)

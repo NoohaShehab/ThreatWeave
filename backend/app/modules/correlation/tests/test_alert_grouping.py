@@ -1,5 +1,6 @@
 """Tests for Scenarios C, D, E, J, and K (grouping, multi-group, closed, merges)."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -96,8 +97,8 @@ def test_related_alert_updates_existing_incident_without_duplicate(tmp_path: Pat
 
     assert c2.updated_incident_ids == ["INC-0001"]
     assert c2.created_incident_ids == []
-    assert len(deps.repository.list_incidents()) == 1
-    inc = deps.repository.get_incident("INC-0001")
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
+    inc = asyncio.run(deps.repository.get_incident("INC-0001"))
     assert inc is not None
     assert inc.severity == "CRITICAL"
     assert inc.confidence == 0.92
@@ -278,7 +279,7 @@ def test_closed_incident_not_auto_reopened_and_explicit_reopen_works(tmp_path: P
 
     c3 = correlate_orchestrator_output(orch3, deps, alert=make_alert(alert_id="ALT-J3", timestamp=t2))
     assert c3.updated_incident_ids == ["INC-0001"]
-    inc1 = deps.repository.get_incident("INC-0001")
+    inc1 = asyncio.run(deps.repository.get_incident("INC-0001"))
     assert inc1 is not None and not hasattr(inc1, "status")
 
 
@@ -344,6 +345,6 @@ def test_possible_incident_merge_proposal_non_destructive(tmp_path: Path) -> Non
     assert mrg.source_incident_ids == ["INC-0002"]
     assert mrg.status == "PENDING_REVIEW"
     # Both incidents preserved non-destructively
-    assert deps.repository.get_incident("INC-0001") is not None
-    assert deps.repository.get_incident("INC-0002") is not None
-    assert any(a.action == "MERGE_RECOMMENDED" for a in deps.repository.get_incident("INC-0001").audit_history)
+    assert asyncio.run(deps.repository.get_incident("INC-0001")) is not None
+    assert asyncio.run(deps.repository.get_incident("INC-0002")) is not None
+    assert any(a.action == "MERGE_RECOMMENDED" for a in asyncio.run(deps.repository.get_incident("INC-0001")).audit_history)

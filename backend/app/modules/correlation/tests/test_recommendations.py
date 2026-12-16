@@ -1,5 +1,6 @@
 """Tests for SOC recommended actions, approval workflow, and safety boundaries."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -88,42 +89,42 @@ def test_recommendations_always_pending_and_support_soc_approval_lifecycle(tmp_p
     block_act = inc.recommended_actions[0]
     review_act = inc.recommended_actions[1]
 
-    approved = svc.set_recommendation_approval(
+    approved = asyncio.run(svc.set_recommendation_approval(
         incident_id="INC-0001",
         action_id=block_act.action_id,
         approval_status="APPROVED",
         decided_by="analyst.sara",
         decision_reason="Verified malicious IP in lab perimeter.",
-    )
+    ))
     assert approved.approval_status == "APPROVED"
     assert approved.approved_by == "analyst.sara"
 
-    rejected = svc.set_recommendation_approval(
+    rejected = asyncio.run(svc.set_recommendation_approval(
         incident_id="INC-0001",
         action_id=review_act.action_id,
         approval_status="REJECTED",
         decided_by="analyst.sara",
         decision_reason="Already reviewed manually.",
-    )
+    ))
     assert rejected.approval_status == "REJECTED"
 
     # Invalid transition from REJECTED -> APPROVED must raise ValueError
     with pytest.raises(ValueError, match="Invalid approval status transition"):
-        svc.set_recommendation_approval(
+        asyncio.run(svc.set_recommendation_approval(
             incident_id="INC-0001",
             action_id=review_act.action_id,
             approval_status="APPROVED",
             decided_by="analyst.sara",
-        )
+        ))
 
     # Missing decided_by must raise ValueError
     with pytest.raises(ValueError, match="decided_by"):
-        svc.set_recommendation_approval(
+        asyncio.run(svc.set_recommendation_approval(
             incident_id="INC-0001",
             action_id=block_act.action_id,
             approval_status="EXECUTED",
             decided_by="  ",
-        )
+        ))
 
 
 def test_existing_soc_approval_preserved_when_incident_updated_later(tmp_path: Path) -> None:
@@ -190,12 +191,12 @@ def test_existing_soc_approval_preserved_when_incident_updated_later(tmp_path: P
     c1 = correlate_orchestrator_output(orch1, deps, alert=make_alert(alert_id="ALT-P1", timestamp=t0))
     act_id = c1.incidents[0].recommended_actions[0].action_id
 
-    IncidentPersistenceService(deps.repository).set_recommendation_approval(
+    asyncio.run(IncidentPersistenceService(deps.repository).set_recommendation_approval(
         incident_id="INC-0001",
         action_id=act_id,
         approval_status="APPROVED",
         decided_by="soc_lead",
-    )
+    ))
 
     c2 = correlate_orchestrator_output(orch2, deps, alert=make_alert(alert_id="ALT-P2", timestamp=t1))
     acts = c2.incidents[0].recommended_actions

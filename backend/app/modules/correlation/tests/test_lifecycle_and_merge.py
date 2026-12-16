@@ -1,5 +1,6 @@
 """Tests for Incident schema (no status) and Complete Merge Lifecycle."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timezone
 from pathlib import Path
@@ -62,11 +63,11 @@ def test_complete_merge_lifecycle_and_idempotency(tmp_path: Path) -> None:
     repo = MockFindingsRepository(file_path=tmp_path / "store.json")
     f1 = _make_finding("F-1", "A-1")
     f2 = _make_finding("F-2", "A-2")
-    repo.save_finding(f1)
-    repo.save_finding(f2)
+    asyncio.run(repo.save_finding(f1))
+    asyncio.run(repo.save_finding(f2))
 
-    repo.create_incident(_make_incident("INC-CANON", ["F-1"]))
-    repo.create_incident(_make_incident("INC-SRC", ["F-2"]))
+    asyncio.run(repo.create_incident(_make_incident("INC-CANON", ["F-1"])))
+    asyncio.run(repo.create_incident(_make_incident("INC-SRC", ["F-2"])))
 
     proposal = MergeRecommendation(
         merge_id="MERGE-1",
@@ -75,32 +76,32 @@ def test_complete_merge_lifecycle_and_idempotency(tmp_path: Path) -> None:
         status="PENDING_REVIEW",
         reasoning="Same attacker IP and session",
     )
-    repo.save_merge_recommendation(proposal)
+    asyncio.run(repo.save_merge_recommendation(proposal))
     svc = IncidentPersistenceService(repo)
 
     # Cannot execute before approval
     with pytest.raises(CorrelationRepositoryError, match="APPROVED"):
-        svc.execute_merge(merge_id="MERGE-1")
+        asyncio.run(svc.execute_merge(merge_id="MERGE-1"))
 
     # Approve and execute
-    approved = svc.approve_merge_recommendation(
+    approved = asyncio.run(svc.approve_merge_recommendation(
         merge_id="MERGE-1",
         approved_by="soc_lead",
         reason="Confirmed same campaign",
         execute=True,
-    )
+    ))
     assert approved.status == "EXECUTED"
 
-    canon_after = repo.get_incident("INC-CANON")
-    src_after = repo.get_incident("INC-SRC")
+    canon_after = asyncio.run(repo.get_incident("INC-CANON"))
+    src_after = asyncio.run(repo.get_incident("INC-SRC"))
     assert canon_after is not None and src_after is not None
     assert src_after.merged_into_incident_id == "INC-CANON"
     assert "INC-SRC" in canon_after.merged_source_incident_ids
     assert set(canon_after.finding_ids) == {"F-1", "F-2"}
-    assert repo.get_finding("F-2").incident_id == "INC-CANON"  # type: ignore[union-attr]
+    assert asyncio.run(repo.get_finding("F-2")).incident_id == "INC-CANON"  # type: ignore[union-attr]
 
     # Idempotent re-execution does not duplicate
-    canon_again = svc.execute_merge(merge_id="MERGE-1")
+    canon_again = asyncio.run(svc.execute_merge(merge_id="MERGE-1"))
     assert canon_again.finding_ids == canon_after.finding_ids
 
     # Report reflects merge relationship without status
@@ -111,55 +112,55 @@ def test_complete_merge_lifecycle_and_idempotency(tmp_path: Path) -> None:
 
 def test_merge_rejection_and_validation_guards(tmp_path: Path) -> None:
     repo = MockFindingsRepository(file_path=tmp_path / "store.json")
-    repo.create_incident(_make_incident("INC-1", ["F-1"]))
-    repo.create_incident(_make_incident("INC-2", ["F-2"]))
+    asyncio.run(repo.create_incident(_make_incident("INC-1", ["F-1"])))
+    asyncio.run(repo.create_incident(_make_incident("INC-2", ["F-2"])))
     svc = IncidentPersistenceService(repo)
 
     # Reject flow
-    repo.save_merge_recommendation(
+    asyncio.run(repo.save_merge_recommendation(
         MergeRecommendation(
             merge_id="MERGE-REJ",
             canonical_incident_id="INC-1",
             source_incident_ids=["INC-2"],
             reasoning="Weak link",
         )
-    )
-    rejected = svc.reject_merge_recommendation(
+    ))
+    rejected = asyncio.run(svc.reject_merge_recommendation(
         merge_id="MERGE-REJ",
         reason="Different threat actors",
         rejected_by="analyst1",
-    )
+    ))
     assert rejected.status == "REJECTED"
     with pytest.raises(CorrelationRepositoryError, match="APPROVED"):
-        svc.execute_merge(merge_id="MERGE-REJ")
+        asyncio.run(svc.execute_merge(merge_id="MERGE-REJ"))
 
     # Self-merge rejected
-    repo.save_merge_recommendation(
+    asyncio.run(repo.save_merge_recommendation(
         MergeRecommendation(
             merge_id="MERGE-SELF",
             canonical_incident_id="INC-1",
             source_incident_ids=["INC-1"],
             reasoning="Self",
         )
-    )
+    ))
     with pytest.raises(CorrelationRepositoryError, match="itself"):
-        svc.approve_merge_recommendation(merge_id="MERGE-SELF")
+        asyncio.run(svc.approve_merge_recommendation(merge_id="MERGE-SELF"))
 
 
 def test_fastapi_merge_endpoints_and_removed_lifecycle_routes(tmp_path: Path) -> None:
     repo = MockFindingsRepository(file_path=tmp_path / "api_store.json")
-    repo.save_finding(_make_finding("F-1"))
-    repo.save_finding(_make_finding("F-2"))
-    repo.create_incident(_make_incident("INC-1", ["F-1"]))
-    repo.create_incident(_make_incident("INC-2", ["F-2"]))
-    repo.save_merge_recommendation(
+    asyncio.run(repo.save_finding(_make_finding("F-1")))
+    asyncio.run(repo.save_finding(_make_finding("F-2")))
+    asyncio.run(repo.create_incident(_make_incident("INC-1", ["F-1"])))
+    asyncio.run(repo.create_incident(_make_incident("INC-2", ["F-2"])))
+    asyncio.run(repo.save_merge_recommendation(
         MergeRecommendation(
             merge_id="MERGE-API",
             canonical_incident_id="INC-1",
             source_incident_ids=["INC-2"],
             reasoning="Same campaign",
         )
-    )
+    ))
 
     app.dependency_overrides[get_findings_repository] = lambda: repo
     try:
@@ -176,6 +177,37 @@ def test_fastapi_merge_endpoints_and_removed_lifecycle_routes(tmp_path: Path) ->
         assert resp.json()["status"] == "EXECUTED"
     finally:
         app.dependency_overrides.clear()
+
+
+def test_merge_approval_without_execute_does_not_merge_by_default(tmp_path: Path) -> None:
+    """Approval alone (no explicit execute) must leave incidents unmerged."""
+    repo = MockFindingsRepository(file_path=tmp_path / "api_store2.json")
+    asyncio.run(repo.create_incident(_make_incident("INC-1", ["F-1"])))
+    asyncio.run(repo.create_incident(_make_incident("INC-2", ["F-2"])))
+    asyncio.run(repo.save_merge_recommendation(
+        MergeRecommendation(
+            merge_id="MERGE-API-2",
+            canonical_incident_id="INC-1",
+            source_incident_ids=["INC-2"],
+            reasoning="Same campaign",
+        )
+    ))
+
+    app.dependency_overrides[get_findings_repository] = lambda: repo
+    try:
+        client = TestClient(app)
+        resp = client.post(
+            "/correlation/merges/MERGE-API-2/approve",
+            json={"reason": "Approved only", "actor": "analyst_ui"},
+        )
+        assert resp.status_code == 200
+        assert resp.json()["status"] == "APPROVED"
+    finally:
+        app.dependency_overrides.clear()
+
+    src = asyncio.run(repo.get_incident("INC-2"))
+    assert src is not None
+    assert src.merged_into_incident_id is None
 
 
 def test_compact_incident_detail_without_status_or_closed_refs() -> None:

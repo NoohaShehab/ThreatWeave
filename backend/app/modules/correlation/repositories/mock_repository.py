@@ -1,6 +1,7 @@
 """JSON-backed mock implementation of FindingsRepository with atomic persistence."""
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 from datetime import datetime, timezone
@@ -12,7 +13,10 @@ from uuid import uuid4
 from pydantic import ValidationError
 
 from app.modules.correlation.repositories.base import (
+    ALLOWED_APPROVAL_TRANSITIONS,
     CorrelationRepositoryError,
+    finding_matches_entities,
+    merge_finding_resave,
 )
 from app.modules.correlation.schemas.findings import NormalizedFinding
 from app.modules.correlation.schemas.incidents import (
@@ -48,14 +52,7 @@ def _get_path_lock(file_path: Path) -> RLock:
             _PATH_LOCKS[resolved] = lock
         return lock
 
-_ALLOWED_APPROVAL_TRANSITIONS: dict[ApprovalStatus, set[ApprovalStatus]] = {
-    "PENDING_APPROVAL": {"APPROVED", "REJECTED", "CANCELLED"},
-    "APPROVED": {"EXECUTED", "FAILED", "CANCELLED"},
-    "REJECTED": set(),
-    "EXECUTED": set(),
-    "FAILED": {"APPROVED", "CANCELLED"},
-    "CANCELLED": set(),
-}
+_ALLOWED_APPROVAL_TRANSITIONS = ALLOWED_APPROVAL_TRANSITIONS
 
 
 def _to_utc(dt: datetime | None) -> datetime | None:
@@ -80,31 +77,6 @@ def _empty_store() -> dict[str, Any]:
     }
 
 
-def _finding_matches_entities(
-    finding: NormalizedFinding,
-    entities_lower: set[str],
-) -> bool:
-    if not entities_lower:
-        return True
-    haystack: set[str] = set()
-    for val in (
-        *finding.entities.source_ips,
-        *finding.entities.destination_ips,
-        *finding.entities.hosts,
-        *finding.entities.usernames,
-        *finding.entities.processes,
-        *finding.entities.urls,
-        *finding.entities.alert_types,
-    ):
-        if val:
-            haystack.add(val.strip().lower())
-    for port in finding.entities.ports:
-        haystack.add(str(port))
-    if finding.alert_id:
-        haystack.add(finding.alert_id.strip().lower())
-    return bool(haystack & entities_lower)
-
-
 def _incident_matches_entities(
     incident: IncidentRecord,
     findings_by_id: dict[str, NormalizedFinding],
@@ -114,7 +86,7 @@ def _incident_matches_entities(
         return True
     for fid in incident.finding_ids:
         finding = findings_by_id.get(fid)
-        if finding is not None and _finding_matches_entities(finding, entities_lower):
+        if finding is not None and finding_matches_entities(finding, entities_lower):
             return True
     blob = " ".join(
         [incident.title, incident.summary, *incident.alert_ids]
@@ -226,7 +198,7 @@ class MockFindingsRepository:
                 )
         return parsed
 
-    def search_previous_findings(
+    def _sync_search_previous_findings(
         self,
         *,
         start_time: datetime | None = None,
@@ -254,7 +226,7 @@ class MockFindingsRepository:
                 continue
             if end_utc is not None and ref_time is not None and ref_time > end_utc:
                 continue
-            if not _finding_matches_entities(finding, entities_lower):
+            if not finding_matches_entities(finding, entities_lower):
                 continue
             matched.append(finding)
 
@@ -264,7 +236,7 @@ class MockFindingsRepository:
         )
         return matched[: max(1, limit)]
 
-    def search_historical_findings(
+    def _sync_search_historical_findings(
         self,
         *,
         start_time: datetime | None = None,
@@ -272,14 +244,14 @@ class MockFindingsRepository:
         entities: list[str] | None = None,
         limit: int = 50,
     ) -> list[NormalizedFinding]:
-        return self.search_previous_findings(
+        return self._sync_search_previous_findings(
             start_time=start_time,
             end_time=end_time,
             entities=entities,
             limit=limit,
         )
 
-    def search_incidents(
+    def _sync_search_incidents(
         self,
         *,
         start_time: datetime | None = None,
@@ -319,7 +291,7 @@ class MockFindingsRepository:
         )
         return matched[: max(1, limit)]
 
-    def get_finding(self, finding_id: str) -> NormalizedFinding | None:
+    def _sync_get_finding(self, finding_id: str) -> NormalizedFinding | None:
         with self._lock:
             store = self._read_store()
             raw = store["findings"].get(finding_id)
@@ -333,7 +305,7 @@ class MockFindingsRepository:
                 )
                 return None
 
-    def get_incident(self, incident_id: str) -> IncidentRecord | None:
+    def _sync_get_incident(self, incident_id: str) -> IncidentRecord | None:
         with self._lock:
             store = self._read_store()
             raw = store["incidents"].get(incident_id)
@@ -347,7 +319,7 @@ class MockFindingsRepository:
                 )
                 return None
 
-    def get_evidence_details(
+    def _sync_get_evidence_details(
         self,
         *,
         finding_id: str | None = None,
@@ -372,6 +344,9 @@ class MockFindingsRepository:
                         "alert_id": finding.alert_id,
                         "agent_id": ref.agent_id,
                         "evidence_id": ref.evidence_id,
+                        "result_id": ref.result_id,
+                        "source_result_id": ref.source_result_id,
+                        "orchestrator_round": ref.orchestrator_round,
                         "timestamp": ref.timestamp.isoformat() if ref.timestamp else None,
                         "summary": ref.summary,
                         "raw_ref": ref.raw_ref,
@@ -379,14 +354,23 @@ class MockFindingsRepository:
                 )
         return results
 
-    def save_finding(self, finding: NormalizedFinding) -> NormalizedFinding:
+    def _sync_save_finding(self, finding: NormalizedFinding) -> NormalizedFinding:
         with self._lock:
             store = self._read_store()
-            store["findings"][finding.finding_id] = finding.model_dump(mode="json")
+            existing_raw = store["findings"].get(finding.finding_id)
+            merged = finding
+            if existing_raw is not None:
+                try:
+                    existing = NormalizedFinding.model_validate(existing_raw)
+                except (ValidationError, TypeError, ValueError):
+                    existing = None
+                if existing is not None:
+                    merged = merge_finding_resave(existing, finding)
+            store["findings"][merged.finding_id] = merged.model_dump(mode="json")
             self._write_store(store)
-        return finding
+        return merged
 
-    def allocate_incident_id(self) -> str:
+    def _sync_allocate_incident_id(self) -> str:
         with self._lock:
             store = self._read_store()
             seq = int(store.get("next_incident_seq", 1))
@@ -398,7 +382,7 @@ class MockFindingsRepository:
             self._write_store(store)
             return incident_id
 
-    def create_incident(self, incident: IncidentRecord) -> IncidentRecord:
+    def _sync_create_incident(self, incident: IncidentRecord) -> IncidentRecord:
         with self._lock:
             store = self._read_store()
             if incident.incident_id in store["incidents"]:
@@ -417,7 +401,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return incident
 
-    def update_incident(self, incident: IncidentRecord) -> IncidentRecord:
+    def _sync_update_incident(self, incident: IncidentRecord) -> IncidentRecord:
         with self._lock:
             store = self._read_store()
             if incident.incident_id not in store["incidents"]:
@@ -428,7 +412,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return incident
 
-    def save_relationship(
+    def _sync_save_relationship(
         self,
         relationship: RelationshipAssessment,
     ) -> RelationshipAssessment:
@@ -440,7 +424,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return relationship
 
-    def save_uncertain_relationship(
+    def _sync_save_uncertain_relationship(
         self,
         uncertain: UncertainRelationship,
     ) -> UncertainRelationship:
@@ -452,7 +436,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return uncertain
 
-    def save_recommendation(
+    def _sync_save_recommendation(
         self,
         recommendation: RecommendedAction,
     ) -> RecommendedAction:
@@ -464,7 +448,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return recommendation
 
-    def update_recommendation_approval(
+    def _sync_update_recommendation_approval(
         self,
         *,
         incident_id: str,
@@ -533,7 +517,7 @@ class MockFindingsRepository:
             self._write_store(store)
             return target_action
 
-    def save_merge_recommendation(
+    def _sync_save_merge_recommendation(
         self,
         proposal: MergeRecommendation,
     ) -> MergeRecommendation:
@@ -545,13 +529,13 @@ class MockFindingsRepository:
             self._write_store(store)
         return proposal
 
-    def get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
+    def _sync_get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
         with self._lock:
             store = self._read_store()
             raw = store.get("merge_recommendations", {}).get(merge_id)
             return MergeRecommendation.model_validate(raw) if raw is not None else None
 
-    def update_merge_recommendation(
+    def _sync_update_merge_recommendation(
         self,
         proposal: MergeRecommendation,
     ) -> MergeRecommendation:
@@ -567,7 +551,7 @@ class MockFindingsRepository:
             self._write_store(store)
         return proposal
 
-    def update_incident_report_metadata(
+    def _sync_update_incident_report_metadata(
         self,
         incident_id: str,
         report: ReportMetadata,
@@ -600,7 +584,7 @@ class MockFindingsRepository:
             self._write_store(store)
             return incident
 
-    def get_correlation_run(self, idempotency_key: str) -> CorrelationResult | None:
+    def _sync_get_correlation_run(self, idempotency_key: str) -> CorrelationResult | None:
         if not idempotency_key:
             return None
         with self._lock:
@@ -613,7 +597,7 @@ class MockFindingsRepository:
             except (ValidationError, TypeError, ValueError):
                 return None
 
-    def save_correlation_run(
+    def _sync_save_correlation_run(
         self,
         idempotency_key: str,
         result: CorrelationResult,
@@ -622,15 +606,98 @@ class MockFindingsRepository:
             return
         with self._lock:
             store = self._read_store()
+            existing_raw = store["correlation_runs"].get(idempotency_key)
+            if existing_raw is not None and result.status != "COMPLETED":
+                # Never overwrite a successful run with a PARTIAL/FAILED
+                # replay record (mirrors the PostgreSQL guard).
+                try:
+                    existing_status = CorrelationResult.model_validate(
+                        existing_raw
+                    ).status
+                except (ValidationError, TypeError, ValueError):
+                    existing_status = None
+                if existing_status == "COMPLETED":
+                    return
             store["correlation_runs"][idempotency_key] = result.model_dump(mode="json")
             self._write_store(store)
 
-    def list_findings(self) -> list[NormalizedFinding]:
+    def _sync_list_findings(self) -> list[NormalizedFinding]:
         with self._lock:
             store = self._read_store()
             return list(self._parse_findings_map(store["findings"]).values())
 
-    def list_incidents(self) -> list[IncidentRecord]:
+    def _sync_list_incidents(self) -> list[IncidentRecord]:
         with self._lock:
             store = self._read_store()
             return list(self._parse_incidents_map(store["incidents"]).values())
+
+    # ------------------------------------------------------------------
+    # Async protocol wrappers (sync implementations run in worker threads;
+    # the store lock keeps file writes atomic across threads).
+    # ------------------------------------------------------------------
+
+    async def search_previous_findings(self, **kwargs: Any) -> list[NormalizedFinding]:
+        return await asyncio.to_thread(self._sync_search_previous_findings, **kwargs)
+
+    async def search_historical_findings(self, **kwargs: Any) -> list[NormalizedFinding]:
+        return await asyncio.to_thread(self._sync_search_historical_findings, **kwargs)
+
+    async def search_incidents(self, **kwargs: Any) -> list[IncidentRecord]:
+        return await asyncio.to_thread(self._sync_search_incidents, **kwargs)
+
+    async def get_finding(self, finding_id: str) -> NormalizedFinding | None:
+        return await asyncio.to_thread(self._sync_get_finding, finding_id)
+
+    async def get_incident(self, incident_id: str) -> IncidentRecord | None:
+        return await asyncio.to_thread(self._sync_get_incident, incident_id)
+
+    async def get_evidence_details(self, **kwargs: Any) -> list[dict[str, Any]]:
+        return await asyncio.to_thread(self._sync_get_evidence_details, **kwargs)
+
+    async def save_finding(self, finding: NormalizedFinding) -> NormalizedFinding:
+        return await asyncio.to_thread(self._sync_save_finding, finding)
+
+    async def allocate_incident_id(self) -> str:
+        return await asyncio.to_thread(self._sync_allocate_incident_id)
+
+    async def create_incident(self, incident: IncidentRecord) -> IncidentRecord:
+        return await asyncio.to_thread(self._sync_create_incident, incident)
+
+    async def update_incident(self, incident: IncidentRecord) -> IncidentRecord:
+        return await asyncio.to_thread(self._sync_update_incident, incident)
+
+    async def save_relationship(self, relationship: RelationshipAssessment) -> RelationshipAssessment:
+        return await asyncio.to_thread(self._sync_save_relationship, relationship)
+
+    async def save_uncertain_relationship(self, uncertain: UncertainRelationship) -> UncertainRelationship:
+        return await asyncio.to_thread(self._sync_save_uncertain_relationship, uncertain)
+
+    async def save_recommendation(self, recommendation: RecommendedAction) -> RecommendedAction:
+        return await asyncio.to_thread(self._sync_save_recommendation, recommendation)
+
+    async def update_recommendation_approval(self, **kwargs: Any) -> RecommendedAction:
+        return await asyncio.to_thread(self._sync_update_recommendation_approval, **kwargs)
+
+    async def save_merge_recommendation(self, proposal: MergeRecommendation) -> MergeRecommendation:
+        return await asyncio.to_thread(self._sync_save_merge_recommendation, proposal)
+
+    async def get_merge_recommendation(self, merge_id: str) -> MergeRecommendation | None:
+        return await asyncio.to_thread(self._sync_get_merge_recommendation, merge_id)
+
+    async def update_merge_recommendation(self, proposal: MergeRecommendation) -> MergeRecommendation:
+        return await asyncio.to_thread(self._sync_update_merge_recommendation, proposal)
+
+    async def update_incident_report_metadata(self, incident_id: str, report: ReportMetadata) -> IncidentRecord:
+        return await asyncio.to_thread(self._sync_update_incident_report_metadata, incident_id, report)
+
+    async def get_correlation_run(self, idempotency_key: str) -> CorrelationResult | None:
+        return await asyncio.to_thread(self._sync_get_correlation_run, idempotency_key)
+
+    async def save_correlation_run(self, idempotency_key: str, result: CorrelationResult) -> None:
+        return await asyncio.to_thread(self._sync_save_correlation_run, idempotency_key, result)
+
+    async def list_findings(self) -> list[NormalizedFinding]:
+        return await asyncio.to_thread(self._sync_list_findings)
+
+    async def list_incidents(self) -> list[IncidentRecord]:
+        return await asyncio.to_thread(self._sync_list_incidents)

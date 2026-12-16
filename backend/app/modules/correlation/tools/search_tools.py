@@ -278,7 +278,7 @@ class CorrelationSearchToolContext:
         ctx = self
 
         @tool
-        def search_previous_findings(
+        async def search_previous_findings(
             entities: list[str] | None = None,
             limit: int = 20,
         ) -> str:
@@ -292,7 +292,7 @@ class CorrelationSearchToolContext:
                     }
                 )
             bounded_limit = min(max(1, limit), ctx.search_service.config.search_limit)
-            findings, incidents, record = ctx.search_service.execute_previous_search(
+            findings, incidents, record = await ctx.search_service.execute_previous_search(
                 anchor_time=ctx.anchor_time,
                 justification="Tool default-window candidate search",
                 entities=entities,
@@ -323,7 +323,7 @@ class CorrelationSearchToolContext:
             )
 
         @tool
-        def search_historical_findings(
+        async def search_historical_findings(
             lookback_hours: float,
             justification: str,
             entities: list[str] | None = None,
@@ -344,7 +344,7 @@ class CorrelationSearchToolContext:
                     }
                 )
             requested_seconds = max(1, int(lookback_hours * 3600))
-            findings, incidents, record = ctx.search_service.execute_search(
+            findings, incidents, record = await ctx.search_service.execute_search(
                 round_number=ctx.search_rounds_used,
                 anchor_time=ctx.anchor_time,
                 justification=justification.strip(),
@@ -374,7 +374,7 @@ class CorrelationSearchToolContext:
             )
 
         @tool
-        def get_finding_details(finding_id: str) -> str:
+        async def get_finding_details(finding_id: str) -> str:
             """Retrieve bounded details for an authorized candidate or current finding ID."""
             if err := ctx._record_tool_call("get_finding_details"):
                 return err
@@ -384,11 +384,11 @@ class CorrelationSearchToolContext:
                         "error": f"Finding {finding_id!r} is not in authorized candidate or current findings."
                     }
                 )
-            finding = (
-                ctx.new_findings_by_id.get(finding_id)
-                or ctx.repository.get_finding(finding_id)
-                or ctx.retrieved_findings.get(finding_id)
-            )
+            finding = ctx.new_findings_by_id.get(finding_id)
+            if finding is None:
+                finding = await ctx.repository.get_finding(finding_id)
+            if finding is None:
+                finding = ctx.retrieved_findings.get(finding_id)
             if finding is None:
                 return json.dumps({"error": f"Finding {finding_id!r} not found."})
             if finding.finding_id not in ctx.new_finding_ids:
@@ -396,7 +396,7 @@ class CorrelationSearchToolContext:
             return _bound_json(_compact_finding_detail(finding))
 
         @tool
-        def get_evidence_details(
+        async def get_evidence_details(
             finding_id: str | None = None,
             evidence_id: str | None = None,
         ) -> str:
@@ -416,7 +416,7 @@ class CorrelationSearchToolContext:
                     }
                 )
 
-            items = ctx.repository.get_evidence_details(
+            items = await ctx.repository.get_evidence_details(
                 finding_id=finding_id, evidence_id=evidence_id
             )
             filtered: list[dict[str, Any]] = []
@@ -478,7 +478,7 @@ class CorrelationSearchToolContext:
             return _bound_json({"evidence": filtered[:_MAX_EVIDENCE_ITEMS]})
 
         @tool
-        def get_incident_details(incident_id: str) -> str:
+        async def get_incident_details(incident_id: str) -> str:
             """Retrieve bounded details for an authorized candidate incident."""
             if err := ctx._record_tool_call("get_incident_details"):
                 return err
@@ -488,7 +488,7 @@ class CorrelationSearchToolContext:
                         "error": f"Incident {incident_id!r} is not in authorized candidate incidents."
                     }
                 )
-            incident = ctx.repository.get_incident(incident_id)
+            incident = await ctx.repository.get_incident(incident_id)
             if incident is None:
                 return json.dumps({"error": f"Incident {incident_id!r} not found."})
             if incident.merged_into_incident_id is not None:

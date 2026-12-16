@@ -104,59 +104,59 @@ def test_search_round_boundaries_and_seen_queries_distinguish_exclusions(tmp_pat
     t0 = datetime(2026, 11, 20, 10, 0, 0, tzinfo=timezone.utc)
     f1 = _make_finding("FND-1", "ALT-1", event_time=t0 - timedelta(minutes=10))
     f2 = _make_finding("FND-2", "ALT-2", event_time=t0 - timedelta(minutes=20))
-    repo.save_finding(f1)
-    repo.save_finding(f2)
+    asyncio.run(repo.save_finding(f1))
+    asyncio.run(repo.save_finding(f2))
 
     cfg = CorrelationSearchConfig(max_search_rounds=3, default_lookback_seconds=3600)
     svc = HistoricalSearchService(repo, cfg)
 
     # Round 0 (1st)
-    res0, _, rec0 = svc.execute_search(
+    res0, _, rec0 = asyncio.run(svc.execute_search(
         round_number=0,
         anchor_time=t0,
         justification="Round 0",
         exclude_finding_ids={"FND-1"},
-    )
+    ))
     assert rec0 is not None
     assert [f.finding_id for f in res0] == ["FND-2"]
 
     # Identical query is skipped without consuming a round
-    dup_res, _, dup_rec = svc.execute_search(
+    dup_res, _, dup_rec = asyncio.run(svc.execute_search(
         round_number=1,
         anchor_time=t0,
         justification="Duplicate",
         exclude_finding_ids={"FND-1"},
-    )
+    ))
     assert dup_rec is None and dup_res == []
     assert len(svc.search_history) == 1
 
     # Different exclude_finding_ids must NOT be blocked as duplicate
-    res1, _, rec1 = svc.execute_search(
+    res1, _, rec1 = asyncio.run(svc.execute_search(
         round_number=1,
         anchor_time=t0,
         justification="Different exclusion",
         exclude_finding_ids={"FND-2"},
-    )
+    ))
     assert rec1 is not None
     assert [f.finding_id for f in res1] == ["FND-1"]
 
     # Final permitted round (round_number=2 when max_search_rounds=3) MUST NOT be rejected
-    res2, _, rec2 = svc.execute_search(
+    res2, _, rec2 = asyncio.run(svc.execute_search(
         round_number=2,
         anchor_time=t0,
         justification="Final permitted round",
         requested_lookback_seconds=7200,
-    )
+    ))
     assert rec2 is not None
     assert len(svc.search_history) == 3
 
     # Round 3 (exceeds max_search_rounds=3) must be rejected, even if caller passes round_number=0
-    res_over, _, rec_over = svc.execute_search(
+    res_over, _, rec_over = asyncio.run(svc.execute_search(
         round_number=0,
         anchor_time=t0,
         justification="Should be blocked",
         requested_lookback_seconds=10800,
-    )
+    ))
     assert rec_over is None and res_over == []
 
 
@@ -164,7 +164,7 @@ def test_search_previous_findings_tool_enforces_central_policy_and_budget(tmp_pa
     repo = MockFindingsRepository(file_path=tmp_path / "store.json")
     t0 = datetime(2026, 11, 20, 10, 0, 0, tzinfo=timezone.utc)
     f_hist = _make_finding("FND-HIST", "ALT-HIST", event_time=t0 - timedelta(minutes=15), ip="198.51.100.50")
-    repo.save_finding(f_hist)
+    asyncio.run(repo.save_finding(f_hist))
     inc = IncidentRecord(
         incident_id="INC-0001",
         title="Prior Incident",
@@ -174,7 +174,7 @@ def test_search_previous_findings_tool_enforces_central_policy_and_budget(tmp_pa
         first_observed_time=t0 - timedelta(minutes=15),
         last_observed_time=t0 - timedelta(minutes=15),
     )
-    repo.create_incident(inc)
+    asyncio.run(repo.create_incident(inc))
 
     cfg = CorrelationSearchConfig(max_search_rounds=2, default_lookback_seconds=3600)
     svc = HistoricalSearchService(repo, cfg)
@@ -190,26 +190,26 @@ def test_search_previous_findings_tool_enforces_central_policy_and_budget(tmp_pa
     tools = {t.name: t for t in ctx.build_tools()}
 
     # 1st search via search_previous_findings records SearchExecutionRecord and returns incidents too
-    out1 = tools["search_previous_findings"].invoke({"entities": ["198.51.100.50"], "limit": 10})
+    out1 = asyncio.run(tools["search_previous_findings"].ainvoke({"entities": ["198.51.100.50"], "limit": 10}))
     assert "INC-0001" in out1
     assert "FND-HIST" in out1
     assert ctx.search_rounds_used == 1
     assert len(svc.search_history) == 1
 
     # Duplicate search_previous_findings does not consume round 2
-    out_dup = tools["search_previous_findings"].invoke({"entities": ["198.51.100.50"], "limit": 10})
+    out_dup = asyncio.run(tools["search_previous_findings"].ainvoke({"entities": ["198.51.100.50"], "limit": 10}))
     assert "Duplicate or bounded search skipped" in out_dup
     assert ctx.search_rounds_used == 1
 
     # 2nd search via search_historical_findings uses final round (2 of 2)
-    out2 = tools["search_historical_findings"].invoke(
+    out2 = asyncio.run(tools["search_historical_findings"].ainvoke(
         {"lookback_hours": 4.0, "justification": "Wider check"}
-    )
+    ))
     assert "search_record" in out2
     assert ctx.search_rounds_used == 2
 
     # 3rd search (whether previous or historical) is rejected by shared max_search_rounds=2
-    out3 = tools["search_previous_findings"].invoke({"entities": ["web-01"], "limit": 5})
+    out3 = asyncio.run(tools["search_previous_findings"].ainvoke({"entities": ["web-01"], "limit": 5}))
     assert "Maximum historical search rounds reached" in out3
 
 
@@ -297,8 +297,8 @@ def test_search_tools_enforce_candidate_access_evidence_ownership_and_payload_bo
     f_new = _make_finding("FND-NEW", "ALT-NEW", event_time=t0, evidence_ids=["EV-NEW"])
     f_new.evidence_refs[0].raw_ref = {"huge": "A" * 5000}
 
-    repo.save_finding(f_cand)
-    repo.save_finding(f_secret)
+    asyncio.run(repo.save_finding(f_cand))
+    asyncio.run(repo.save_finding(f_secret))
 
     inc_cand = IncidentRecord(
         incident_id="INC-0001",
@@ -314,11 +314,11 @@ def test_search_tools_enforce_candidate_access_evidence_ownership_and_payload_bo
         finding_ids=["FND-UNAUTH"],
         alert_ids=["ALT-UNAUTH"],
     )
-    repo.create_incident(inc_cand)
-    repo.create_incident(inc_secret)
+    asyncio.run(repo.create_incident(inc_cand))
+    asyncio.run(repo.create_incident(inc_secret))
 
     # Repository get_evidence_details with nonexistent finding_id must NOT fall back to all findings
-    assert repo.get_evidence_details(finding_id="FND-DOES-NOT-EXIST", evidence_id="EV-SECRET") == []
+    assert asyncio.run(repo.get_evidence_details(finding_id="FND-DOES-NOT-EXIST", evidence_id="EV-SECRET")) == []
 
     svc = HistoricalSearchService(repo, CorrelationSearchConfig())
     ctx = CorrelationSearchToolContext(
@@ -332,28 +332,28 @@ def test_search_tools_enforce_candidate_access_evidence_ownership_and_payload_bo
     tools = {t.name: t for t in ctx.build_tools()}
 
     # Unauthorized finding/incident access blocked
-    assert "not in authorized" in tools["get_finding_details"].invoke({"finding_id": "FND-UNAUTH"})
+    assert "not in authorized" in asyncio.run(tools["get_finding_details"].ainvoke({"finding_id": "FND-UNAUTH"}))
     assert "FND-UNAUTH" not in ctx.retrieved_findings
-    assert "not in authorized" in tools["get_incident_details"].invoke({"incident_id": "INC-9999"})
+    assert "not in authorized" in asyncio.run(tools["get_incident_details"].ainvoke({"incident_id": "INC-9999"}))
     assert "INC-9999" not in ctx.retrieved_incidents
 
     # Unrelated evidence blocked (wrong finding_id for EV-CAND, or EV-SECRET via evidence_id alone)
-    assert "not in authorized" in tools["get_evidence_details"].invoke({"finding_id": "FND-UNAUTH", "evidence_id": "EV-SECRET"})
-    assert "No matching evidence" in tools["get_evidence_details"].invoke({"evidence_id": "EV-SECRET"})
-    assert "No matching evidence" in tools["get_evidence_details"].invoke({"finding_id": "FND-CAND", "evidence_id": "EV-NEW"})
+    assert "not in authorized" in asyncio.run(tools["get_evidence_details"].ainvoke({"finding_id": "FND-UNAUTH", "evidence_id": "EV-SECRET"}))
+    assert "No matching evidence" in asyncio.run(tools["get_evidence_details"].ainvoke({"evidence_id": "EV-SECRET"}))
+    assert "No matching evidence" in asyncio.run(tools["get_evidence_details"].ainvoke({"finding_id": "FND-CAND", "evidence_id": "EV-NEW"}))
 
     # Authorized new_finding_id inspection works without polluting retrieved_findings (candidate_findings)
-    out_new = tools["get_finding_details"].invoke({"finding_id": "FND-NEW"})
+    out_new = asyncio.run(tools["get_finding_details"].ainvoke({"finding_id": "FND-NEW"}))
     assert "FND-NEW" in out_new
     assert "FND-NEW" not in ctx.retrieved_findings
 
     # Oversized raw_ref on EV-NEW is bounded
-    out_ev = tools["get_evidence_details"].invoke({"finding_id": "FND-NEW"})
+    out_ev = asyncio.run(tools["get_evidence_details"].ainvoke({"finding_id": "FND-NEW"}))
     assert len(out_ev) <= 12000
     assert "truncated_preview" in out_ev
 
     # 8th tool call exceeds max_tool_calls=7
-    out_limit = tools["get_incident_details"].invoke({"incident_id": "INC-0001"})
+    out_limit = asyncio.run(tools["get_incident_details"].ainvoke({"incident_id": "INC-0001"}))
     assert "Tool call limit reached" in out_limit
     assert sum(ctx.tool_call_counts.values()) == 7
 
@@ -469,34 +469,34 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
     f1 = _make_finding("FND-1", "ALT-1", evidence_ids=["EV-1"])
     f2 = _make_finding("FND-2", "ALT-2", evidence_ids=["EV-2"])
     f3 = _make_finding("FND-3", "ALT-3", evidence_ids=["EV-3"])
-    repo.save_finding(f1)
-    repo.save_finding(f2)
-    repo.save_finding(f3)
+    asyncio.run(repo.save_finding(f1))
+    asyncio.run(repo.save_finding(f2))
+    asyncio.run(repo.save_finding(f3))
 
     # Empty & duplicate finding_ids rejected
     with pytest.raises(CorrelationRepositoryError, match="must not be empty"):
-        create_incident_record(repo, title="Empty", summary="No findings", finding_ids=[])
+        asyncio.run(create_incident_record(repo, title="Empty", summary="No findings", finding_ids=[]))
     with pytest.raises(CorrelationRepositoryError, match="duplicate finding_ids"):
-        create_incident_record(repo, title="Dup", summary="Dup", finding_ids=["FND-1", "FND-1"])
+        asyncio.run(create_incident_record(repo, title="Dup", summary="Dup", finding_ids=["FND-1", "FND-1"]))
 
-    inc1 = create_incident_record(
+    inc1 = asyncio.run(create_incident_record(
         repo, title="Inc 1", summary="Summary 1", finding_ids=["FND-1"]
-    )
+    ))
     # Bidirectional check
-    assert repo.get_finding("FND-1").incident_id == inc1.incident_id
-    assert repo.get_finding("FND-1").correlation_status == "ASSIGNED"
+    assert asyncio.run(repo.get_finding("FND-1")).incident_id == inc1.incident_id
+    assert asyncio.run(repo.get_finding("FND-1")).correlation_status == "ASSIGNED"
 
     # Cannot assign FND-1 again to another incident
     with pytest.raises(CorrelationRepositoryError, match="already assigned"):
-        create_incident_record(repo, title="Steal", summary="Steal", finding_ids=["FND-1"])
+        asyncio.run(create_incident_record(repo, title="Steal", summary="Steal", finding_ids=["FND-1"]))
 
     # Validation check on update (invalid severity rejected by Pydantic model_validate)
     with pytest.raises(ValidationError):
-        update_incident_record(repo, incident_id=inc1.incident_id, severity="BOGUS")
+        asyncio.run(update_incident_record(repo, incident_id=inc1.incident_id, severity="BOGUS"))
 
     # Relationship & recommendation evidence validation
     with pytest.raises(CorrelationRepositoryError, match="Invalid evidence reference"):
-        save_relationship_assessment(
+        asyncio.run(save_relationship_assessment(
             repo,
             source_finding_id="FND-2",
             target_finding_id="FND-1",
@@ -505,9 +505,9 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
             relationship_type="DIRECT",
             reasoning="Test",
             supporting_evidence=["EV-HALLUCINATED"],
-        )
+        ))
     with pytest.raises(CorrelationRepositoryError, match="does not belong"):
-        save_relationship_assessment(
+        asyncio.run(save_relationship_assessment(
             repo,
             source_finding_id="FND-2",
             target_finding_id="FND-3",
@@ -515,9 +515,9 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
             status="CONFIRMED",
             relationship_type="DIRECT",
             reasoning="Test",
-        )
+        ))
     with pytest.raises(CorrelationRepositoryError, match="Invalid evidence reference"):
-        save_recommended_action(
+        asyncio.run(save_recommended_action(
             repo,
             incident_id=inc1.incident_id,
             action_type="MONITOR_HOST",
@@ -526,7 +526,7 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
             target="web-01",
             reason="Reason",
             supporting_evidence=["EV-2"],  # belongs to FND-2, not INC-0001!
-        )
+        ))
 
     # MERGED incident cannot be updated
     merged_inc = IncidentRecord(
@@ -537,20 +537,20 @@ def test_incident_tools_enforce_merged_guard_validation_evidence_and_bidirection
         finding_ids=[],
         alert_ids=[],
     )
-    repo.create_incident(merged_inc)
+    asyncio.run(repo.create_incident(merged_inc))
     with pytest.raises(CorrelationRepositoryError, match="Merged incident"):
-        update_incident_record(repo, incident_id="INC-0002", additional_finding_ids=["FND-2"])
+        asyncio.run(update_incident_record(repo, incident_id="INC-0002", additional_finding_ids=["FND-2"]))
 
 
 def test_persistence_service_preserves_unassigned_on_plan_failure_and_blocks_multi_incident_recovery(tmp_path: Path, monkeypatch) -> None:
     repo = MockFindingsRepository(file_path=tmp_path / "store.json")
     f1 = _make_finding("FND-1", "ALT-1", evidence_ids=["EV-1"])
     f2 = _make_finding("FND-2", "ALT-2", evidence_ids=["EV-2"])
-    repo.save_finding(f1)
-    repo.save_finding(f2)
+    asyncio.run(repo.save_finding(f1))
+    asyncio.run(repo.save_finding(f2))
 
-    inc1 = create_incident_record(repo, title="Inc 1", summary="S1", finding_ids=["FND-1"])
-    inc2 = create_incident_record(repo, title="Inc 2", summary="S2", finding_ids=["FND-2"])
+    inc1 = asyncio.run(create_incident_record(repo, title="Inc 1", summary="S1", finding_ids=["FND-1"]))
+    inc2 = asyncio.run(create_incident_record(repo, title="Inc 2", summary="S2", finding_ids=["FND-2"]))
     assert inc1.incident_id == "INC-0001"
     assert inc2.incident_id == "INC-0002"
 
@@ -581,12 +581,12 @@ def test_persistence_service_preserves_unassigned_on_plan_failure_and_blocks_mul
             )
         ]
     )
-    touched, created, updated, unassigned, errs = svc.persist_plan(
+    touched, created, updated, unassigned, errs = asyncio.run(svc.persist_plan(
         plan_multi, new_findings=[], candidate_findings=[f1, f2]
-    )
+    ))
     assert touched == [] and created == [] and updated == []
     assert any("multiple incidents" in e for e in errs)
-    assert len(repo.list_incidents()) == 2
+    assert len(asyncio.run(repo.list_incidents())) == 2
 
     # When create_incident fails for a new finding, that finding must appear in unassigned_models
     f3 = _make_finding("FND-3", "ALT-3", evidence_ids=["EV-3"])
@@ -620,9 +620,9 @@ def test_persistence_service_preserves_unassigned_on_plan_failure_and_blocks_mul
             )
         ]
     )
-    _, _, _, unassigned_fail, errs_fail = svc.persist_plan(
+    _, _, _, unassigned_fail, errs_fail = asyncio.run(svc.persist_plan(
         plan_fail, new_findings=[f3], candidate_findings=[]
-    )
+    ))
     assert [f.finding_id for f in unassigned_fail] == ["FND-3"]
     assert errs_fail
 
@@ -636,8 +636,8 @@ def test_report_service_resolves_missing_incident_findings_and_cleans_tmp_on_err
     repo = MockFindingsRepository(file_path=tmp_path / "store.json")
     f1 = _make_finding("FND-1", "ALT-1", evidence_ids=["EV-1"])
     f2 = _make_finding("FND-2", "ALT-2", evidence_ids=["EV-2"])
-    repo.save_finding(f1)
-    repo.save_finding(f2)
+    asyncio.run(repo.save_finding(f1))
+    asyncio.run(repo.save_finding(f2))
     inc = IncidentRecord(
         incident_id="INC-0001",
         title="Multi-Finding Incident",
@@ -645,12 +645,12 @@ def test_report_service_resolves_missing_incident_findings_and_cleans_tmp_on_err
         finding_ids=["FND-1", "FND-2"],
         alert_ids=["ALT-1", "ALT-2"],
     )
-    repo.create_incident(inc)
+    asyncio.run(repo.create_incident(inc))
 
     reports_dir = tmp_path / "reports"
     svc = IncidentReportService(repo, reports_dir=reports_dir)
     # Pass only partial findings ([f2]); service must still fetch f1 from repo!
-    updated_inc, warnings = svc.generate_and_save_report(inc, findings=[f2])
+    updated_inc, warnings = asyncio.run(svc.generate_and_save_report(inc, findings=[f2]))
     assert warnings == []
     assert updated_inc.report.status == "GENERATED"
     md = Path(updated_inc.report.path).read_text(encoding="utf-8")

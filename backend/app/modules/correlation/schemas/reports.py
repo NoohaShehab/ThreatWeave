@@ -56,6 +56,11 @@ class CorrelationResult(BaseModel):
 
     correlation_run_id: str
     alert_id: str
+    # Originating durable investigation identity when supplied by the
+    # caller (Worker investigation_id). Optional/backward-compatible:
+    # previously stored correlation-run JSON without this field validates
+    # with investigation_id=None.
+    investigation_id: str | None = None
     status: CorrelatorStatus
     incidents: list[IncidentRecord] = Field(default_factory=list)
     created_incident_ids: list[str] = Field(default_factory=list)

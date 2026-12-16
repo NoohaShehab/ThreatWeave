@@ -1,9 +1,10 @@
 """Tests for tool timeouts, tool exceptions, duplicate tool calls, and repository failures."""
 from __future__ import annotations
+import asyncio
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
-import time
 
 from langchain_core.messages import AIMessage
 
@@ -36,9 +37,9 @@ def test_tool_timeout_unknown_tool_and_duplicate_calls_degrade_gracefully(tmp_pa
     # Slow repository get_incident to trigger tool_timeout_seconds=0.05
     orig_get_inc = deps1.repository.get_incident
 
-    def _slow_get_incident(inc_id: str):
-        time.sleep(0.25)
-        return orig_get_inc(inc_id)
+    async def _slow_get_incident(inc_id: str):
+        await asyncio.sleep(0.25)
+        return await orig_get_inc(inc_id)
 
     deps1.repository.get_incident = _slow_get_incident  # type: ignore[method-assign]
 
@@ -93,7 +94,7 @@ def test_repository_read_failure_preserves_new_findings(tmp_path: Path, monkeypa
     )
     deps = make_correlator_deps(tmp_path, groq_client=ScriptedLLMClient([]))
 
-    def _fail_read(_key):
+    async def _fail_read(_key):
         raise CorrelationRepositoryError("Disk read failed")
 
     monkeypatch.setattr(deps.repository, "get_correlation_run", _fail_read)
@@ -128,17 +129,17 @@ def test_partial_persistence_failure_preserves_other_valid_data(tmp_path: Path, 
     orig_create = deps.repository.create_incident
     calls = 0
 
-    def _flaky_create(inc):
+    async def _flaky_create(inc):
         nonlocal calls
         calls += 1
         if calls == 1:
             raise CorrelationRepositoryError("Transient write error on INC-0001")
-        return orig_create(inc)
+        return await orig_create(inc)
 
     monkeypatch.setattr(deps.repository, "create_incident", _flaky_create)
     corr = correlate_orchestrator_output(orch, deps, alert=make_alert(alert_id="ALT-PERSIST-PART"))
 
     assert corr.status == "PARTIAL"
     assert len(corr.incidents) == 1
-    assert len(deps.repository.list_findings()) == 2
+    assert len(asyncio.run(deps.repository.list_findings())) == 2
     assert any("Failed to persist incident plan" in e for e in corr.errors)

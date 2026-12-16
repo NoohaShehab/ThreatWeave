@@ -234,7 +234,7 @@ class IncidentReportService:
         self.repository = repository
         self.reports_dir = resolve_reports_dir(reports_dir)
 
-    def generate_and_save_report(
+    async def generate_and_save_report(
         self,
         incident: IncidentRecord,
         findings: list[NormalizedFinding] | None = None,
@@ -249,7 +249,7 @@ class IncidentReportService:
             if fid in seen_fids:
                 continue
             seen_fids.add(fid)
-            found = self.repository.get_finding(fid) or by_id.get(fid)
+            found = await self.repository.get_finding(fid) or by_id.get(fid)
             if found is not None:
                 resolved_findings.append(found)
         for fid, extra in by_id.items():
@@ -274,6 +274,7 @@ class IncidentReportService:
                 status="GENERATED",
                 generated_at=now,
                 error_message=None,
+                content=markdown,
             )
         except OSError as exc:
             try:
@@ -291,14 +292,22 @@ class IncidentReportService:
             )
 
         try:
-            updated_inc = self.repository.update_incident_report_metadata(
+            updated_inc = await self.repository.update_incident_report_metadata(
                 incident.incident_id, metadata
             )
             return updated_inc, warnings
         except Exception as exc:  # noqa: BLE001
-            warnings.append(
-                f"Report metadata persistence failed for {incident.incident_id}: {type(exc).__name__}: {exc}"
+            # The Markdown file (and its content) remain intact, but durable
+            # report metadata was NOT persisted: never claim GENERATED.
+            # Marking FAILED lets the graph report PARTIAL accurately.
+            msg = (
+                f"Report metadata persistence failed for {incident.incident_id}: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            warnings.append(msg)
+            failed_metadata = metadata.model_copy(
+                update={"status": "FAILED", "error_message": msg}
             )
             inc_data = incident.model_dump()
-            inc_data["report"] = metadata.model_dump()
+            inc_data["report"] = failed_metadata.model_dump()
             return IncidentRecord.model_validate(inc_data), warnings

@@ -1,5 +1,6 @@
 """Tests for evidence reasoning: uncertainty (Scenario F), contradicting/missing evidence, benign, re-evaluation (Scenario I)."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -67,7 +68,7 @@ def test_uncertain_relationship_explicit_and_not_merged(tmp_path: Path) -> None:
     assert unc.candidate_incident_id == "INC-0001"
     assert unc.needed_evidence == ["Process parent PID tree", "Session correlation ID"]
     # Candidate incident also stores the uncertain relationship for future re-evaluation
-    inc1 = deps.repository.get_incident("INC-0001")
+    inc1 = asyncio.run(deps.repository.get_incident("INC-0001"))
     assert len(inc1.uncertain_relationships) == 1
 
 

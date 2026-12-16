@@ -4,7 +4,6 @@ from datetime import datetime, timezone, timedelta
 from ipaddress import ip_address
 from urllib.parse import urlsplit
 
-from app.modules.agents.web.data.Http_events import DUMMY_HTTP_EVENTS
 from app.schemas.alerts import AlertSchema
 
 
@@ -14,11 +13,10 @@ MAX_RELATED_EVENTS = 100
 
 
 def _get_source(source_events: list[dict] | None) -> list[dict]:
-    source = (
-        DUMMY_HTTP_EVENTS
-        if source_events is None
-        else source_events
-    )
+    # Real data only: no implicit dummy/event-fixture fallback. Callers
+    # must supply events explicitly (tests may pass their own fixtures);
+    # an omitted source means no events, never substitute data.
+    source = [] if source_events is None else source_events
 
     if not isinstance(source, list):
         raise ValueError("source_events must be a list.")
@@ -321,26 +319,43 @@ def get_related_events(
     window_start = alert_timestamp - time_delta
     window_end = alert_timestamp + time_delta
 
-    evidence_ids = [
-        item for item in alert.evidence
-        if isinstance(item, str)
-    ]
+    # Support both string evidence IDs and dict references
+    # ({index/data_stream, doc_id, ...}) within the same alert.
+    evidence_priority: dict[str, int] = {}
+    dict_refs: list[tuple[int, str, str | None]] = []
+    for order, item in enumerate(getattr(alert, "evidence", None) or []):
+        if isinstance(item, str):
+            if item:
+                evidence_priority.setdefault(item, order)
+        elif isinstance(item, dict):
+            doc_id = None
+            for key in ("doc_id", "_id", "event_id", "id"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    doc_id = value.strip()
+                    break
+            if doc_id is None:
+                continue
+            ref_index = None
+            for key in ("index", "_index", "data_stream"):
+                value = item.get(key)
+                if isinstance(value, str) and value.strip():
+                    ref_index = value.strip()
+                    break
+            dict_refs.append((order, doc_id, ref_index))
+            evidence_priority.setdefault(doc_id, order)
 
-    evidence_priority = {
-        event_id: index
-        for index, event_id in enumerate(evidence_ids)
-    }
-
-    explicit_events = []
+    explicit_events: list[tuple[int, dict]] = []
     correlated_events = []
 
     seen_ids = set()
     seen_objects = set()
+    seen_doc_keys = set()
 
     for event in events:
         event_id = event.get("event_id")
 
-        # Skip duplicate event IDs.
+        # Skip duplicate event IDs / duplicate ES documents.
         if isinstance(event_id, str):
             if event_id in seen_ids:
                 continue
@@ -350,14 +365,41 @@ def get_related_events(
             if object_identity in seen_objects:
                 continue
 
-        explicitly_referenced = (
-            isinstance(event_id, str)
-            and event_id in evidence_priority
-        )
+        event_doc_id = event.get("doc_id") or event.get("_id")
+        event_index = event.get("index") or event.get("_index")
+        doc_key = None
+        if isinstance(event_index, str) and isinstance(event_doc_id, str):
+            doc_key = (event_index, event_doc_id)
+            if doc_key in seen_doc_keys:
+                continue
 
-        if explicitly_referenced:
-            seen_ids.add(event_id)
-            explicit_events.append(event)
+        explicit_order = None
+        if isinstance(event_id, str) and event_id in evidence_priority:
+            explicit_order = evidence_priority[event_id]
+        else:
+            candidates = {
+                value
+                for value in (event_id, event_doc_id)
+                if isinstance(value, str)
+            }
+            for ref_order, ref_id, ref_index in dict_refs:
+                if ref_id not in candidates:
+                    continue
+                if (
+                    ref_index is not None
+                    and isinstance(event_index, str)
+                    and event_index != ref_index
+                ):
+                    continue
+                explicit_order = ref_order
+                break
+
+        if explicit_order is not None:
+            if isinstance(event_id, str):
+                seen_ids.add(event_id)
+            if doc_key is not None:
+                seen_doc_keys.add(doc_key)
+            explicit_events.append((explicit_order, event))
             continue
 
         alert_source_ip = (
@@ -382,6 +424,8 @@ def get_related_events(
             seen_ids.add(event_id)
         else:
             seen_objects.add(id(event))
+        if doc_key is not None:
+            seen_doc_keys.add(doc_key)
 
         distance = abs(
             (event_timestamp - alert_timestamp).total_seconds()
@@ -392,16 +436,16 @@ def get_related_events(
         )
 
     # Explicit evidence keeps its original evidence order.
-    explicit_events.sort(
-        key=lambda event: evidence_priority[event["event_id"]]
-    )
+    explicit_events.sort(key=lambda item: item[0])
 
     # Select correlated events closest to the alert first.
     correlated_events.sort(
         key=lambda item: (item[0], item[1])
     )
 
-    selected_events = explicit_events[:MAX_RELATED_EVENTS]
+    selected_events = [
+        event for _, event in explicit_events[:MAX_RELATED_EVENTS]
+    ]
 
     remaining_slots = MAX_RELATED_EVENTS - len(selected_events)
 

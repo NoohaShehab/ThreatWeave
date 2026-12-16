@@ -1,5 +1,6 @@
 """Tests for incremental multi-alert correlation over time."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -126,7 +127,7 @@ def test_incremental_multi_stage_attack_chain_with_interleaved_noise(tmp_path: P
     assert inc1.agent_sources == ["WEB", "os_agent", "network_agent"]
     assert len(inc1.attack_chain) == 3
     assert len(inc1.timeline) == 3
-    assert deps.repository.get_incident("INC-0002").alert_ids == ["ALT-NOISE"]
+    assert asyncio.run(deps.repository.get_incident("INC-0002")).alert_ids == ["ALT-NOISE"]
     report_text = Path(inc1.report.path).read_text(encoding="utf-8")
     assert "ALT-INC-1" in report_text and "ALT-INC-2" in report_text and "ALT-INC-3" in report_text
     assert "ALT-NOISE" not in report_text

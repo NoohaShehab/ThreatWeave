@@ -30,6 +30,8 @@ from app.modules.orchestration.models import (
     ProviderName,
     RoutingPlanDraft,
     StoppedStage,
+    build_superseded_snapshots,
+    select_authoritative_results,
 )
 
 __all__ = [
@@ -51,6 +53,8 @@ __all__ = [
     "ProviderName",
     "RoutingPlanDraft",
     "StoppedStage",
+    "build_superseded_snapshots",
+    "select_authoritative_results",
     "ainvestigate_alert",
     "ainvestigate_and_correlate",
     "build_orchestrator_graph",

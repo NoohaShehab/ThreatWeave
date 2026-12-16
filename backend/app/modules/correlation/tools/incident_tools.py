@@ -53,7 +53,7 @@ def _validate_evidence_refs(
     return cleaned
 
 
-def create_incident_record(
+async def create_incident_record(
     repository: FindingsRepository,
     *,
     title: str,
@@ -79,7 +79,7 @@ def create_incident_record(
 
     validated_findings: list[NormalizedFinding] = []
     for fid in finding_ids:
-        found = repository.get_finding(fid)
+        found = await repository.get_finding(fid)
         if found is None:
             raise CorrelationRepositoryError(
                 f"Cannot create incident: referenced finding {fid!r} does not exist."
@@ -90,7 +90,7 @@ def create_incident_record(
             )
         validated_findings.append(found)
 
-    incident_id = repository.allocate_incident_id()
+    incident_id = await repository.allocate_incident_id()
     alert_ids = list(dict.fromkeys(f.alert_id for f in validated_findings))
     agent_sources = list(dict.fromkeys(f.agent_id for f in validated_findings))
     times = [f.event_time for f in validated_findings if f.event_time is not None]
@@ -115,16 +115,16 @@ def create_incident_record(
             )
         ],
     )
-    created = repository.create_incident(incident)
+    created = await repository.create_incident(incident)
     for found in validated_findings:
         f_data = found.model_dump()
         f_data["incident_id"] = created.incident_id
         f_data["correlation_status"] = "ASSIGNED"
-        repository.save_finding(NormalizedFinding.model_validate(f_data))
+        await repository.save_finding(NormalizedFinding.model_validate(f_data))
     return created
 
 
-def update_incident_record(
+async def update_incident_record(
     repository: FindingsRepository,
     *,
     incident_id: str,
@@ -136,7 +136,7 @@ def update_incident_record(
     allow_reopen_closed: bool = False,
 ) -> IncidentRecord:
     """Validate incident & finding IDs and update an existing incident safely."""
-    existing = repository.get_incident(incident_id)
+    existing = await repository.get_incident(incident_id)
     if existing is None:
         raise CorrelationRepositoryError(
             f"Cannot update incident: {incident_id!r} not found."
@@ -153,7 +153,7 @@ def update_incident_record(
 
     new_findings: list[NormalizedFinding] = []
     for fid in raw_add_ids:
-        found = repository.get_finding(fid)
+        found = await repository.get_finding(fid)
         if found is None:
             raise CorrelationRepositoryError(
                 f"Cannot attach missing finding {fid!r} to incident {incident_id!r}."
@@ -211,18 +211,18 @@ def update_incident_record(
         }
     )
     validated = IncidentRecord.model_validate(updated_data)
-    updated_inc = repository.update_incident(validated)
+    updated_inc = await repository.update_incident(validated)
 
     for found in new_findings:
         if found.incident_id != incident_id or found.correlation_status != "ASSIGNED":
             f_data = found.model_dump()
             f_data["incident_id"] = incident_id
             f_data["correlation_status"] = "ASSIGNED"
-            repository.save_finding(NormalizedFinding.model_validate(f_data))
+            await repository.save_finding(NormalizedFinding.model_validate(f_data))
     return updated_inc
 
 
-def save_relationship_assessment(
+async def save_relationship_assessment(
     repository: FindingsRepository,
     *,
     source_finding_id: str,
@@ -236,7 +236,7 @@ def save_relationship_assessment(
     confidence: float = 0.5,
 ) -> RelationshipAssessment:
     """Validate referenced IDs, evidence, and consistency, then persist a relationship assessment."""
-    src_finding = repository.get_finding(source_finding_id)
+    src_finding = await repository.get_finding(source_finding_id)
     if src_finding is None:
         raise CorrelationRepositoryError(
             f"Unknown source_finding_id {source_finding_id!r}."
@@ -249,7 +249,7 @@ def save_relationship_assessment(
     referenced_findings: list[NormalizedFinding] = [src_finding]
     tgt_finding: NormalizedFinding | None = None
     if target_finding_id:
-        tgt_finding = repository.get_finding(target_finding_id)
+        tgt_finding = await repository.get_finding(target_finding_id)
         if tgt_finding is None:
             raise CorrelationRepositoryError(
                 f"Unknown target_finding_id {target_finding_id!r}."
@@ -258,7 +258,7 @@ def save_relationship_assessment(
 
     tgt_incident: IncidentRecord | None = None
     if target_incident_id:
-        tgt_incident = repository.get_incident(target_incident_id)
+        tgt_incident = await repository.get_incident(target_incident_id)
         if tgt_incident is None:
             raise CorrelationRepositoryError(
                 f"Unknown target_incident_id {target_incident_id!r}."
@@ -272,7 +272,7 @@ def save_relationship_assessment(
                 f"Target finding {target_finding_id!r} does not belong to target incident {target_incident_id!r}."
             )
         for fid in tgt_incident.finding_ids:
-            if (f := repository.get_finding(fid)) is not None:
+            if (f := await repository.get_finding(fid)) is not None:
                 referenced_findings.append(f)
 
     valid_ev = _valid_evidence_for_findings(referenced_findings)
@@ -295,10 +295,10 @@ def save_relationship_assessment(
         contradicting_evidence=clean_con,
         confidence=max(0.0, min(1.0, float(confidence))),
     )
-    return repository.save_relationship(assessment)
+    return await repository.save_relationship(assessment)
 
 
-def save_recommended_action(
+async def save_recommended_action(
     repository: FindingsRepository,
     *,
     incident_id: str,
@@ -312,7 +312,7 @@ def save_recommended_action(
     confidence: float = 0.5,
 ) -> RecommendedAction:
     """Validate incident, evidence, & action type and persist a PENDING_APPROVAL recommendation."""
-    incident = repository.get_incident(incident_id)
+    incident = await repository.get_incident(incident_id)
     if incident is None:
         raise CorrelationRepositoryError(
             f"Unknown incident_id {incident_id!r} for recommendation."
@@ -327,7 +327,7 @@ def save_recommended_action(
     inc_findings = [
         f
         for fid in incident.finding_ids
-        if (f := repository.get_finding(fid)) is not None
+        if (f := await repository.get_finding(fid)) is not None
     ]
     valid_ev = _valid_evidence_for_findings(inc_findings)
     clean_sup = _validate_evidence_refs(
@@ -347,7 +347,7 @@ def save_recommended_action(
         confidence=max(0.0, min(1.0, float(confidence))),
         approval_status="PENDING_APPROVAL",
     )
-    return repository.save_recommendation(action)
+    return await repository.save_recommendation(action)
 
 
 # Clean tool-name aliases matching architectural naming conventions

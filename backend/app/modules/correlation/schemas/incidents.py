@@ -25,6 +25,10 @@ class ReportMetadata(BaseModel):
     status: ReportStatus = "PENDING"
     generated_at: datetime | None = None
     error_message: str | None = None
+    # Full Markdown content when generated, so the report remains accessible
+    # from the persisted incident record even if the local file is lost or
+    # the worker filesystem is not shared/persistent. None for legacy records.
+    content: str | None = None
 
 
 class AttackChainStep(BaseModel):

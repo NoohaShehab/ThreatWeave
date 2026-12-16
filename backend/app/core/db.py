@@ -66,6 +66,61 @@ EXPECTED_COLUMNS: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "correlation_findings": {
+        "finding_id", "alert_id", "result_id", "agent_id", "agent_key",
+        "orchestrator_status", "result_status", "alert_type", "rule_id",
+        "rule_type", "severity", "event_time", "event_time_source",
+        "ingestion_time", "clock_skew_note", "findings", "evidence_refs",
+        "entities", "confidence", "agent_recommended_actions",
+        "missing_evidence", "limitations", "details", "idempotency_key",
+        "incident_id", "correlation_status",
+    },
+    "incidents": {
+        "incident_id", "title", "severity", "confidence",
+        "confidence_rationale", "alert_ids", "finding_ids", "agent_sources",
+        "first_observed_time", "last_observed_time", "created_at",
+        "updated_at", "summary", "confirmed_facts", "hypotheses",
+        "cross_agent_analysis", "impact_assessment", "unconfirmed_impact",
+        "missing_information", "rejected_candidates",
+        "historical_context_used", "attack_chain", "timeline",
+        "relationship_assessments", "uncertain_relationships",
+        "recommended_actions", "report", "audit_history",
+        "merged_into_incident_id", "merged_source_incident_ids",
+    },
+    "incident_findings": {"incident_id", "finding_id", "linked_at"},
+    "finding_relationships": {
+        "relationship_id", "source_finding_id", "target_finding_id",
+        "target_incident_id", "status", "relationship_type", "reasoning",
+        "supporting_evidence", "contradicting_evidence",
+        "shared_entities_contextual", "missing_information", "confidence",
+        "assessed_at",
+    },
+    "uncertain_relationships": {
+        "uncertainty_id", "finding_id", "candidate_incident_id",
+        "candidate_finding_id", "reason_for_uncertainty",
+        "supporting_evidence", "contradicting_evidence", "needed_evidence",
+        "recorded_at",
+    },
+    "incident_recommendations": {
+        "action_id", "incident_id", "action_type", "name", "description",
+        "target", "reason", "supporting_evidence", "expected_benefit",
+        "risks", "prerequisites", "confidence", "approval_status",
+        "approved_by", "decision_reason", "decided_at", "created_at",
+    },
+    "merge_recommendations": {
+        "merge_id", "canonical_incident_id", "status", "reasoning",
+        "supporting_evidence", "contradicting_evidence", "created_at",
+        "decided_by", "decided_at", "decision_reason", "executed_at",
+    },
+    "merge_recommendation_sources": {"merge_id", "incident_id"},
+    "incident_audit": {
+        "audit_id", "incident_id", "action", "reason", "alert_ids",
+        "finding_ids", "details", "entry_timestamp",
+    },
+    "correlation_runs": {
+        "idempotency_key", "correlation_run_id", "alert_id", "status",
+        "result", "created_at",
+    },
 }
 
 EXPECTED_INDEXES: set[str] = {
@@ -75,6 +130,20 @@ EXPECTED_INDEXES: set[str] = {
     "idx_alerts_alert_type",
     "idx_investigations_created_at",
     "idx_investigations_status",
+    "idx_corr_findings_event_time",
+    "idx_corr_findings_ingestion_time",
+    "idx_corr_findings_alert_id",
+    "idx_corr_findings_incident_id",
+    "idx_incidents_last_observed",
+    "idx_incident_findings_finding",
+    "idx_finding_relationships_source",
+    "idx_finding_relationships_target_incident",
+    "idx_uncertain_finding",
+    "idx_recommendations_incident",
+    "idx_recommendations_status",
+    "idx_merge_canonical",
+    "idx_incident_audit_incident",
+    "idx_correlation_runs_alert",
 }
 
 # Columns declared NOT NULL in CREATE_DB.sql (nullable columns are omitted).
@@ -124,6 +193,55 @@ EXPECTED_NOT_NULL: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "correlation_findings": {
+        "finding_id", "alert_id", "agent_id", "orchestrator_status",
+        "result_status", "event_time_source", "ingestion_time", "findings",
+        "evidence_refs", "entities", "confidence",
+        "agent_recommended_actions", "missing_evidence", "limitations",
+        "details", "idempotency_key", "correlation_status",
+    },
+    "incidents": {
+        "incident_id", "title", "severity", "confidence",
+        "confidence_rationale", "alert_ids", "finding_ids", "agent_sources",
+        "created_at", "updated_at", "summary", "confirmed_facts",
+        "hypotheses", "cross_agent_analysis", "impact_assessment",
+        "unconfirmed_impact", "missing_information", "rejected_candidates",
+        "historical_context_used", "attack_chain", "timeline",
+        "relationship_assessments", "uncertain_relationships",
+        "recommended_actions", "report", "audit_history",
+        "merged_source_incident_ids",
+    },
+    "incident_findings": {"incident_id", "finding_id", "linked_at"},
+    "finding_relationships": {
+        "relationship_id", "source_finding_id", "status",
+        "relationship_type", "reasoning", "supporting_evidence",
+        "contradicting_evidence", "shared_entities_contextual",
+        "missing_information", "confidence", "assessed_at",
+    },
+    "uncertain_relationships": {
+        "uncertainty_id", "finding_id", "reason_for_uncertainty",
+        "supporting_evidence", "contradicting_evidence", "needed_evidence",
+        "recorded_at",
+    },
+    "incident_recommendations": {
+        "action_id", "incident_id", "action_type", "name", "description",
+        "target", "reason", "supporting_evidence", "expected_benefit",
+        "risks", "prerequisites", "confidence", "approval_status",
+        "created_at",
+    },
+    "merge_recommendations": {
+        "merge_id", "canonical_incident_id", "status", "reasoning",
+        "supporting_evidence", "contradicting_evidence", "created_at",
+    },
+    "merge_recommendation_sources": {"merge_id", "incident_id"},
+    "incident_audit": {
+        "audit_id", "incident_id", "action", "reason", "alert_ids",
+        "finding_ids", "details", "entry_timestamp",
+    },
+    "correlation_runs": {
+        "idempotency_key", "correlation_run_id", "alert_id", "status",
+        "result", "created_at",
+    },
 }
 
 # Minimum constraint counts per table, keyed by pg_constraint.contype:
@@ -133,6 +251,16 @@ EXPECTED_CONSTRAINTS: dict[str, dict[str, int]] = {
     "alerts": {"p": 1, "c": 1},
     "investigations": {"p": 1, "u": 1, "f": 1, "c": 1},
     "reports": {"p": 1, "u": 1, "f": 1, "c": 2},
+    "correlation_findings": {"p": 1, "c": 3},
+    "incidents": {"p": 1, "f": 1, "c": 2},
+    "incident_findings": {"p": 1, "f": 2},
+    "finding_relationships": {"p": 1, "f": 3, "c": 3},
+    "uncertain_relationships": {"p": 1, "f": 3},
+    "incident_recommendations": {"p": 1, "f": 1, "c": 3},
+    "merge_recommendations": {"p": 1, "f": 1, "c": 1},
+    "merge_recommendation_sources": {"p": 1, "f": 2},
+    "incident_audit": {"p": 1, "f": 1, "c": 1},
+    "correlation_runs": {"p": 1},
 }
 
 CONSTRAINT_LABELS: dict[str, str] = {
