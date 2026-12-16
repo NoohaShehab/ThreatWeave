@@ -42,6 +42,9 @@ export function Layout() {
           <NavLink to="/investigations" className={navItemClass}>
             Investigations
           </NavLink>
+          <NavLink to="/incidents" className={navItemClass}>
+            Incidents
+          </NavLink>
           {isAdmin && (
             <NavLink to="/team" className={navItemClass}>
               Team Management
@@ -91,6 +94,23 @@ export function Layout() {
             </button>
           </div>
         </header>
+
+        <nav className="flex items-center gap-1 overflow-x-auto border-b border-line bg-surface-elevated/40 px-4 py-2 md:hidden">
+          <NavLink to="/alerts" className={navItemClass}>
+            Alerts
+          </NavLink>
+          <NavLink to="/investigations" className={navItemClass}>
+            Investigations
+          </NavLink>
+          <NavLink to="/incidents" className={navItemClass}>
+            Incidents
+          </NavLink>
+          {isAdmin && (
+            <NavLink to="/team" className={navItemClass}>
+              Team
+            </NavLink>
+          )}
+        </nav>
 
         <main className="flex-1 px-4 py-6 md:px-8">
           <Outlet />

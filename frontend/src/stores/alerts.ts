@@ -2,6 +2,7 @@ import { create } from "zustand";
 
 import { ApiError, request } from "../services/api";
 import type {
+  AlertFilters,
   AlertRow,
   AlertTotals,
   AlertsPage,
@@ -39,6 +40,7 @@ interface AlertsState {
   pageSize: number;
   totalPages: number;
   totalItems: number;
+  filters: AlertFilters;
   loading: boolean;
   error: string | null;
   toasts: Toast[];
@@ -46,7 +48,9 @@ interface AlertsState {
   streamStatus: StreamStatus;
   activity: ActivityItem[];
   rawActivity: boolean;
-  fetchPage: (page?: number) => Promise<void>;
+  fetchPage: (page?: number, filters?: AlertFilters) => Promise<void>;
+  setFilters: (filters: Partial<AlertFilters>) => Promise<void>;
+  resetFilters: () => Promise<void>;
   fetchTotals: () => Promise<void>;
   fetchStats: () => Promise<void>;
   applyEvent: (event: SseEvent) => void;
@@ -57,6 +61,92 @@ interface AlertsState {
 }
 
 const DEFAULT_PAGE_SIZE = 50;
+
+export const EMPTY_ALERT_FILTERS: AlertFilters = {
+  severity: "all",
+  alert_type: "",
+  start_time: "",
+  end_time: "",
+  search: "",
+};
+
+function toIsoParam(localValue: string): string | null {
+  const trimmed = localValue.trim();
+  if (!trimmed) return null;
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return trimmed;
+  return parsed.toISOString();
+}
+
+function buildAlertsQuery(
+  page: number,
+  pageSize: number,
+  filters: AlertFilters,
+): string {
+  const params = new URLSearchParams({
+    page: String(page),
+    page_size: String(pageSize),
+  });
+  if (filters.severity && filters.severity !== "all") {
+    params.set("severity", filters.severity);
+  }
+  if (filters.alert_type.trim()) {
+    params.set("alert_type", filters.alert_type.trim());
+  }
+  const startIso = toIsoParam(filters.start_time);
+  if (startIso) {
+    params.set("start_time", startIso);
+  }
+  const endIso = toIsoParam(filters.end_time);
+  if (endIso) {
+    params.set("end_time", endIso);
+  }
+  if (filters.search.trim()) {
+    params.set("search", filters.search.trim());
+  }
+  return `/alerts?${params.toString()}`;
+}
+
+function matchesActiveFilters(row: AlertRow, filters: AlertFilters): boolean {
+  if (
+    filters.severity &&
+    filters.severity !== "all" &&
+    row.severity.toLowerCase() !== filters.severity.toLowerCase()
+  ) {
+    return false;
+  }
+  if (
+    filters.alert_type.trim() &&
+    !row.alert_type.toLowerCase().includes(filters.alert_type.trim().toLowerCase())
+  ) {
+    return false;
+  }
+  const ts = new Date(row.event_timestamp).getTime();
+  if (!Number.isNaN(ts)) {
+    if (filters.start_time.trim()) {
+      const startMs = new Date(filters.start_time).getTime();
+      if (!Number.isNaN(startMs) && ts < startMs) return false;
+    }
+    if (filters.end_time.trim()) {
+      const endMs = new Date(filters.end_time).getTime();
+      if (!Number.isNaN(endMs) && ts > endMs) return false;
+    }
+  }
+  if (filters.search.trim()) {
+    const q = filters.search.trim().toLowerCase();
+    const haystack = [
+      row.alert_id,
+      row.alert_type,
+      row.source_ip,
+      row.target ?? "",
+      row.rule_title ?? "",
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!haystack.includes(q)) return false;
+  }
+  return true;
+}
 
 function messageOf(error: unknown): string {
   if (error instanceof ApiError) {
@@ -131,6 +221,7 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
   pageSize: DEFAULT_PAGE_SIZE,
   totalPages: 0,
   totalItems: 0,
+  filters: EMPTY_ALERT_FILTERS,
   loading: false,
   error: null,
   toasts: [],
@@ -139,12 +230,13 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
   activity: [],
   rawActivity: false,
 
-  async fetchPage(page) {
+  async fetchPage(page, filtersOverride) {
     const target = page ?? get().page;
+    const activeFilters = filtersOverride ?? get().filters;
     set({ loading: true, error: null });
     try {
       const data = await request<AlertsPage>(
-        `/alerts?page=${target}&page_size=${get().pageSize}`,
+        buildAlertsQuery(target, get().pageSize, activeFilters),
       );
       set({
         rows: data.items,
@@ -158,6 +250,17 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
     } catch (error) {
       set({ loading: false, error: messageOf(error) });
     }
+  },
+
+  async setFilters(partial) {
+    const nextFilters = { ...get().filters, ...partial };
+    set({ filters: nextFilters });
+    await get().fetchPage(1, nextFilters);
+  },
+
+  async resetFilters() {
+    set({ filters: EMPTY_ALERT_FILTERS });
+    await get().fetchPage(1, EMPTY_ALERT_FILTERS);
   },
 
   async fetchTotals() {
@@ -207,39 +310,42 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
         status: (data.status as InvestigationStatus) ?? "queued",
         confidence: null,
       };
-      set((state) => ({
-        // New alerts belong to the newest page; on any other page the rows on
-        // screen must not shift, so only the totals and toast update.
-        rows:
-          state.page === 1
+      set((state) => {
+        const shouldInsert =
+          state.page === 1 && matchesActiveFilters(row, state.filters);
+        return {
+          // New alerts belong to the newest page; on any other page or when
+          // filtered out, the rows on screen must not shift.
+          rows: shouldInsert
             ? [
                 row,
                 ...state.rows.filter((item) => item.alert_id !== row.alert_id),
               ].slice(0, state.pageSize)
             : state.rows,
-        totalItems: state.totalItems + 1,
-        totals: state.totals
-          ? {
-              ...state.totals,
-              alerts: state.totals.alerts + 1,
-              in_progress: state.totals.in_progress + 1,
-            }
-          : state.totals,
-        toasts: [
-          {
-            id: `toast-${row.investigation_id}`,
-            investigationId: row.investigation_id!,
-            title: "New alert queued",
-            detail: `${row.severity.toUpperCase()} · ${row.alert_type} · ${row.source_ip} → ${row.target ?? "unknown"}`,
-            count: 1,
-            kind: "new" as const,
-            createdAt: Date.now(),
-          },
-          ...state.toasts.filter(
-            (toast) => toast.investigationId !== row.investigation_id,
-          ),
-        ],
-      }));
+          totalItems: shouldInsert ? state.totalItems + 1 : state.totalItems,
+          totals: state.totals
+            ? {
+                ...state.totals,
+                alerts: state.totals.alerts + 1,
+                in_progress: state.totals.in_progress + 1,
+              }
+            : state.totals,
+          toasts: [
+            {
+              id: `toast-${row.investigation_id}`,
+              investigationId: row.investigation_id!,
+              title: "New alert queued",
+              detail: `${row.severity.toUpperCase()} · ${row.alert_type} · ${row.source_ip} → ${row.target ?? "unknown"}`,
+              count: 1,
+              kind: "new" as const,
+              createdAt: Date.now(),
+            },
+            ...state.toasts.filter(
+              (toast) => toast.investigationId !== row.investigation_id,
+            ),
+          ],
+        };
+      });
       void get().fetchTotals();
       return;
     }

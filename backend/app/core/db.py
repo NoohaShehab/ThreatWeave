@@ -66,6 +66,35 @@ EXPECTED_COLUMNS: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "incidents": {
+        "incident_id",
+        "title",
+        "summary",
+        "severity",
+        "status",
+        "confidence",
+        "confidence_rationale",
+        "alert_ids",
+        "investigation_ids",
+        "finding_ids",
+        "agent_sources",
+        "confirmed_facts",
+        "hypotheses",
+        "cross_agent_analysis",
+        "impact_assessment",
+        "unconfirmed_impact",
+        "missing_information",
+        "attack_chain",
+        "timeline",
+        "evidence",
+        "recommended_actions",
+        "audit_history",
+        "details",
+        "first_observed_time",
+        "last_observed_time",
+        "created_at",
+        "updated_at",
+    },
 }
 
 EXPECTED_INDEXES: set[str] = {
@@ -75,6 +104,9 @@ EXPECTED_INDEXES: set[str] = {
     "idx_alerts_alert_type",
     "idx_investigations_created_at",
     "idx_investigations_status",
+    "idx_incidents_updated_at",
+    "idx_incidents_status",
+    "idx_incidents_severity",
 }
 
 # Columns declared NOT NULL in CREATE_DB.sql (nullable columns are omitted).
@@ -124,6 +156,33 @@ EXPECTED_NOT_NULL: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "incidents": {
+        "incident_id",
+        "title",
+        "summary",
+        "severity",
+        "status",
+        "confidence",
+        "confidence_rationale",
+        "alert_ids",
+        "investigation_ids",
+        "finding_ids",
+        "agent_sources",
+        "confirmed_facts",
+        "hypotheses",
+        "cross_agent_analysis",
+        "impact_assessment",
+        "unconfirmed_impact",
+        "missing_information",
+        "attack_chain",
+        "timeline",
+        "evidence",
+        "recommended_actions",
+        "audit_history",
+        "details",
+        "created_at",
+        "updated_at",
+    },
 }
 
 # Minimum constraint counts per table, keyed by pg_constraint.contype:
@@ -133,6 +192,7 @@ EXPECTED_CONSTRAINTS: dict[str, dict[str, int]] = {
     "alerts": {"p": 1, "c": 1},
     "investigations": {"p": 1, "u": 1, "f": 1, "c": 1},
     "reports": {"p": 1, "u": 1, "f": 1, "c": 2},
+    "incidents": {"p": 1, "c": 3},
 }
 
 CONSTRAINT_LABELS: dict[str, str] = {

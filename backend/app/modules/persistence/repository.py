@@ -12,6 +12,11 @@ import asyncpg
 from app.core.db import get_pool
 from app.schemas.alerts import AlertSchema, Source, Target
 from app.schemas.dashboard import AlertRow, AlertTotals, ReportPayload
+from app.schemas.incidents import (
+    IncidentDetail,
+    IncidentSummary,
+    LinkedInvestigationSummary,
+)
 from app.schemas.queue import InvestigationRecord, InvestigationStatus
 
 
@@ -283,41 +288,98 @@ class PersistenceRepository:
         self,
         page: int,
         page_size: int,
+        *,
+        severity: str | None = None,
+        alert_type: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        search: str | None = None,
     ) -> tuple[list[AlertRow], int]:
+        where_clauses: list[str] = []
+        params: list[Any] = []
+
+        if severity and severity.strip() and severity.strip().lower() != "all":
+            params.append(severity.strip().lower())
+            where_clauses.append(f"LOWER(a.severity) = ${len(params)}")
+        if alert_type and alert_type.strip():
+            params.append(f"%{alert_type.strip()}%")
+            where_clauses.append(f"a.alert_type ILIKE ${len(params)}")
+        if start_time is not None:
+            params.append(start_time)
+            where_clauses.append(f"a.event_timestamp >= ${len(params)}")
+        if end_time is not None:
+            params.append(end_time)
+            where_clauses.append(f"a.event_timestamp <= ${len(params)}")
+        if search and search.strip():
+            params.append(f"%{search.strip()}%")
+            idx = len(params)
+            where_clauses.append(
+                f"(a.alert_id ILIKE ${idx} "
+                f"OR a.alert_type ILIKE ${idx} "
+                f"OR a.source_ip::text ILIKE ${idx} "
+                f"OR COALESCE(a.target_asset, '') ILIKE ${idx} "
+                f"OR COALESCE(a.target_ip::text, '') ILIKE ${idx} "
+                f"OR COALESCE(a.details->>'rule_title', '') ILIKE ${idx})"
+            )
+
+        where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
         async with self._pool.acquire() as connection:
             total = int(
-                await connection.fetchval("SELECT count(*) FROM alerts") or 0
+                await connection.fetchval(
+                    f"SELECT count(*) FROM alerts a{where_sql}",
+                    *params,
+                )
+                or 0
             )
             page = clamp_page(page, total, page_size)
             offset = (page - 1) * page_size
+            limit_idx = len(params) + 1
+            offset_idx = len(params) + 2
             rows = await connection.fetch(
-                "SELECT a.alert_id, a.alert_type, a.severity, a.source_ip, "
-                "a.target_asset, a.target_ip, a.event_timestamp, "
+                "SELECT a.alert_id, a.rule_id, a.alert_type, a.severity, a.source_ip, "
+                "a.target_asset, a.target_ip, a.event_timestamp, a.details, "
                 "a.duplicate_count, i.investigation_id, i.status, r.confidence "
                 "FROM alerts a "
                 "LEFT JOIN investigations i ON i.alert_id = a.alert_id "
-                "LEFT JOIN reports r ON r.investigation_id = i.investigation_id "
+                "LEFT JOIN reports r ON r.investigation_id = i.investigation_id"
+                f"{where_sql} "
                 "ORDER BY a.event_timestamp DESC, a.alert_id DESC "
-                "LIMIT $1 OFFSET $2",
+                f"LIMIT ${limit_idx} OFFSET ${offset_idx}",
+                *params,
                 page_size,
                 offset,
             )
-        items = [
-            AlertRow(
-                alert_id=row["alert_id"],
-                alert_type=row["alert_type"],
-                severity=row["severity"],
-                source_ip=str(row["source_ip"]),
-                target=_target_label(row["target_asset"], row["target_ip"]),
-                event_timestamp=row["event_timestamp"],
-                duplicate_count=row["duplicate_count"],
-                investigation_id=row["investigation_id"],
-                status=row["status"],
-                confidence=row["confidence"],
-            )
-            for row in rows
-        ]
+        items = [_row_to_alert_row(row) for row in rows]
         return items, total
+
+    async def get_alert_enrichments(
+        self,
+        alert_ids: list[str],
+    ) -> dict[str, dict[str, Any]]:
+        """Look up investigation status, confidence, and duplicate counts for alert IDs."""
+
+        if not alert_ids:
+            return {}
+        async with self._pool.acquire() as connection:
+            rows = await connection.fetch(
+                "SELECT a.alert_id, a.duplicate_count, i.investigation_id, "
+                "i.status, r.confidence "
+                "FROM alerts a "
+                "LEFT JOIN investigations i ON i.alert_id = a.alert_id "
+                "LEFT JOIN reports r ON r.investigation_id = i.investigation_id "
+                "WHERE a.alert_id = ANY($1::text[])",
+                alert_ids,
+            )
+        return {
+            str(row["alert_id"]): {
+                "duplicate_count": int(row["duplicate_count"] or 1),
+                "investigation_id": row["investigation_id"],
+                "status": row["status"],
+                "confidence": row["confidence"],
+            }
+            for row in rows
+        }
 
     async def alert_totals(self) -> AlertTotals:
         async with self._pool.acquire() as connection:
@@ -428,9 +490,383 @@ class PersistenceRepository:
                 investigation_id,
             )
 
+    # -------------------------------------------------------------- incidents
+
+    async def upsert_incident(
+        self,
+        incident: dict[str, Any],
+    ) -> None:
+        """Persist or update an incident created by the Correlation Agent."""
+
+        now = datetime.now(timezone.utc)
+        created_at = incident.get("created_at") or now
+        updated_at = incident.get("updated_at") or now
+        async with self._pool.acquire() as connection:
+            await connection.execute(
+                "INSERT INTO incidents ("
+                "incident_id, title, summary, severity, status, confidence, "
+                "confidence_rationale, alert_ids, investigation_ids, finding_ids, "
+                "agent_sources, confirmed_facts, hypotheses, cross_agent_analysis, "
+                "impact_assessment, unconfirmed_impact, missing_information, "
+                "attack_chain, timeline, evidence, recommended_actions, "
+                "audit_history, details, first_observed_time, last_observed_time, "
+                "created_at, updated_at"
+                ") VALUES ("
+                "$1,$2,$3,$4,$5,$6,$7,$8::text[],$9::text[],$10::text[],"
+                "$11::text[],$12::jsonb,$13::jsonb,$14,$15,$16::jsonb,$17::jsonb,"
+                "$18::jsonb,$19::jsonb,$20::jsonb,$21::jsonb,$22::jsonb,$23::jsonb,"
+                "$24,$25,$26,$27"
+                ") ON CONFLICT (incident_id) DO UPDATE SET "
+                "title = EXCLUDED.title, summary = EXCLUDED.summary, "
+                "severity = EXCLUDED.severity, status = EXCLUDED.status, "
+                "confidence = EXCLUDED.confidence, "
+                "confidence_rationale = EXCLUDED.confidence_rationale, "
+                "alert_ids = EXCLUDED.alert_ids, "
+                "investigation_ids = EXCLUDED.investigation_ids, "
+                "finding_ids = EXCLUDED.finding_ids, "
+                "agent_sources = EXCLUDED.agent_sources, "
+                "confirmed_facts = EXCLUDED.confirmed_facts, "
+                "hypotheses = EXCLUDED.hypotheses, "
+                "cross_agent_analysis = EXCLUDED.cross_agent_analysis, "
+                "impact_assessment = EXCLUDED.impact_assessment, "
+                "unconfirmed_impact = EXCLUDED.unconfirmed_impact, "
+                "missing_information = EXCLUDED.missing_information, "
+                "attack_chain = EXCLUDED.attack_chain, "
+                "timeline = EXCLUDED.timeline, "
+                "evidence = EXCLUDED.evidence, "
+                "recommended_actions = EXCLUDED.recommended_actions, "
+                "audit_history = EXCLUDED.audit_history, "
+                "details = EXCLUDED.details, "
+                "first_observed_time = EXCLUDED.first_observed_time, "
+                "last_observed_time = EXCLUDED.last_observed_time, "
+                "updated_at = EXCLUDED.updated_at",
+                incident["incident_id"],
+                incident["title"],
+                incident.get("summary", ""),
+                str(incident.get("severity", "MEDIUM")).upper(),
+                str(incident.get("status", "OPEN")).upper(),
+                float(incident.get("confidence", 0.5)),
+                incident.get("confidence_rationale", ""),
+                list(incident.get("alert_ids") or []),
+                list(incident.get("investigation_ids") or []),
+                list(incident.get("finding_ids") or []),
+                list(incident.get("agent_sources") or []),
+                json.dumps(incident.get("confirmed_facts") or []),
+                json.dumps(incident.get("hypotheses") or []),
+                incident.get("cross_agent_analysis", ""),
+                incident.get("impact_assessment", ""),
+                json.dumps(incident.get("unconfirmed_impact") or []),
+                json.dumps(incident.get("missing_information") or []),
+                json.dumps(incident.get("attack_chain") or []),
+                json.dumps(incident.get("timeline") or []),
+                json.dumps(incident.get("evidence") or []),
+                json.dumps(incident.get("recommended_actions") or []),
+                json.dumps(incident.get("audit_history") or []),
+                json.dumps(incident.get("details") or {}),
+                incident.get("first_observed_time"),
+                incident.get("last_observed_time"),
+                created_at,
+                updated_at,
+            )
+
+    async def list_incidents(
+        self,
+        page: int,
+        page_size: int,
+        *,
+        status: str | None = None,
+        severity: str | None = None,
+        search: str | None = None,
+    ) -> tuple[list[IncidentSummary], int]:
+        where_clauses: list[str] = []
+        params: list[Any] = []
+
+        if status and status.strip() and status.strip().lower() != "all":
+            params.append(status.strip().upper())
+            where_clauses.append(f"UPPER(inc.status) = ${len(params)}")
+        if severity and severity.strip() and severity.strip().lower() != "all":
+            params.append(severity.strip().upper())
+            where_clauses.append(f"UPPER(inc.severity) = ${len(params)}")
+        if search and search.strip():
+            params.append(f"%{search.strip()}%")
+            idx = len(params)
+            where_clauses.append(
+                f"(inc.incident_id ILIKE ${idx} "
+                f"OR inc.title ILIKE ${idx} "
+                f"OR inc.summary ILIKE ${idx} "
+                f"OR EXISTS (SELECT 1 FROM unnest(inc.alert_ids) AS aid WHERE aid ILIKE ${idx}))"
+            )
+
+        where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+        async with self._pool.acquire() as connection:
+            total = int(
+                await connection.fetchval(
+                    f"SELECT count(*) FROM incidents inc{where_sql}",
+                    *params,
+                )
+                or 0
+            )
+            page = clamp_page(page, total, page_size)
+            offset = (page - 1) * page_size
+            limit_idx = len(params) + 1
+            offset_idx = len(params) + 2
+            rows = await connection.fetch(
+                "SELECT inc.incident_id, inc.title, inc.summary, inc.severity, "
+                "inc.status, inc.confidence, inc.alert_ids, inc.investigation_ids, "
+                "inc.finding_ids, inc.agent_sources, inc.first_observed_time, "
+                "inc.last_observed_time, inc.created_at, inc.updated_at, "
+                "COALESCE((SELECT array_agg(DISTINCT inv.investigation_id) "
+                "  FROM investigations inv "
+                "  WHERE inv.investigation_id = ANY(inc.investigation_ids) "
+                "     OR inv.alert_id = ANY(inc.alert_ids)), '{}'::text[]) AS resolved_investigation_ids "
+                "FROM incidents inc"
+                f"{where_sql} "
+                "ORDER BY inc.updated_at DESC, inc.incident_id DESC "
+                f"LIMIT ${limit_idx} OFFSET ${offset_idx}",
+                *params,
+                page_size,
+                offset,
+            )
+
+        return [_row_to_incident_summary(row) for row in rows], total
+
+    async def get_incident(self, incident_id: str) -> IncidentDetail | None:
+        async with self._pool.acquire() as connection:
+            row = await connection.fetchrow(
+                "SELECT * FROM incidents WHERE incident_id = $1",
+                incident_id,
+            )
+            if row is None:
+                return None
+
+            alert_ids = list(row["alert_ids"] or [])
+            investigation_ids = list(row["investigation_ids"] or [])
+
+            alert_rows = []
+            if alert_ids:
+                alert_rows = await connection.fetch(
+                    "SELECT a.alert_id, a.rule_id, a.alert_type, a.severity, a.source_ip, "
+                    "a.target_asset, a.target_ip, a.event_timestamp, a.details, "
+                    "a.duplicate_count, i.investigation_id, i.status, r.confidence "
+                    "FROM alerts a "
+                    "LEFT JOIN investigations i ON i.alert_id = a.alert_id "
+                    "LEFT JOIN reports r ON r.investigation_id = i.investigation_id "
+                    "WHERE a.alert_id = ANY($1::text[]) "
+                    "ORDER BY a.event_timestamp DESC",
+                    alert_ids,
+                )
+
+            inv_rows = []
+            if investigation_ids or alert_ids:
+                inv_rows = await connection.fetch(
+                    "SELECT i.investigation_id, i.alert_id, i.status, i.created_at, "
+                    "i.completed_at, r.confidence, r.findings, r.recommended_actions "
+                    "FROM investigations i "
+                    "LEFT JOIN reports r ON r.investigation_id = i.investigation_id "
+                    "WHERE i.investigation_id = ANY($1::text[]) "
+                    "   OR i.alert_id = ANY($2::text[]) "
+                    "ORDER BY i.created_at DESC",
+                    investigation_ids,
+                    alert_ids,
+                )
+
+        linked_alerts = [_row_to_alert_row(item) for item in alert_rows]
+        linked_investigations = [
+            LinkedInvestigationSummary(
+                investigation_id=item["investigation_id"],
+                alert_id=item["alert_id"],
+                status=item["status"],
+                confidence=item["confidence"],
+                findings=_json_load(item["findings"], []),
+                recommended_actions=_json_load(item["recommended_actions"], []),
+                created_at=item["created_at"],
+                completed_at=item["completed_at"],
+            )
+            for item in inv_rows
+        ]
+        return _row_to_incident_detail(
+            row,
+            linked_alerts=linked_alerts,
+            linked_investigations=linked_investigations,
+        )
+
+    async def update_incident_status(
+        self,
+        incident_id: str,
+        new_status: str,
+        *,
+        actor_username: str,
+        reason: str | None = None,
+    ) -> IncidentDetail | None:
+        now = datetime.now(timezone.utc)
+        normalized_status = new_status.strip().upper()
+
+        async with self._pool.acquire() as connection:
+            async with connection.transaction():
+                existing = await connection.fetchrow(
+                    "SELECT status, audit_history FROM incidents "
+                    "WHERE incident_id = $1 FOR UPDATE",
+                    incident_id,
+                )
+                if existing is None:
+                    return None
+
+                previous_status = str(existing["status"])
+                audit_history = list(_json_load(existing["audit_history"], []))
+                if normalized_status == "CLOSED":
+                    action_name = "CLOSED"
+                elif previous_status == "CLOSED" and normalized_status != "CLOSED":
+                    action_name = "REOPENED"
+                else:
+                    action_name = "UPDATED"
+
+                audit_entry = {
+                    "timestamp": now.isoformat(),
+                    "action": action_name,
+                    "reason": (reason or "").strip()
+                    or f"Status changed from {previous_status} to {normalized_status} by {actor_username}.",
+                    "alert_ids": [],
+                    "finding_ids": [],
+                    "details": {
+                        "previous_status": previous_status,
+                        "new_status": normalized_status,
+                        "updated_by": actor_username,
+                    },
+                }
+                audit_history.append(audit_entry)
+
+                await connection.execute(
+                    "UPDATE incidents "
+                    "SET status = $2, updated_at = $3::timestamptz, "
+                    "audit_history = $4::jsonb "
+                    "WHERE incident_id = $1",
+                    incident_id,
+                    normalized_status,
+                    now,
+                    json.dumps(audit_history),
+                )
+
+        return await self.get_incident(incident_id)
+
 
 def _dump(value: Any) -> Any:
     return value
+
+
+def _row_to_alert_row(row: Any) -> AlertRow:
+    details = _json_load(row.get("details") if hasattr(row, "get") else row["details"], {})
+    if not isinstance(details, dict):
+        details = {}
+    rule_id = row.get("rule_id") if hasattr(row, "get") else None
+    return AlertRow(
+        alert_id=row["alert_id"],
+        alert_type=row["alert_type"],
+        severity=row["severity"],
+        source_ip=str(row["source_ip"]),
+        target=_target_label(row["target_asset"], row["target_ip"]),
+        event_timestamp=row["event_timestamp"],
+        duplicate_count=row["duplicate_count"],
+        investigation_id=row["investigation_id"],
+        status=row["status"],
+        confidence=row["confidence"],
+        rule_id=rule_id,
+        rule_title=details.get("rule_title") if isinstance(details.get("rule_title"), str) else None,
+        target_ip=str(row["target_ip"]) if row["target_ip"] is not None else None,
+        target_asset=row["target_asset"],
+        description=details.get("description") if isinstance(details.get("description"), str) else None,
+    )
+
+
+def _merge_str_lists(*lists: Any) -> list[str]:
+    merged: list[str] = []
+    seen: set[str] = set()
+    for items in lists:
+        if not items:
+            continue
+        for item in items:
+            text = str(item)
+            if text and text not in seen:
+                seen.add(text)
+                merged.append(text)
+    return merged
+
+
+def _row_to_incident_summary(row: Any) -> IncidentSummary:
+    alert_ids = list(row["alert_ids"] or [])
+    stored_inv_ids = list(row["investigation_ids"] or [])
+    resolved_inv_ids = (
+        list(row["resolved_investigation_ids"] or [])
+        if hasattr(row, "get") and row.get("resolved_investigation_ids") is not None
+        else stored_inv_ids
+    )
+    investigation_ids = _merge_str_lists(stored_inv_ids, resolved_inv_ids)
+    finding_ids = list(row["finding_ids"] or [])
+    return IncidentSummary(
+        incident_id=row["incident_id"],
+        title=row["title"],
+        summary=row["summary"] or "",
+        severity=row["severity"],
+        status=row["status"],
+        confidence=float(row["confidence"] if row["confidence"] is not None else 0.5),
+        alert_ids=alert_ids,
+        investigation_ids=investigation_ids,
+        finding_ids=finding_ids,
+        linked_alerts_count=len(alert_ids),
+        linked_investigations_count=len(investigation_ids) or len(finding_ids),
+        agent_sources=list(row["agent_sources"] or []),
+        first_observed_time=row["first_observed_time"],
+        last_observed_time=row["last_observed_time"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+    )
+
+
+def _row_to_incident_detail(
+    row: Any,
+    *,
+    linked_alerts: list[AlertRow],
+    linked_investigations: list[LinkedInvestigationSummary],
+) -> IncidentDetail:
+    alert_ids = list(row["alert_ids"] or [])
+    investigation_ids = _merge_str_lists(
+        list(row["investigation_ids"] or []),
+        [inv.investigation_id for inv in linked_investigations],
+    )
+    finding_ids = list(row["finding_ids"] or [])
+    return IncidentDetail(
+        incident_id=row["incident_id"],
+        title=row["title"],
+        summary=row["summary"] or "",
+        severity=row["severity"],
+        status=row["status"],
+        confidence=float(row["confidence"] if row["confidence"] is not None else 0.5),
+        confidence_rationale=row["confidence_rationale"] or "",
+        alert_ids=alert_ids,
+        investigation_ids=investigation_ids,
+        finding_ids=finding_ids,
+        linked_alerts_count=len(alert_ids),
+        linked_investigations_count=len(linked_investigations) or len(investigation_ids) or len(finding_ids),
+        agent_sources=list(row["agent_sources"] or []),
+        first_observed_time=row["first_observed_time"],
+        last_observed_time=row["last_observed_time"],
+        created_at=row["created_at"],
+        updated_at=row["updated_at"],
+        confirmed_facts=_json_load(row["confirmed_facts"], []),
+        hypotheses=_json_load(row["hypotheses"], []),
+        cross_agent_analysis=row["cross_agent_analysis"] or "",
+        impact_assessment=row["impact_assessment"] or "",
+        unconfirmed_impact=_json_load(row["unconfirmed_impact"], []),
+        missing_information=_json_load(row["missing_information"], []),
+        attack_chain=_json_load(row["attack_chain"], []),
+        timeline=_json_load(row["timeline"], []),
+        evidence=_json_load(row["evidence"], []),
+        recommended_actions=_json_load(row["recommended_actions"], []),
+        audit_history=_json_load(row["audit_history"], []),
+        details=_json_load(row["details"], {}),
+        linked_alerts=linked_alerts,
+        linked_investigations=linked_investigations,
+    )
 
 
 _ALERT_COLUMNS = (

@@ -5,6 +5,8 @@ import { Layout } from "./components/Layout";
 import { AdminRoute, ProtectedRoute } from "./components/ProtectedRoute";
 import { Toasts } from "./components/Toasts";
 import { DashboardPage } from "./pages/DashboardPage";
+import { IncidentDetailsPage } from "./pages/IncidentDetailsPage";
+import { IncidentsPage } from "./pages/IncidentsPage";
 import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ReportPage } from "./pages/ReportPage";
@@ -73,6 +75,11 @@ export default function App() {
           <Route path="/alerts" element={<DashboardPage />} />
           <Route path="/investigations" element={<InvestigationsPage />} />
           <Route path="/investigations/:id" element={<ReportPage />} />
+          <Route path="/incidents" element={<IncidentsPage />} />
+          <Route
+            path="/incidents/:incidentId"
+            element={<IncidentDetailsPage />}
+          />
           <Route
             path="/team"
             element={

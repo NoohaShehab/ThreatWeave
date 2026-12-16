@@ -75,7 +75,9 @@ def _run(coro):
 def test_schema_file_is_idempotent_and_asyncpg_safe() -> None:
     script = db_module.SCHEMA_PATH.read_text(encoding="utf-8")
 
-    assert script.count("CREATE TABLE IF NOT EXISTS") == 4
+    assert script.count("CREATE TABLE IF NOT EXISTS") == len(
+        db_module.EXPECTED_COLUMNS
+    )
     assert script.count("CREATE INDEX IF NOT EXISTS") == len(
         db_module.EXPECTED_INDEXES
     )

@@ -5,6 +5,20 @@ import type { User } from "../types/api";
 
 const TOKEN_KEY = "threatweave.token";
 const USER_KEY = "threatweave.user";
+const INCIDENT_UPDATE_ROLES = new Set<string>(["admin", "soc_analyst"]);
+
+export function canUserUpdateIncidentStatus(user: User | null): boolean {
+  if (!user || user.status !== "active") {
+    return false;
+  }
+  if (!INCIDENT_UPDATE_ROLES.has(user.role)) {
+    return false;
+  }
+  if (Array.isArray(user.permissions)) {
+    return user.permissions.includes("incidents:update");
+  }
+  return true;
+}
 
 interface AuthState {
   token: string | null;
@@ -12,6 +26,7 @@ interface AuthState {
   status: "idle" | "authenticating" | "authenticated" | "error";
   error: string | null;
   isAdmin: boolean;
+  canUpdateIncidentStatus: boolean;
   login: (username: string, password: string) => Promise<void>;
   logout: () => void;
   hydrate: () => void;
@@ -48,6 +63,7 @@ export const useAuthStore = create<AuthState>((set) => ({
   status: initial.token ? "authenticated" : "idle",
   error: null,
   isAdmin: initial.user?.role === "admin",
+  canUpdateIncidentStatus: canUserUpdateIncidentStatus(initial.user),
 
   async login(username: string, password: string) {
     set({ status: "authenticating", error: null });
@@ -60,6 +76,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         status: "authenticated",
         error: null,
         isAdmin: response.user.role === "admin",
+        canUpdateIncidentStatus: canUserUpdateIncidentStatus(response.user),
       });
     } catch (error) {
       const message =
@@ -75,6 +92,7 @@ export const useAuthStore = create<AuthState>((set) => ({
         status: "error",
         error: message,
         isAdmin: false,
+        canUpdateIncidentStatus: false,
       });
       throw error;
     }
@@ -88,6 +106,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       status: "idle",
       error: null,
       isAdmin: false,
+      canUpdateIncidentStatus: false,
     });
   },
 
@@ -98,6 +117,7 @@ export const useAuthStore = create<AuthState>((set) => ({
       user,
       status: token ? "authenticated" : "idle",
       isAdmin: user?.role === "admin",
+      canUpdateIncidentStatus: canUserUpdateIncidentStatus(user),
     });
   },
 }));

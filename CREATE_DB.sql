@@ -80,3 +80,43 @@ CREATE TABLE IF NOT EXISTS reports (
     recommended_actions JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS incidents (
+    incident_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    severity TEXT NOT NULL DEFAULT 'MEDIUM'
+        CHECK (severity IN ('INFO', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL', 'info', 'low', 'medium', 'high', 'critical')),
+    status TEXT NOT NULL DEFAULT 'OPEN'
+        CHECK (status IN ('OPEN', 'INVESTIGATING', 'UNCERTAIN', 'CLOSED', 'MERGED')),
+    confidence DOUBLE PRECISION NOT NULL DEFAULT 0.5
+        CHECK (confidence >= 0 AND confidence <= 1),
+    confidence_rationale TEXT NOT NULL DEFAULT '',
+    alert_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+    investigation_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+    finding_ids TEXT[] NOT NULL DEFAULT '{}'::text[],
+    agent_sources TEXT[] NOT NULL DEFAULT '{}'::text[],
+    confirmed_facts JSONB NOT NULL DEFAULT '[]'::jsonb,
+    hypotheses JSONB NOT NULL DEFAULT '[]'::jsonb,
+    cross_agent_analysis TEXT NOT NULL DEFAULT '',
+    impact_assessment TEXT NOT NULL DEFAULT '',
+    unconfirmed_impact JSONB NOT NULL DEFAULT '[]'::jsonb,
+    missing_information JSONB NOT NULL DEFAULT '[]'::jsonb,
+    attack_chain JSONB NOT NULL DEFAULT '[]'::jsonb,
+    timeline JSONB NOT NULL DEFAULT '[]'::jsonb,
+    evidence JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recommended_actions JSONB NOT NULL DEFAULT '[]'::jsonb,
+    audit_history JSONB NOT NULL DEFAULT '[]'::jsonb,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    first_observed_time TIMESTAMPTZ NULL,
+    last_observed_time TIMESTAMPTZ NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_incidents_updated_at
+    ON incidents (updated_at DESC, incident_id DESC);
+CREATE INDEX IF NOT EXISTS idx_incidents_status
+    ON incidents (status);
+CREATE INDEX IF NOT EXISTS idx_incidents_severity
+    ON incidents (severity);
