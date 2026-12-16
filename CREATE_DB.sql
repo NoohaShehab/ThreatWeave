@@ -80,3 +80,29 @@ CREATE TABLE IF NOT EXISTS reports (
     recommended_actions JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS action_executions (
+    execution_id TEXT PRIMARY KEY,
+    incident_id TEXT NOT NULL,
+    action_id TEXT NOT NULL,
+    action_type TEXT NOT NULL,
+    target TEXT NOT NULL,
+    approval_status TEXT NOT NULL
+        CHECK (approval_status IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'EXECUTED', 'FAILED', 'CANCELLED')),
+    approved_by TEXT NULL,
+    decision_reason TEXT NULL,
+    mode TEXT NOT NULL DEFAULT 'dry_run'
+        CHECK (mode IN ('dry_run', 'docker', 'ssh', 'local')),
+    tool_calls JSONB NOT NULL DEFAULT '[]'::jsonb,
+    summary TEXT NOT NULL DEFAULT '',
+    error TEXT NULL,
+    rollback JSONB NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (incident_id, action_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_action_executions_incident_id
+    ON action_executions (incident_id);
+CREATE INDEX IF NOT EXISTS idx_action_executions_status
+    ON action_executions (approval_status);

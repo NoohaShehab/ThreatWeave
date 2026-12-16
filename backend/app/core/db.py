@@ -66,6 +66,23 @@ EXPECTED_COLUMNS: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "action_executions": {
+        "execution_id",
+        "incident_id",
+        "action_id",
+        "action_type",
+        "target",
+        "approval_status",
+        "approved_by",
+        "decision_reason",
+        "mode",
+        "tool_calls",
+        "summary",
+        "error",
+        "rollback",
+        "created_at",
+        "updated_at",
+    },
 }
 
 EXPECTED_INDEXES: set[str] = {
@@ -75,6 +92,8 @@ EXPECTED_INDEXES: set[str] = {
     "idx_alerts_alert_type",
     "idx_investigations_created_at",
     "idx_investigations_status",
+    "idx_action_executions_incident_id",
+    "idx_action_executions_status",
 }
 
 # Columns declared NOT NULL in CREATE_DB.sql (nullable columns are omitted).
@@ -124,6 +143,19 @@ EXPECTED_NOT_NULL: dict[str, set[str]] = {
         "recommended_actions",
         "created_at",
     },
+    "action_executions": {
+        "execution_id",
+        "incident_id",
+        "action_id",
+        "action_type",
+        "target",
+        "approval_status",
+        "mode",
+        "tool_calls",
+        "summary",
+        "created_at",
+        "updated_at",
+    },
 }
 
 # Minimum constraint counts per table, keyed by pg_constraint.contype:
@@ -133,6 +165,7 @@ EXPECTED_CONSTRAINTS: dict[str, dict[str, int]] = {
     "alerts": {"p": 1, "c": 1},
     "investigations": {"p": 1, "u": 1, "f": 1, "c": 1},
     "reports": {"p": 1, "u": 1, "f": 1, "c": 2},
+    "action_executions": {"p": 1, "u": 1, "c": 2},
 }
 
 CONSTRAINT_LABELS: dict[str, str] = {

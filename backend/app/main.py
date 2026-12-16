@@ -8,6 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.v1.alerts import router as alerts_router
+from app.api.v1.approvals import router as approvals_router
 from app.api.v1.events import router as events_router
 from app.api.v1.investigations import router as investigations_router
 from app.core.config import get_settings
@@ -18,6 +19,8 @@ from app.core.db import (
     verify_schema,
 )
 from app.core.redis import close_redis, init_redis
+from app.modules.agents.response import ResponseAgent
+from app.modules.approvals.service import set_response_agent_runner
 from app.modules.auth.router import router as auth_router
 from app.modules.users.repository import UserRepository
 from app.modules.users.router import router as users_router
@@ -36,6 +39,7 @@ async def lifespan(_app: FastAPI):
         await seed_initial_admin(UserRepository(pool), settings)
 
     await init_redis()
+    set_response_agent_runner(ResponseAgent())
     try:
         yield
     finally:
@@ -61,6 +65,7 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(users_router)
 api_v1_router.include_router(alerts_router)
 api_v1_router.include_router(investigations_router)
+api_v1_router.include_router(approvals_router)
 api_v1_router.include_router(events_router)
 app.include_router(api_v1_router)
 
