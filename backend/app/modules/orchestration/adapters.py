@@ -24,7 +24,7 @@ from app.modules.agents.network.exceptions import (
 from app.modules.agents.network.repository import DummyNetworkRepository
 from app.modules.agents.os_agent.agent import ainvestigate_os_event
 from app.modules.agents.web.agent import investigate_web_alert
-from app.modules.agents.web.data.Http_events import DUMMY_HTTP_EVENTS
+from app.modules.agents.web.repository import WebRepositoryError
 from app.modules.orchestration.models import (
     AgentExecutionRecord,
     AgentKey,
@@ -63,7 +63,7 @@ def _categorize_exception(exc: Exception) -> ErrorCategory:
         return "timeout"
     if isinstance(exc, NetworkLLMError):
         return "llm_error"
-    if isinstance(exc, NetworkRepositoryError):
+    if isinstance(exc, (NetworkRepositoryError, WebRepositoryError)):
         return "repository_error"
     if isinstance(
         exc,
@@ -488,15 +488,25 @@ class WebAgentAdapter:
                 started_at=started_at,
             )
 
+        # Real data only: no dummy/substitute fallback. Without an
+        # Elasticsearch-backed provider the Web investigation is skipped
+        # explicitly instead of running on fabricated events.
+        if deps.web_events_provider is None:
+            return _skipped_outcome(
+                task,
+                error_category="missing_dependency",
+                message=(
+                    "Web Agent requires an Elasticsearch-backed "
+                    "web_events_provider; no dummy events are used."
+                ),
+                started_at=started_at,
+            )
+
         try:
-            events = (
-                await _run_maybe_async_isolated(
-                    deps.web_events_provider,
-                    task.alert,
-                    timeout_seconds=deps.agent_timeout_seconds,
-                )
-                if deps.web_events_provider is not None
-                else list(DUMMY_HTTP_EVENTS)
+            events = await _run_maybe_async_isolated(
+                deps.web_events_provider,
+                task.alert,
+                timeout_seconds=deps.agent_timeout_seconds,
             )
         except Exception as exc:  # noqa: BLE001
             return _outcome_from_exception(task, exc, started_at=started_at)

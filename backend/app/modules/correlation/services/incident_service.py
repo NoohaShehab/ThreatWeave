@@ -128,7 +128,7 @@ class IncidentPersistenceService:
     def __init__(self, repository: FindingsRepository) -> None:
         self.repository = repository
 
-    def persist_plan(
+    async def persist_plan(
         self,
         plan: ValidatedCorrelationPlan,
         *,
@@ -146,16 +146,22 @@ class IncidentPersistenceService:
         Returns:
             (touched_incidents, created_ids, updated_ids, unassigned_findings, errors)
         """
-        lock_fn = getattr(self.repository, "acquire_lock", None)
-        lock_ctx = lock_fn() if callable(lock_fn) else nullcontext()
-        with lock_ctx:
-            return self._persist_plan_locked(
-                plan,
-                new_findings=new_findings,
-                candidate_findings=candidate_findings,
-            )
+        tx_fn = getattr(self.repository, "transaction", None)
+        if callable(tx_fn):
+            async with tx_fn():
+                return await self._persist_plan_locked(
+                    plan,
+                    new_findings=new_findings,
+                    candidate_findings=candidate_findings,
+                )
 
-    def _persist_plan_locked(
+        return await self._persist_plan_locked(
+            plan,
+            new_findings=new_findings,
+            candidate_findings=candidate_findings,
+        )
+
+    async def _persist_plan_locked(
         self,
         plan: ValidatedCorrelationPlan,
         *,
@@ -178,7 +184,7 @@ class IncidentPersistenceService:
         # Persist all new findings first so nothing is lost even if later steps partially fail.
         for finding in new_findings:
             try:
-                self.repository.save_finding(finding)
+                await self.repository.save_finding(finding)
             except Exception as exc:  # noqa: BLE001
                 errors.append(
                     f"Failed to persist finding {finding.finding_id}: {type(exc).__name__}: {exc}"
@@ -192,11 +198,11 @@ class IncidentPersistenceService:
         for inc_plan in plan.incident_plans:
             try:
                 if inc_plan.action == "update_existing" and inc_plan.existing_incident_id:
-                    inc, was_created = self._apply_update(
+                    inc, was_created = await self._apply_update(
                         inc_plan, all_findings_by_id
                     )
                 else:
-                    inc, was_created = self._apply_create(
+                    inc, was_created = await self._apply_create(
                         inc_plan, all_findings_by_id
                     )
                 touched_by_id[inc.incident_id] = inc
@@ -215,7 +221,7 @@ class IncidentPersistenceService:
                         continue
                     current_f = (
                         new_by_id.get(fid)
-                        or self.repository.get_finding(fid)
+                        or await self.repository.get_finding(fid)
                         or all_findings_by_id.get(fid)
                     )
                     if current_f is None:
@@ -235,12 +241,12 @@ class IncidentPersistenceService:
                     if fid in new_by_id:
                         new_by_id[fid] = updated_finding
                         assigned_new_persisted.add(fid)
-                    self.repository.save_finding(updated_finding)
+                    await self.repository.save_finding(updated_finding)
 
                 for rel in inc.relationship_assessments:
-                    self.repository.save_relationship(rel)
+                    await self.repository.save_relationship(rel)
                 for act in inc.recommended_actions:
-                    self.repository.save_recommendation(act)
+                    await self.repository.save_recommendation(act)
 
             except Exception as exc:  # noqa: BLE001
                 errors.append(
@@ -256,11 +262,11 @@ class IncidentPersistenceService:
             )
             uncertain_by_finding.setdefault(unique_unc.finding_id, []).append(unique_unc)
             try:
-                self.repository.save_uncertain_relationship(unique_unc)
+                await self.repository.save_uncertain_relationship(unique_unc)
                 persisted_uncertainties.append(unique_unc)
                 if unique_unc.candidate_incident_id:
-                    cand_inc = self.repository.get_incident(unique_unc.candidate_incident_id)
-                    if cand_inc is not None and cand_inc.status != "MERGED":
+                    cand_inc = await self.repository.get_incident(unique_unc.candidate_incident_id)
+                    if cand_inc is not None and cand_inc.merged_into_incident_id is None:
                         existing_unc_keys = {
                             (
                                 u.finding_id,
@@ -281,7 +287,7 @@ class IncidentPersistenceService:
                                 unique_unc.model_dump(),
                             ]
                             cand_data["updated_at"] = datetime.now(timezone.utc)
-                            updated_cand = self.repository.update_incident(
+                            updated_cand = await self.repository.update_incident(
                                 IncidentRecord.model_validate(cand_data)
                             )
                             if updated_cand.incident_id in touched_by_id:
@@ -314,7 +320,7 @@ class IncidentPersistenceService:
                 new_by_id[fid] = updated_f
                 unassigned_models.append(updated_f)
                 try:
-                    self.repository.save_finding(updated_f)
+                    await self.repository.save_finding(updated_f)
                 except Exception as exc:  # noqa: BLE001
                     errors.append(
                         f"Failed to update unassigned finding {fid}: {type(exc).__name__}: {exc}"
@@ -326,12 +332,12 @@ class IncidentPersistenceService:
                 unique_prop = prop.model_copy(
                     update={"merge_id": f"MRG-{uuid4().hex[:8].upper()}"}
                 )
-                canon = self.repository.get_incident(unique_prop.canonical_incident_id)
-                if canon is not None and canon.status == "MERGED":
+                canon = await self.repository.get_incident(unique_prop.canonical_incident_id)
+                if canon is not None and canon.merged_into_incident_id is not None:
                     raise CorrelationRepositoryError(
                         f"Canonical incident {canon.incident_id!r} is already MERGED."
                     )
-                self.repository.save_merge_recommendation(unique_prop)
+                await self.repository.save_merge_recommendation(unique_prop)
                 persisted_merges.append(unique_prop)
                 if canon is not None:
                     canon_data = canon.model_dump()
@@ -348,7 +354,7 @@ class IncidentPersistenceService:
                         ).model_dump(),
                     ]
                     canon_data["updated_at"] = datetime.now(timezone.utc)
-                    updated_canon = self.repository.update_incident(
+                    updated_canon = await self.repository.update_incident(
                         IncidentRecord.model_validate(canon_data)
                     )
                     if updated_canon.incident_id in touched_by_id:
@@ -368,7 +374,7 @@ class IncidentPersistenceService:
             errors,
         )
 
-    def _apply_create(
+    async def _apply_create(
         self,
         inc_plan: ValidatedIncidentPlan,
         all_findings_by_id: dict[str, NormalizedFinding],
@@ -382,7 +388,7 @@ class IncidentPersistenceService:
         # Guard against duplicate incident creation if findings were already persisted in a partial prior run.
         existing_inc_ids: set[str] = set()
         for fid in unique_fids:
-            persisted = self.repository.get_finding(fid)
+            persisted = await self.repository.get_finding(fid)
             if persisted is not None and persisted.incident_id is not None:
                 existing_inc_ids.add(persisted.incident_id)
 
@@ -393,23 +399,19 @@ class IncidentPersistenceService:
 
         if len(existing_inc_ids) == 1:
             sole_inc_id = next(iter(existing_inc_ids))
-            sole_inc = self.repository.get_incident(sole_inc_id)
+            sole_inc = await self.repository.get_incident(sole_inc_id)
             if sole_inc is None:
                 raise CorrelationRepositoryError(
                     f"Finding points to missing incident {sole_inc_id!r}."
                 )
-            if sole_inc.status == "MERGED":
+            if sole_inc.merged_into_incident_id is not None:
                 raise CorrelationRepositoryError(
                     f"Merged incident {sole_inc_id!r} cannot be updated during create recovery."
                 )
             recovered_plan = ValidatedIncidentPlan(
                 action="update_existing",
                 existing_incident_id=sole_inc_id,
-                reopen_closed_incident=inc_plan.reopen_closed_incident,
-                reopen_reason=inc_plan.reopen_reason,
-                related_closed_incident_ids=inc_plan.related_closed_incident_ids,
                 title=inc_plan.title,
-                status=inc_plan.status,
                 severity=inc_plan.severity,
                 confidence=inc_plan.confidence,
                 confidence_rationale=inc_plan.confidence_rationale,
@@ -427,12 +429,12 @@ class IncidentPersistenceService:
                 attack_chain=inc_plan.attack_chain,
                 recommended_actions=inc_plan.recommended_actions,
             )
-            return self._apply_update(recovered_plan, all_findings_by_id)
+            return await self._apply_update(recovered_plan, all_findings_by_id)
 
         findings = [
             f
             for fid in unique_fids
-            if (f := all_findings_by_id.get(fid) or self.repository.get_finding(fid))
+            if (f := all_findings_by_id.get(fid) or await self.repository.get_finding(fid))
             is not None
         ]
         if len(findings) != len(unique_fids):
@@ -443,7 +445,7 @@ class IncidentPersistenceService:
                 f"Cannot create incident: missing finding records {missing}."
             )
 
-        incident_id = self.repository.allocate_incident_id()
+        incident_id = await self.repository.allocate_incident_id()
         alert_ids = _merge_unique([], [f.alert_id for f in findings])
         agent_sources = _merge_unique([], [f.agent_id for f in findings])
         first_obs, last_obs = _observed_bounds(findings)
@@ -468,11 +470,9 @@ class IncidentPersistenceService:
             )
         ]
 
-        safe_status = "OPEN" if inc_plan.status == "MERGED" else inc_plan.status
         record = IncidentRecord(
             incident_id=incident_id,
             title=inc_plan.title,
-            status=safe_status,  # type: ignore[arg-type]
             severity=inc_plan.severity,  # type: ignore[arg-type]
             confidence=inc_plan.confidence,
             confidence_rationale=inc_plan.confidence_rationale,
@@ -495,38 +495,29 @@ class IncidentPersistenceService:
             relationship_assessments=unique_rels,
             recommended_actions=recs,
             audit_history=audit,
-            related_closed_incident_ids=inc_plan.related_closed_incident_ids,
         )
-        return self.repository.create_incident(record), True
+        return await self.repository.create_incident(record), True
 
-    def _apply_update(
+    async def _apply_update(
         self,
         inc_plan: ValidatedIncidentPlan,
         all_findings_by_id: dict[str, NormalizedFinding],
     ) -> tuple[IncidentRecord, bool]:
         assert inc_plan.existing_incident_id is not None
-        existing = self.repository.get_incident(inc_plan.existing_incident_id)
+        existing = await self.repository.get_incident(inc_plan.existing_incident_id)
         if existing is None:
             raise CorrelationRepositoryError(
                 f"Existing incident {inc_plan.existing_incident_id!r} disappeared."
             )
 
-        if existing.status == "MERGED":
+        if existing.merged_into_incident_id is not None:
             raise CorrelationRepositoryError(
                 f"Merged incident {existing.incident_id!r} cannot be updated as an active incident."
             )
 
-        was_closed = existing.status == "CLOSED"
-        if was_closed and (
-            not inc_plan.reopen_closed_incident or not (inc_plan.reopen_reason or "").strip()
-        ):
-            raise CorrelationRepositoryError(
-                f"Closed incident {existing.incident_id!r} cannot be updated without explicit reopen authorization and reason."
-            )
-
         unique_assigned = list(dict.fromkeys(inc_plan.assigned_finding_ids))
         for fid in unique_assigned:
-            persisted = self.repository.get_finding(fid)
+            persisted = await self.repository.get_finding(fid)
             if (
                 persisted is not None
                 and persisted.incident_id is not None
@@ -539,7 +530,7 @@ class IncidentPersistenceService:
         merged_finding_ids = _merge_unique(existing.finding_ids, unique_assigned)
         all_inc_findings: list[NormalizedFinding] = []
         for fid in merged_finding_ids:
-            found = all_findings_by_id.get(fid) or self.repository.get_finding(fid)
+            found = all_findings_by_id.get(fid) or await self.repository.get_finding(fid)
             if found is not None:
                 all_inc_findings.append(found)
 
@@ -588,16 +579,6 @@ class IncidentPersistenceService:
                 if f.finding_id in unique_assigned
             )
         )
-        if was_closed and inc_plan.reopen_closed_incident:
-            new_audit_entries.append(
-                IncidentAuditEntry(
-                    action="REOPENED",
-                    reason=inc_plan.reopen_reason or "Explicitly reopened on new evidence.",
-                    alert_ids=updated_alert_ids,
-                    finding_ids=list(unique_assigned),
-                    details={"previous_status": existing.status},
-                )
-            )
         new_audit_entries.append(
             IncidentAuditEntry(
                 action="UPDATED",
@@ -614,20 +595,10 @@ class IncidentPersistenceService:
             )
         )
 
-        new_status = (
-            "OPEN"
-            if (
-                (was_closed and inc_plan.reopen_closed_incident and inc_plan.status == "CLOSED")
-                or inc_plan.status == "MERGED"
-            )
-            else inc_plan.status
-        )
-
         updated_data = existing.model_dump()
         updated_data.update(
             {
                 "title": inc_plan.title or existing.title,
-                "status": new_status,
                 "severity": inc_plan.severity,
                 "confidence": inc_plan.confidence,
                 "confidence_rationale": inc_plan.confidence_rationale or existing.confidence_rationale,
@@ -651,16 +622,12 @@ class IncidentPersistenceService:
                 "relationship_assessments": [r.model_dump() for r in existing_rels],
                 "recommended_actions": [a.model_dump() for a in merged_recs],
                 "audit_history": [a.model_dump() for a in new_audit_entries],
-                "related_closed_incident_ids": _merge_unique(
-                    existing.related_closed_incident_ids,
-                    inc_plan.related_closed_incident_ids,
-                ),
             }
         )
         validated_updated = IncidentRecord.model_validate(updated_data)
-        return self.repository.update_incident(validated_updated), False
+        return await self.repository.update_incident(validated_updated), False
 
-    def set_recommendation_approval(
+    async def set_recommendation_approval(
         self,
         *,
         incident_id: str,
@@ -670,10 +637,337 @@ class IncidentPersistenceService:
         decision_reason: str = "",
     ) -> RecommendedAction:
         """SOC Analyst approval/rejection transition (does not execute any Action Agent)."""
-        return self.repository.update_recommendation_approval(
+        return await self.repository.update_recommendation_approval(
             incident_id=incident_id,
             action_id=action_id,
             approval_status=approval_status,
             decided_by=decided_by,
             decision_reason=decision_reason,
         )
+
+    async def reject_merge_recommendation(
+        self,
+        *,
+        merge_id: str,
+        reason: str,
+        rejected_by: str | None = None,
+    ) -> MergeRecommendation:
+        """Explicitly reject a pending merge recommendation."""
+        clean_reason = (reason or "").strip()
+        if not clean_reason:
+            raise CorrelationRepositoryError("Rejection reason must not be empty.")
+
+        tx_fn = getattr(self.repository, "transaction", None)
+        tx_ctx = tx_fn() if callable(tx_fn) else nullcontext()
+        async with tx_ctx:
+            rec = await self.repository.get_merge_recommendation(merge_id)
+            if rec is None:
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} not found."
+                )
+            if rec.status != "PENDING_REVIEW":
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} is not PENDING_REVIEW (status: {rec.status})."
+                )
+
+            now = datetime.now(timezone.utc)
+            actor = (rejected_by or "").strip() or "unauthenticated_caller"
+            updated_rec = rec.model_copy(
+                update={
+                    "status": "REJECTED",
+                    "decided_by": actor,
+                    "decided_at": now,
+                    "decision_reason": clean_reason,
+                }
+            )
+            saved_rec = await self.repository.update_merge_recommendation(updated_rec)
+
+            canonical = await self.repository.get_incident(rec.canonical_incident_id)
+            if canonical is not None:
+                audit_entry = IncidentAuditEntry(
+                    timestamp=now,
+                    action="MERGE_REJECTED",
+                    reason=clean_reason,
+                    details={
+                        "merge_id": merge_id,
+                        "source_incident_ids": list(rec.source_incident_ids),
+                        "actor": actor,
+                        "authenticated": False,
+                    },
+                )
+                await self.repository.update_incident(
+                    canonical.model_copy(
+                        update={
+                            "updated_at": now,
+                            "audit_history": [*canonical.audit_history, audit_entry],
+                        }
+                    )
+                )
+            return saved_rec
+
+    async def approve_merge_recommendation(
+        self,
+        *,
+        merge_id: str,
+        approved_by: str | None = None,
+        reason: str = "",
+        execute: bool = False,
+    ) -> MergeRecommendation:
+        """Explicitly approve a pending merge recommendation.
+
+        Execution is separate from approval and never the default: the
+        merge executes only when the caller explicitly passes
+        ``execute=True`` after recording the human approval.
+        """
+        tx_fn = getattr(self.repository, "transaction", None)
+        tx_ctx = tx_fn() if callable(tx_fn) else nullcontext()
+        async with tx_ctx:
+            rec = await self.repository.get_merge_recommendation(merge_id)
+            if rec is None:
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} not found."
+                )
+            if rec.status != "PENDING_REVIEW":
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} is not PENDING_REVIEW (status: {rec.status})."
+                )
+
+            await self._validate_merge_targets(rec)
+
+            now = datetime.now(timezone.utc)
+            actor = (approved_by or "").strip() or "unauthenticated_caller"
+            updated_rec = rec.model_copy(
+                update={
+                    "status": "APPROVED",
+                    "decided_by": actor,
+                    "decided_at": now,
+                    "decision_reason": (reason or "").strip() or None,
+                }
+            )
+            saved_rec = await self.repository.update_merge_recommendation(updated_rec)
+
+            canonical = await self.repository.get_incident(rec.canonical_incident_id)
+            if canonical is not None:
+                audit_entry = IncidentAuditEntry(
+                    timestamp=now,
+                    action="MERGE_APPROVED",
+                    reason=(reason or "").strip() or f"Approved merge {merge_id}",
+                    details={
+                        "merge_id": merge_id,
+                        "source_incident_ids": list(rec.source_incident_ids),
+                        "actor": actor,
+                        "authenticated": False,
+                    },
+                )
+                await self.repository.update_incident(
+                    canonical.model_copy(
+                        update={
+                            "updated_at": now,
+                            "audit_history": [*canonical.audit_history, audit_entry],
+                        }
+                    )
+                )
+
+            if execute:
+                _, saved_rec = await self._execute_merge_locked(saved_rec, actor=actor)
+            return saved_rec
+
+    async def execute_merge(
+        self,
+        *,
+        merge_id: str,
+        executed_by: str | None = None,
+    ) -> IncidentRecord:
+        """Execute an approved merge recommendation atomically and idempotently."""
+        tx_fn = getattr(self.repository, "transaction", None)
+        tx_ctx = tx_fn() if callable(tx_fn) else nullcontext()
+        async with tx_ctx:
+            rec = await self.repository.get_merge_recommendation(merge_id)
+            if rec is None:
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} not found."
+                )
+            if rec.status == "EXECUTED":
+                canonical = await self.repository.get_incident(rec.canonical_incident_id)
+                if canonical is None:
+                    raise CorrelationRepositoryError(
+                        f"Canonical incident {rec.canonical_incident_id!r} not found."
+                    )
+                return canonical
+            if rec.status != "APPROVED":
+                raise CorrelationRepositoryError(
+                    f"MergeRecommendation {merge_id!r} must be APPROVED before execution (status: {rec.status})."
+                )
+            actor = (executed_by or "").strip() or "unauthenticated_caller"
+            canonical, _ = await self._execute_merge_locked(rec, actor=actor)
+            return canonical
+
+    async def _validate_merge_targets(
+        self, rec: MergeRecommendation
+    ) -> tuple[IncidentRecord, list[IncidentRecord]]:
+        if not rec.source_incident_ids:
+            raise CorrelationRepositoryError(
+                f"MergeRecommendation {rec.merge_id!r} has no source_incident_ids."
+            )
+        if len(set(rec.source_incident_ids)) != len(rec.source_incident_ids):
+            raise CorrelationRepositoryError(
+                f"MergeRecommendation {rec.merge_id!r} contains duplicate source_incident_ids."
+            )
+        if rec.canonical_incident_id in rec.source_incident_ids:
+            raise CorrelationRepositoryError(
+                f"Canonical incident {rec.canonical_incident_id!r} cannot be merged into itself."
+            )
+
+        canonical = await self.repository.get_incident(rec.canonical_incident_id)
+        if canonical is None:
+            raise CorrelationRepositoryError(
+                f"Canonical incident {rec.canonical_incident_id!r} not found."
+            )
+        if canonical.merged_into_incident_id is not None:
+            raise CorrelationRepositoryError(
+                f"Canonical incident {rec.canonical_incident_id!r} is already MERGED."
+            )
+
+        sources: list[IncidentRecord] = []
+        for sid in rec.source_incident_ids:
+            src = await self.repository.get_incident(sid)
+            if src is None:
+                raise CorrelationRepositoryError(f"Source incident {sid!r} not found.")
+            if src.merged_into_incident_id is not None:
+                raise CorrelationRepositoryError(
+                    f"Source incident {sid!r} is already MERGED."
+                )
+            if canonical.incident_id in src.merged_source_incident_ids:
+                raise CorrelationRepositoryError(
+                    f"Circular merge reference detected between {canonical.incident_id!r} and {sid!r}."
+                )
+            sources.append(src)
+        return canonical, sources
+
+    async def _execute_merge_locked(
+        self,
+        rec: MergeRecommendation,
+        *,
+        actor: str,
+    ) -> tuple[IncidentRecord, MergeRecommendation]:
+        canonical, sources = await self._validate_merge_targets(rec)
+        now = datetime.now(timezone.utc)
+
+        transferred_finding_ids: list[str] = []
+        merged_finding_ids = list(canonical.finding_ids)
+        merged_alert_ids = list(canonical.alert_ids)
+        merged_agent_sources = list(canonical.agent_sources)
+        merged_facts = list(canonical.confirmed_facts)
+        merged_hyps = list(canonical.hypotheses)
+        merged_rels = list(canonical.relationship_assessments)
+        merged_unrels = list(canonical.uncertain_relationships)
+        merged_recs = list(canonical.recommended_actions)
+        merged_source_ids = list(canonical.merged_source_incident_ids)
+
+        for src in sources:
+            merged_source_ids = _merge_unique(merged_source_ids, [src.incident_id])
+            merged_finding_ids = _merge_unique(merged_finding_ids, src.finding_ids)
+            merged_alert_ids = _merge_unique(merged_alert_ids, src.alert_ids)
+            merged_agent_sources = _merge_unique(merged_agent_sources, src.agent_sources)
+            merged_facts = _merge_unique(merged_facts, src.confirmed_facts)
+            merged_hyps = _merge_unique(merged_hyps, src.hypotheses)
+            merged_recs = _dedup_recommendations(
+                merged_recs, src.recommended_actions, canonical.incident_id
+            )
+
+            existing_rel_keys = {
+                (r.source_finding_id, r.target_finding_id, r.relationship_type)
+                for r in merged_rels
+            }
+            for r in src.relationship_assessments:
+                key = (r.source_finding_id, r.target_finding_id, r.relationship_type)
+                if key not in existing_rel_keys:
+                    existing_rel_keys.add(key)
+                    merged_rels.append(r)
+
+            existing_unrel_ids = {u.uncertainty_id for u in merged_unrels}
+            for u in src.uncertain_relationships:
+                if u.uncertainty_id not in existing_unrel_ids:
+                    existing_unrel_ids.add(u.uncertainty_id)
+                    merged_unrels.append(u)
+
+            for fid in src.finding_ids:
+                finding = await self.repository.get_finding(fid)
+                if finding is not None and finding.incident_id != canonical.incident_id:
+                    await self.repository.save_finding(
+                        finding.model_copy(
+                            update={"incident_id": canonical.incident_id}
+                        )
+                    )
+                    transferred_finding_ids.append(fid)
+
+            src_audit = IncidentAuditEntry(
+                timestamp=now,
+                action="MERGED",
+                reason=f"Merged into canonical incident {canonical.incident_id}",
+                finding_ids=list(src.finding_ids),
+                details={
+                    "merge_id": rec.merge_id,
+                    "canonical_incident_id": canonical.incident_id,
+                    "actor": actor,
+                    "authenticated": False,
+                },
+            )
+            await self.repository.update_incident(
+                src.model_copy(
+                    update={
+                        "merged_into_incident_id": canonical.incident_id,
+                        "updated_at": now,
+                        "audit_history": [*src.audit_history, src_audit],
+                    }
+                )
+            )
+
+        all_inc_findings: list[NormalizedFinding] = []
+        for fid in merged_finding_ids:
+            found = await self.repository.get_finding(fid)
+            if found is not None:
+                all_inc_findings.append(found)
+
+        first_obs, last_obs = _observed_bounds(
+            all_inc_findings, canonical.first_observed_time, canonical.last_observed_time
+        )
+        timeline = _build_timeline_for_findings(all_inc_findings)
+
+        canonical_audit = IncidentAuditEntry(
+            timestamp=now,
+            action="MERGED",
+            reason=f"Consolidated source incidents: {', '.join(s.incident_id for s in sources)}",
+            finding_ids=transferred_finding_ids,
+            details={
+                "merge_id": rec.merge_id,
+                "source_incident_ids": [s.incident_id for s in sources],
+                "actor": actor,
+                "authenticated": False,
+            },
+        )
+        updated_canonical = await self.repository.update_incident(
+            canonical.model_copy(
+                update={
+                    "finding_ids": merged_finding_ids,
+                    "alert_ids": merged_alert_ids,
+                    "agent_sources": merged_agent_sources,
+                    "first_observed_time": first_obs,
+                    "last_observed_time": last_obs,
+                    "confirmed_facts": merged_facts,
+                    "hypotheses": merged_hyps,
+                    "relationship_assessments": merged_rels,
+                    "uncertain_relationships": merged_unrels,
+                    "recommended_actions": merged_recs,
+                    "merged_source_incident_ids": merged_source_ids,
+                    "timeline": timeline,
+                    "updated_at": now,
+                    "audit_history": [*canonical.audit_history, canonical_audit],
+                }
+            )
+        )
+
+        executed_rec = await self.repository.update_merge_recommendation(
+            rec.model_copy(update={"status": "EXECUTED", "executed_at": now})
+        )
+        return updated_canonical, executed_rec

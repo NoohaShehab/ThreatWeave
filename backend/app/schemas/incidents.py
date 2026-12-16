@@ -15,7 +15,7 @@ class IncidentReportSchema(BaseModel):
     incident_id: str
     title: str
     severity: str
-    status: str
+    status: str | None = None
     confidence: float = Field(ge=0, le=1)
     incident_summary: str
     attack_timeline: list[Any] = Field(default_factory=list)

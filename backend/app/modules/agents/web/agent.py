@@ -10,6 +10,7 @@ from app.modules.agents.web.services.investigation import (
 from app.modules.agents.web.services.confidence import (
     calculate_investigation_confidence,
 )
+from app.modules.agents.web.repository import WebLogRepository
 logger = logging.getLogger(__name__)
 
 def _validate_input(
@@ -59,9 +60,34 @@ def _build_findings(ai_result: dict[str, Any]) -> list[str]:
 def investigate_web_alert(
     alert: AlertSchema,
     events: list[dict[str, Any]],
+    *,
+    events_provider=None,
 ) -> InvestigationResultSchema:
 
     _validate_input(alert, events)
+
+    # Optional ES-backed retrieval (WebLogRepository provider). When a
+    # provider is supplied it replaces the in-memory events entirely.
+    # Elasticsearch retrieval failures become an explicit FAILED result;
+    # there is never a dummy/substitute-data fallback.
+    provider_used = events_provider is not None
+    retrieval_failed = False
+    if provider_used:
+        if not callable(events_provider):
+            raise ValueError("events_provider must be callable.")
+        try:
+            events = events_provider(alert)
+        except Exception as exc:  # noqa: BLE001 - any retrieval failure is explicit FAILED
+            logger.error(
+                "Web log retrieval failed for alert_id=%s "
+                "alert_type=%s error_type=%s",
+                getattr(alert, "alert_id", None),
+                getattr(alert, "alert_type", None),
+                type(exc).__name__,
+            )
+            retrieval_failed = True
+            events = []
+        _validate_input(alert, events)
 
     # Step 1: Retrieve related events.
     related_events = get_related_events(
@@ -69,8 +95,28 @@ def investigate_web_alert(
         source_events=events,
     )
 
-    # Step 2: Handle missing related events.
-    if not related_events:
+    # Step 2: Handle Elasticsearch retrieval failure / missing events.
+    if retrieval_failed:
+        ai_result = {
+            "status": "FAILED",
+            "assessments": [],
+            "matched_event_indices": [],
+            "evidence": [],
+            "summary": "",
+            "attack_assessment": "",
+            "attack_chain": [],
+            "impact_assessment": "",
+            "recommended_actions": [],
+            "limitations": [
+                "Elasticsearch Web log retrieval failed; no real Web "
+                "logs were available for this investigation."
+            ],
+            "assessment_status": "FAILED",
+            "unassessed_event_references": [],
+            "overall_confidence": None,
+        }
+
+    elif not related_events:
         ai_result = {
             "status": "SKIPPED",
             "assessments": [],
@@ -82,7 +128,12 @@ def investigate_web_alert(
             "impact_assessment": "",
             "recommended_actions": [],
             "limitations": [
-                "No related events were found for this alert."
+                (
+                    "No Web logs were retrieved from Elasticsearch for "
+                    "this alert; sufficient evidence is unavailable."
+                    if provider_used
+                    else "No related events were found for this alert."
+                )
             ],
             "assessment_status": "SKIPPED",
             "unassessed_event_references": [],
@@ -129,6 +180,24 @@ def investigate_web_alert(
 
     ai_status = ai_result.get("status", "FAILED")
 
+    # Invalid-LLM-output guard: the analyzer's validated-fallback is labelled
+    # PARTIAL with zero assessments (every supplied event unassessed). That is
+    # NOT a partial investigation — its summary/attack-assessment strings are
+    # error messages, not findings. Downgrade such results to FAILED so no
+    # error text is presented as a security finding. Sanitized real evidence
+    # references are still preserved below (evidence-first), and the analyzer's
+    # own PARTIAL contract (assessments present, some events unassessed) is
+    # unaffected.
+    ai_limitations = list(ai_result.get("limitations", []) or [])
+    if ai_status == "PARTIAL" and not ai_result.get("assessments"):
+        ai_status = "FAILED"
+        ai_limitations.append(
+            "AI investigation output could not be validated; "
+            "treated as FAILED rather than a partial investigation. "
+            "No findings were taken from the invalid AI response."
+        )
+        ai_result = {**ai_result, "status": "FAILED", "limitations": ai_limitations}
+
     # Step 4: Preserve valid findings from complete and partial results.
     if ai_status in {"COMPLETED", "PARTIAL"}:
         findings = _build_findings(ai_result)
@@ -157,7 +226,7 @@ def investigate_web_alert(
             "unassessed_event_references": ai_result.get(
                 "unassessed_event_references", []
             ),
-            "limitations": ai_result.get("limitations", []),
+            "limitations": ai_limitations,
         },
     }
 
@@ -200,3 +269,27 @@ def investigate_web_alert(
         status=status,
         evidence=evidence,
     )
+
+
+def investigate_web_alert_with_repository(
+    alert: AlertSchema,
+    repository=None,
+    *,
+    client=None,
+    client_factory=None,
+) -> InvestigationResultSchema:
+    """Investigate using WebLogRepository retrieval instead of dummy events.
+
+    ``repository`` may be a WebLogRepository (or any object exposing
+    ``get_events_for_alert``) or a bare events-provider callable.
+    Elasticsearch retrieval errors return an explicit FAILED result and
+    zero retrieved logs return SKIPPED; there is no dummy fallback.
+    """
+    if repository is None:
+        repository = WebLogRepository(
+            client=client, client_factory=client_factory
+        )
+    provider = getattr(repository, "get_events_for_alert", None)
+    if not callable(provider):
+        provider = repository
+    return investigate_web_alert(alert, [], events_provider=provider)
