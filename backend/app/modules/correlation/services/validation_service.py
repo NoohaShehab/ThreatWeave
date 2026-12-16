@@ -50,11 +50,7 @@ class ValidatedIncidentPlan:
 
     action: str  # "create_new" or "update_existing"
     existing_incident_id: str | None
-    reopen_closed_incident: bool
-    reopen_reason: str | None
-    related_closed_incident_ids: list[str]
     title: str
-    status: str
     severity: str
     confidence: float
     confidence_rationale: str
@@ -150,12 +146,6 @@ def validate_correlation_draft(
     for idx, dec in enumerate(draft.incident_decisions):
         action = dec.action
         existing_id = dec.existing_incident_id
-        reopen = bool(dec.reopen_closed_incident)
-        reopen_reason = (dec.reopen_reason or "").strip() or None
-        related_closed = [
-            cid for cid in dec.related_closed_incident_ids if cid in valid_incident_ids
-        ]
-
         if action == "update_existing":
             if not existing_id or existing_id not in incidents_by_id:
                 warnings.append(
@@ -163,26 +153,15 @@ def validate_correlation_draft(
                 )
                 action = "create_new"
                 existing_id = None
-                reopen = False
             else:
                 target_inc = incidents_by_id[existing_id]
-                if target_inc.status == "CLOSED":
-                    if not reopen or not reopen_reason:
+                if target_inc.merged_into_incident_id:
+                    canonical_id = target_inc.merged_into_incident_id
+                    if canonical_id in incidents_by_id:
                         warnings.append(
-                            f"Closed incident {existing_id} was not reopened without an explicit reopen_reason; creating new incident referencing it."
+                            f"Incident {existing_id} was merged into {canonical_id}; targeting canonical incident {canonical_id}."
                         )
-                        if existing_id not in related_closed:
-                            related_closed.append(existing_id)
-                        action = "create_new"
-                        existing_id = None
-                        reopen = False
-                elif target_inc.status == "MERGED":
-                    warnings.append(
-                        f"Incident {existing_id} is already MERGED; creating new incident instead."
-                    )
-                    action = "create_new"
-                    existing_id = None
-                    reopen = False
+                        existing_id = canonical_id
 
         valid_assigned: list[str] = []
         decision_new_ids: list[str] = []
@@ -493,11 +472,6 @@ def validate_correlation_draft(
             )
             act_counter += 1
 
-        status = dec.status
-        if status == "MERGED":
-            status = "OPEN"
-            warnings.append("Prevented direct MERGED status on incident decision; use merge proposals.")
-
         # Commit assigned IDs only after the entire decision passes validation.
         for fid in valid_assigned:
             if fid in new_by_id:
@@ -509,11 +483,7 @@ def validate_correlation_draft(
             ValidatedIncidentPlan(
                 action=action,
                 existing_incident_id=existing_id,
-                reopen_closed_incident=reopen,
-                reopen_reason=reopen_reason,
-                related_closed_incident_ids=related_closed,
                 title=dec.title.strip() or "Correlated Security Incident",
-                status=status,
                 severity=dec.severity,
                 confidence=_clamp_confidence(dec.confidence),
                 confidence_rationale=dec.confidence_rationale.strip(),
@@ -616,18 +586,18 @@ def validate_correlation_draft(
                 f"Skipped merge proposal with unknown canonical_incident_id {prop.canonical_incident_id!r}."
             )
             continue
-        if incidents_by_id[prop.canonical_incident_id].status == "MERGED":
+        if incidents_by_id[prop.canonical_incident_id].merged_into_incident_id is not None:
             warnings.append(
-                f"Skipped merge proposal targeting already MERGED canonical_incident_id {prop.canonical_incident_id!r}."
+                f"Skipped merge proposal targeting already-merged canonical_incident_id {prop.canonical_incident_id!r}."
             )
             continue
         valid_sources: list[str] = []
         for sid in prop.source_incident_ids:
             if sid not in valid_incident_ids or sid == prop.canonical_incident_id:
                 continue
-            if incidents_by_id[sid].status == "MERGED":
+            if incidents_by_id[sid].merged_into_incident_id is not None:
                 warnings.append(
-                    f"Removed already MERGED source_incident_id {sid!r} from merge proposal."
+                    f"Removed already-merged source_incident_id {sid!r} from merge proposal."
                 )
                 continue
             if sid not in valid_sources:

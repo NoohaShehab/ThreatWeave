@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from pathlib import Path
 import time
@@ -159,6 +159,42 @@ def _triage_client(
 
     client.invoke.side_effect = _side_effect
     return client
+
+
+def _explicit_web_events_provider(alert: AlertSchema) -> list[dict]:
+    """Test-local provider supplying explicit events (real-data-only policy).
+
+    Production code must never fall back to dummy events; tests that run the
+    real Web agent entrypoint inject events explicitly through this provider,
+    shaped from the alert's own source/target/timestamp/evidence.
+    """
+    evidence_ids = [e for e in (alert.evidence or []) if isinstance(e, str) and e]
+    ids = evidence_ids or ["WEB-EVENT-001"]
+    endpoint = (alert.details or {}).get("endpoint", "/products")
+
+    def _event(event_id: str, when) -> dict:
+        return {
+            "event_id": event_id,
+            "source_ip": str(alert.source.ip),
+            "target": alert.target.asset,
+            "timestamp": when.isoformat(),
+            "request": {
+                "method": "GET",
+                "url": endpoint,
+                "headers": {"User-Agent": "Mozilla/5.0"},
+                "body": None,
+            },
+            "response": {"status_code": 200},
+        }
+
+    events = [_event(event_id, alert.timestamp) for event_id in ids]
+    if len(ids) == 1:
+        # One correlated companion (same source/target, within the window),
+        # mirroring the explicit+correlated pair these tests' LLM fakes assess.
+        events.append(
+            _event(f"{ids[0]}-CORR", alert.timestamp + timedelta(seconds=30))
+        )
+    return events
 
 
 def _simple_deps(**overrides) -> OrchestratorDependencies:
@@ -1489,6 +1525,7 @@ def test_end_to_end_with_real_agent_entrypoints_mocked_agent_llms():
                 evidence=["WEB-EVENT-001"],
             ),
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=_triage_client(["web"]),
                 max_followup_rounds=0,
@@ -2715,6 +2752,7 @@ def test_complete_real_agents_multi_round_e2e_workflow(tmp_path):
         final_result = investigate_alert(
             incoming_alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 gemini_client=gemini_client,
@@ -2985,6 +3023,7 @@ def test_failure_scenario_a_web_succeeds_network_fails_real_workflow(tmp_path):
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 gemini_client=gemini_client,
@@ -3066,6 +3105,7 @@ def test_failure_scenario_b_groq_fails_gemini_succeeds_real_workflow(tmp_path):
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 gemini_client=gemini_client,
@@ -3132,6 +3172,7 @@ def test_failure_scenario_c_both_llms_fail_during_followup_review(tmp_path):
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 gemini_client=gemini_client,
@@ -3221,6 +3262,7 @@ def test_failure_scenario_d_nonexistent_evidence_id_rejected_cleanly(tmp_path):
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 network_repository_factory=lambda _a: DummyNetworkRepository(fixture),
@@ -3481,6 +3523,7 @@ def test_failure_scenario_e_two_followup_rounds_no_duplicates_real_workflow(tmp_
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 network_repository_factory=lambda _a: DummyNetworkRepository(fixture),
@@ -3541,6 +3584,7 @@ def test_failure_scenario_f_all_dispatched_agents_fail_real_workflow(tmp_path):
         res = investigate_alert(
             alert,
             OrchestratorDependencies(
+                web_events_provider=_explicit_web_events_provider,
                 llm_config=_no_llm_config(),
                 groq_client=groq_client,
                 network_repository_factory=lambda _a: DummyNetworkRepository(fixture),
@@ -3606,11 +3650,36 @@ def test_run_orchestrator_public_import_and_default_dependency_path_without_call
         alert_type="SQLI_ATTEMPT",
     )
 
+    # Real-data-only default path: the production default dependencies must
+    # inject the Elasticsearch provider (patched here to a fake returning
+    # one ES-shaped event; no dummy events are involved).
+    es_event = {
+        "event_id": "ES-DOC-001",
+        "index": "logs-webserver-default",
+        "doc_id": "ES-DOC-001",
+        "timestamp": "2026-11-20T10:00:10Z",
+        "source_ip": "192.0.2.10",
+        "target": "web-server-01",
+        "request": {
+            "method": "GET",
+            "url": "/products?id=1%27%20OR%20%271%27=%271",
+            "headers": {"User-Agent": "Mozilla/5.0"},
+            "body": None,
+        },
+        "response": {"status_code": 200},
+    }
+
     with (
         patch("app.modules.orchestration.llm._build_groq_client", return_value=fake_groq),
         patch("app.modules.agents.web.services.ai_analyzer.build_web_llm", return_value=fake_web_llm),
+        patch(
+            "app.modules.orchestration.graph.create_elasticsearch_web_events_provider",
+            return_value=lambda _alert: [es_event],
+        ) as mock_provider_factory,
     ):
         output = asyncio.run(run_orchestrator(alert))
+
+    mock_provider_factory.assert_called_once_with()
 
     assert "report" not in output
     assert set(output.keys()) == set(OrchestratorResult.model_fields.keys())
@@ -3621,6 +3690,25 @@ def test_run_orchestrator_public_import_and_default_dependency_path_without_call
     assert [r["agent_id"] for r in output["results"]] == ["WEB"]
     assert len(output["outcomes"]) == 1
     assert output["outcomes"][0]["execution_status"] == "COMPLETED"
+
+
+def test_web_adapter_without_provider_skips_without_dummy_events():
+    """No provider configured -> explicit SKIPPED, never dummy investigation."""
+    res = investigate_alert(
+        make_alert(rule_type="web_attack", alert_type="SQLI_ATTEMPT"),
+        OrchestratorDependencies(
+            llm_config=_no_llm_config(),
+            groq_client=_triage_client(["web"]),
+            web_events_provider=None,
+            max_followup_rounds=0,
+        ),
+    )
+
+    assert res.status == "FAILED"
+    assert res.results == []
+    assert res.outcomes[0].execution_status == "SKIPPED"
+    assert res.outcomes[0].error_category == "missing_dependency"
+    assert "Elasticsearch" in (res.outcomes[0].error_message or "")
 
 
 def test_run_orchestrator_invokes_existing_compiled_graph_and_preserves_full_report():

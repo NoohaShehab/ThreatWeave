@@ -120,9 +120,14 @@ def test_orchestrator_to_correlator_pipeline_via_official_entrypoint(tmp_path: P
     assert output["correlation_status"] == "completed"
     assert output["report"]["alert_id"] == "ALT-INT-001"
     assert output["correlation"]["created_incident_ids"] == ["INC-0001"]
-    assert [n for n, _ in events[-4:]] == [
+    # Orchestrator emits agent_completed per agent (web + network), then
+    # synthesizing; the integration helper then emits correlating before
+    # correlation_completed. (No "investigation_completed" event is emitted
+    # by the orchestrator graph.)
+    event_names = [n for n, _ in events]
+    assert event_names.count("agent_completed") == 2
+    assert event_names[-3:] == [
         "synthesizing",
-        "investigation_completed",
         "correlating",
         "correlation_completed",
     ]

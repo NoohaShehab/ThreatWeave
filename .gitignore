@@ -237,6 +237,7 @@ specs/
 hidden/
 AGENTS.md
 backend/reports/
+frontend/.vite/
 
 # SIEM Alert Forwarder runtime state & logs
 rules/catalog/forwarder_state.json

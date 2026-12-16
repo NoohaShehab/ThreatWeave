@@ -13,7 +13,6 @@ from app.modules.correlation.schemas.relationships import (
 )
 from app.schemas.incidents import IncidentReportSchema
 
-IncidentStatus = Literal["OPEN", "INVESTIGATING", "UNCERTAIN", "CLOSED", "MERGED"]
 SeverityLevel = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL", "INFO"]
 ReportStatus = Literal["PENDING", "GENERATED", "FAILED"]
 
@@ -26,6 +25,10 @@ class ReportMetadata(BaseModel):
     status: ReportStatus = "PENDING"
     generated_at: datetime | None = None
     error_message: str | None = None
+    # Full Markdown content when generated, so the report remains accessible
+    # from the persisted incident record even if the local file is lost or
+    # the worker filesystem is not shared/persistent. None for legacy records.
+    content: str | None = None
 
 
 class AttackChainStep(BaseModel):
@@ -67,9 +70,10 @@ class IncidentAuditEntry(BaseModel):
     action: Literal[
         "CREATED",
         "UPDATED",
-        "REOPENED",
-        "CLOSED",
         "MERGE_RECOMMENDED",
+        "MERGE_APPROVED",
+        "MERGE_REJECTED",
+        "MERGED",
         "REPORT_GENERATED",
         "REPORT_FAILED",
         "APPROVAL_UPDATED",
@@ -85,7 +89,6 @@ class IncidentRecord(BaseModel):
 
     incident_id: str
     title: str
-    status: IncidentStatus = "OPEN"
     severity: SeverityLevel = "MEDIUM"
     confidence: float = Field(default=0.5, ge=0.0, le=1.0)
     confidence_rationale: str = ""
@@ -112,7 +115,8 @@ class IncidentRecord(BaseModel):
     recommended_actions: list[RecommendedAction] = Field(default_factory=list)
     report: ReportMetadata = Field(default_factory=ReportMetadata)
     audit_history: list[IncidentAuditEntry] = Field(default_factory=list)
-    related_closed_incident_ids: list[str] = Field(default_factory=list)
+    merged_into_incident_id: str | None = None
+    merged_source_incident_ids: list[str] = Field(default_factory=list)
 
     def to_incident_report_schema(self) -> IncidentReportSchema:
         """Convert to the shared IncidentReportSchema contract."""
@@ -120,7 +124,6 @@ class IncidentRecord(BaseModel):
             incident_id=self.incident_id,
             title=self.title,
             severity=self.severity,
-            status=self.status,
             confidence=self.confidence,
             incident_summary=self.summary,
             attack_timeline=[entry.model_dump(mode="json") for entry in self.timeline],

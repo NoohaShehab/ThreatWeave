@@ -9,11 +9,10 @@ from app.modules.agents.network.exceptions import (
 )
 
 
-class DummyNetworkRepository:
-    """Read-only repository for training network logs."""
+class BaseNetworkRepository:
+    """Shared network record validation and search contract."""
 
-    def __init__(self, file_path: str | Path):
-        self.file_path = Path(file_path)
+    def __init__(self):
         self._loaded_records = None
         self._seen_event_ids = {}
         self._data_quality = {
@@ -46,27 +45,6 @@ class DummyNetworkRepository:
             "record_index": record_index,
             "detail": detail,
         })
-
-    def _load_logs(self) -> list:
-        try:
-            with self.file_path.open(
-                "r", encoding="utf-8"
-            ) as file:
-                logs = json.load(file)
-        except json.JSONDecodeError as exc:
-            raise NetworkRepositoryError(
-                f"Network log JSON is invalid: {exc.msg}"
-            ) from exc
-        except OSError as exc:
-            raise NetworkRepositoryError(
-                f"Network log file could not be read: {exc}"
-            ) from exc
-
-        if not isinstance(logs, list):
-            raise NetworkRepositoryError(
-                "Network log JSON must contain a top-level list"
-            )
-        return logs
 
     def _validate_log(self, log: object, record_index: int):
         if not isinstance(log, dict):
@@ -199,10 +177,17 @@ class DummyNetworkRepository:
         if self._loaded_records is not None:
             return self._loaded_records
 
+        self._loaded_records = self._validate_records(self._load_logs())
+        return self._loaded_records
+
+    def _load_logs(self) -> list:
+        raise NotImplementedError
+
+    def _validate_records(self, records: list) -> list:
         loaded = []
         seen = {}
 
-        for index, log in enumerate(self._load_logs()):
+        for index, log in enumerate(records):
             validated = self._validate_log(log, index)
             if validated is None:
                 continue
@@ -230,7 +215,6 @@ class DummyNetworkRepository:
             loaded.append((normalized, event_time))
 
         self._seen_event_ids = seen
-        self._loaded_records = loaded
         return loaded
 
     def _validated_matches(
@@ -307,3 +291,32 @@ class DummyNetworkRepository:
             start_time=start_time,
             end_time=end_time,
         )
+
+
+class DummyNetworkRepository(BaseNetworkRepository):
+    """Read-only repository for training network logs."""
+
+    def __init__(self, file_path: str | Path):
+        super().__init__()
+        self.file_path = Path(file_path)
+
+    def _load_logs(self) -> list:
+        try:
+            with self.file_path.open(
+                "r", encoding="utf-8"
+            ) as file:
+                logs = json.load(file)
+        except json.JSONDecodeError as exc:
+            raise NetworkRepositoryError(
+                f"Network log JSON is invalid: {exc.msg}"
+            ) from exc
+        except OSError as exc:
+            raise NetworkRepositoryError(
+                f"Network log file could not be read: {exc}"
+            ) from exc
+
+        if not isinstance(logs, list):
+            raise NetworkRepositoryError(
+                "Network log JSON must contain a top-level list"
+            )
+        return logs

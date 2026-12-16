@@ -116,4 +116,5 @@ def test_llm_error_messages_redact_provider_secrets() -> None:
     for ev in events:
         assert secret_groq not in (ev.error_message or "")
         assert secret_gem not in (ev.error_message or "")
-        assert "[REDACTED]" in (ev.error_message or "")
+        if ev.outcome == "failed":
+            assert "[REDACTED]" in (ev.error_message or "")

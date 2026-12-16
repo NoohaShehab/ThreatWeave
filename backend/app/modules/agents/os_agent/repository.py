@@ -348,6 +348,134 @@ def _service_spawned_privesc_events(
     return _sorted_events(selected)
 
 
+def correlate_post_login_events(
+    events: list[dict],
+    *,
+    username: str,
+    session_id: str | None,
+    window_minutes: int,
+    effective_limit: int,
+) -> list[dict]:
+    """Correlate post-login activity for ``username`` within a window.
+
+    Shared by the mock and Elasticsearch repositories so both apply the same
+    anchor/session/PID correlation and service-spawned privilege escalation
+    fallback. ``events`` must already be normalized OS events.
+    """
+
+    if not username:
+        return []
+
+    if window_minutes < 1:
+        raise ValueError("window_minutes must be >= 1")
+
+    anchors = [
+        event
+        for event in events
+        if event["event_type"] in LOGIN_SUCCESS_EVENT_TYPES
+        and _matches_username(event, username)
+        and (
+            session_id is None
+            or event.get("session_id") == session_id
+        )
+    ]
+
+    if not anchors:
+        return _service_spawned_privesc_events(
+            events,
+            username=username,
+            session_id=session_id,
+        )[:effective_limit]
+
+    selected: dict[str, dict] = {}
+
+    for anchor in anchors:
+        window_start = _try_parse_timestamp(anchor.get("timestamp"))
+        if window_start is None:
+            continue
+
+        window_end = window_start + timedelta(minutes=window_minutes)
+        anchor_session = anchor.get("session_id")
+        anchor_source_ip = _canonical_ip(anchor.get("source_ip"))
+
+        window_candidates = [
+            event
+            for event in events
+            if event["event_type"] in POST_LOGIN_AND_PRIVESC_EVENT_TYPES
+            and (
+                (event_time := _try_parse_timestamp(event.get("timestamp")))
+                is not None
+            )
+            and window_start <= event_time <= window_end
+        ]
+
+        anchor_matched: dict[str, dict] = {}
+
+        for event in window_candidates:
+            event_source_ip = _canonical_ip(event.get("source_ip"))
+            if (
+                anchor_source_ip is not None
+                and event_source_ip is not None
+                and event_source_ip != anchor_source_ip
+            ):
+                continue
+
+            event_session = event.get("session_id")
+
+            if session_id is not None:
+                matched = event_session == session_id
+            else:
+                matched = (
+                    (
+                        anchor_session is not None
+                        and event_session == anchor_session
+                    )
+                    or _matches_username(event, anchor["username"])
+                )
+
+            if matched:
+                anchor_matched[event["event_id"]] = event
+
+        session_pids: set[object] = {
+            event["pid"]
+            for event in anchor_matched.values()
+            if event.get("pid") is not None and event.get("pid") not in (0, 1)
+        }
+        if (
+            anchor.get("pid") is not None
+            and anchor.get("pid") not in (0, 1)
+        ):
+            session_pids.add(anchor["pid"])
+
+        changed = True
+        while changed:
+            changed = False
+            for event in window_candidates:
+                if event["event_id"] in anchor_matched:
+                    continue
+
+                if event.get("ppid") not in session_pids:
+                    continue
+
+                event_session = event.get("session_id")
+                if (
+                    session_id is not None
+                    and event_session is not None
+                    and event_session != session_id
+                ):
+                    continue
+
+                anchor_matched[event["event_id"]] = event
+                pid = event.get("pid")
+                if pid is not None and pid not in (0, 1):
+                    session_pids.add(pid)
+                changed = True
+
+        selected.update(anchor_matched)
+
+    return _sorted_events(selected.values())[:effective_limit]
+
+
 class OSLogRepository(Protocol):
     """Contract for Linux OS telemetry data access."""
 
@@ -643,111 +771,13 @@ class MockOSLogRepository:
             apply_limit=False,
         )
 
-        anchors = [
-            event
-            for event in events
-            if event["event_type"] in LOGIN_SUCCESS_EVENT_TYPES
-            and _matches_username(event, username)
-            and (
-                session_id is None
-                or event.get("session_id") == session_id
-            )
-        ]
-
-        if not anchors:
-            return _service_spawned_privesc_events(
-                events,
-                username=username,
-                session_id=session_id,
-            )[:effective_limit]
-
-        selected: dict[str, dict] = {}
-
-        for anchor in anchors:
-            window_start = _try_parse_timestamp(anchor.get("timestamp"))
-            if window_start is None:
-                continue
-
-            window_end = window_start + timedelta(minutes=window)
-            anchor_session = anchor.get("session_id")
-            anchor_source_ip = _canonical_ip(anchor.get("source_ip"))
-
-            window_candidates = [
-                event
-                for event in events
-                if event["event_type"] in POST_LOGIN_AND_PRIVESC_EVENT_TYPES
-                and (
-                    (event_time := _try_parse_timestamp(event.get("timestamp")))
-                    is not None
-                )
-                and window_start <= event_time <= window_end
-            ]
-
-            anchor_matched: dict[str, dict] = {}
-
-            for event in window_candidates:
-                event_source_ip = _canonical_ip(event.get("source_ip"))
-                if (
-                    anchor_source_ip is not None
-                    and event_source_ip is not None
-                    and event_source_ip != anchor_source_ip
-                ):
-                    continue
-
-                event_session = event.get("session_id")
-
-                if session_id is not None:
-                    matched = event_session == session_id
-                else:
-                    matched = (
-                        (
-                            anchor_session is not None
-                            and event_session == anchor_session
-                        )
-                        or _matches_username(event, anchor["username"])
-                    )
-
-                if matched:
-                    anchor_matched[event["event_id"]] = event
-
-            session_pids: set[object] = {
-                event["pid"]
-                for event in anchor_matched.values()
-                if event.get("pid") is not None and event.get("pid") not in (0, 1)
-            }
-            if (
-                anchor.get("pid") is not None
-                and anchor.get("pid") not in (0, 1)
-            ):
-                session_pids.add(anchor["pid"])
-
-            changed = True
-            while changed:
-                changed = False
-                for event in window_candidates:
-                    if event["event_id"] in anchor_matched:
-                        continue
-
-                    if event.get("ppid") not in session_pids:
-                        continue
-
-                    event_session = event.get("session_id")
-                    if (
-                        session_id is not None
-                        and event_session is not None
-                        and event_session != session_id
-                    ):
-                        continue
-
-                    anchor_matched[event["event_id"]] = event
-                    pid = event.get("pid")
-                    if pid is not None and pid not in (0, 1):
-                        session_pids.add(pid)
-                    changed = True
-
-            selected.update(anchor_matched)
-
-        return _sorted_events(selected.values())[:effective_limit]
+        return correlate_post_login_events(
+            events,
+            username=username,
+            session_id=session_id,
+            window_minutes=window,
+            effective_limit=effective_limit,
+        )
 
     def get_process_lineage_events(
         self,

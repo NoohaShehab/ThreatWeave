@@ -3,14 +3,26 @@ from datetime import datetime, timedelta
 from ipaddress import ip_address, ip_network
 
 from app.modules.agents.network.repository import (
-    DummyNetworkRepository,
+    BaseNetworkRepository,
 )
+
+
+def _parse_internal_networks(internal_cidr: str):
+    """Parse a single CIDR or a comma-separated list of internal CIDRs."""
+    entries = [entry.strip() for entry in internal_cidr.split(",")]
+    if any(not entry for entry in entries):
+        raise ValueError("Internal CIDRs must be non-empty")
+    return tuple(ip_network(entry, strict=False) for entry in entries)
+
+
+def _is_internal(address, networks) -> bool:
+    return any(address in network for network in networks)
 
 
 class NetworkTools:
     """Read-only tools used by the Network Agent."""
 
-    def __init__(self, repository: DummyNetworkRepository):
+    def __init__(self, repository: BaseNetworkRepository):
         self.repository = repository
 
     def search_network_connections(
@@ -255,9 +267,9 @@ class NetworkTools:
         """Compare observed outbound originator bytes in adjacent windows."""
 
         source = ip_address(source_ip)
-        internal_network = ip_network(internal_cidr, strict=False)
+        internal_networks = _parse_internal_networks(internal_cidr)
 
-        if source not in internal_network:
+        if not _is_internal(source, internal_networks):
             raise ValueError(
                 "Source IP must belong to the configured internal network"
             )
@@ -280,7 +292,7 @@ class NetworkTools:
             return [
                 event
                 for event in events
-                if ip_address(event["destination_ip"]) not in internal_network
+                if not _is_internal(ip_address(event["destination_ip"]), internal_networks)
             ]
 
         baseline_events = outbound_events(baseline_start, baseline_end)
@@ -324,7 +336,7 @@ class NetworkTools:
 
         return {
             "source_ip": source_ip,
-            "internal_cidr": str(internal_network),
+            "internal_cidr": ",".join(str(network) for network in internal_networks),
             "evidence_scope": "source_external_destinations",
             "window_minutes": 5.0,
             "baseline_start": baseline_start.isoformat(),
@@ -354,9 +366,9 @@ class NetworkTools:
         """Summarize internal SMB/RDP connections in the preceding 5 minutes."""
 
         source = ip_address(source_ip)
-        internal_network = ip_network(internal_cidr, strict=False)
+        internal_networks = _parse_internal_networks(internal_cidr)
 
-        if source not in internal_network:
+        if not _is_internal(source, internal_networks):
             raise ValueError(
                 "Source IP must belong to the configured internal network"
             )
@@ -377,7 +389,7 @@ class NetworkTools:
         internal_events = [
             event
             for event in source_events
-            if ip_address(event["destination_ip"]) in internal_network
+            if _is_internal(ip_address(event["destination_ip"]), internal_networks)
             and event["destination_ip"] != source_ip
             and event["destination_port"] in relevant_ports
             and event["protocol"].lower() == "tcp"
@@ -402,7 +414,7 @@ class NetworkTools:
 
         return {
             "source_ip": source_ip,
-            "internal_cidr": str(internal_network),
+            "internal_cidr": ",".join(str(network) for network in internal_networks),
             "evidence_scope": "source_internal_smb_rdp",
             "window_minutes": 5.0,
             "start_time": start_time.isoformat(),

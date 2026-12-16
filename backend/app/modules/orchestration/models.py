@@ -1,6 +1,8 @@
 """Typed models and dependency contracts for the ThreatWeave Orchestrator."""
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+import json
 import os
 from collections.abc import Awaitable
 from typing import Any, Callable, Literal, Protocol, runtime_checkable
@@ -130,6 +132,645 @@ class FollowUpPlanDraft(BaseModel):
     should_followup: bool = False
     requests: list[FollowUpRequestDraft] = Field(default_factory=list)
     reasoning: str = ""
+
+
+def _execution_rank(execution_status: str) -> int:
+    """Rank execution outcomes for authoritative-result selection.
+
+    A COMPLETED execution always outranks a FAILED/TIMED_OUT/SKIPPED one for
+    the same investigation slot: a failed follow-up re-investigation must not
+    erase earlier successful evidence. Round number breaks ties between
+    executions of equal rank (latest round wins).
+    """
+    return 2 if execution_status == "COMPLETED" else 1
+
+
+def _result_lineage_sources(result: InvestigationResultSchema) -> set[str]:
+    details = result.details if isinstance(result.details, dict) else {}
+    sources: set[str] = set()
+    for key in ("source_result_id", "followup_from_result_id"):
+        value = details.get(key)
+        if isinstance(value, str) and value.strip():
+            sources.add(value.strip())
+    return sources
+
+
+def _result_declared_round(result: InvestigationResultSchema) -> int | None:
+    details = result.details if isinstance(result.details, dict) else {}
+    for key in ("orchestrator_round", "round_number"):
+        value = details.get(key)
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            return value
+    return None
+
+
+def _match_result_to_outcome(
+    result: InvestigationResultSchema,
+    outcomes: list[AgentExecutionRecord],
+) -> tuple[int | None, str | None]:
+    """Resolve a result to one outcome using composite identity, or report ambiguity.
+
+    A bare ``result_id`` is not unique: different agents/slots/rounds/lineages
+    can legitimately emit the same ID. Candidate outcomes are narrowed by
+    agent identity, follow-up lineage and (when present) declared round. If
+    more than one genuinely distinct outcome still matches, the mapping is
+    ambiguous and no guessing (first/last) is performed.
+    """
+    if not result.result_id:
+        return None, None
+    candidates = [
+        (idx, outcome)
+        for idx, outcome in enumerate(outcomes or [])
+        if outcome.result_id == result.result_id
+    ]
+    if not candidates:
+        return None, None
+    if len(candidates) == 1:
+        return candidates[0][0], None
+
+    pool = candidates
+    agent_matches = [
+        pair
+        for pair in pool
+        if (expected_agent_id_for_outcome(pair[1]) or pair[1].agent_id)
+        == result.agent_id
+    ]
+    if agent_matches:
+        pool = agent_matches
+
+    if len(pool) > 1:
+        sources = _result_lineage_sources(result)
+        if sources:
+            lineage_matches = [
+                pair for pair in pool if pair[1].source_result_id in sources
+            ]
+            if lineage_matches:
+                pool = lineage_matches
+
+    if len(pool) > 1:
+        declared_round = _result_declared_round(result)
+        if declared_round is not None:
+            round_matches = [
+                pair for pair in pool if pair[1].round_number == declared_round
+            ]
+            if round_matches:
+                pool = round_matches
+
+    if len(pool) == 1:
+        return pool[0][0], None
+
+    # Multiple outcome records with identical composite identity describe the
+    # same execution slot/round/agent/lineage; choose deterministically by the
+    # same rank used for authoritative selection.
+    signatures = {
+        (
+            outcome.task_key,
+            outcome.agent_key,
+            outcome.agent_id,
+            outcome.round_number,
+            outcome.source_result_id,
+        )
+        for _idx, outcome in pool
+    }
+    if len(signatures) == 1:
+        best_index, _best_outcome = max(
+            pool,
+            key=lambda pair: (
+                _execution_rank(pair[1].execution_status),
+                pair[1].round_number,
+                pair[0],
+            ),
+        )
+        return best_index, None
+
+    task_keys = sorted({str(outcome.task_key) for _i, outcome in pool})
+    rounds = sorted({outcome.round_number for _i, outcome in pool})
+    sources = sorted(
+        {str(outcome.source_result_id) for _i, outcome in pool if outcome.source_result_id}
+    )
+    return None, (
+        "ambiguous outcome mapping: "
+        f"{len(pool)} competing outcomes for result_id "
+        f"{result.result_id!r} (agent_id={result.agent_id!r}, "
+        f"task_keys={task_keys}, rounds={rounds}, "
+        f"source_result_ids={sources})."
+    )
+
+
+def match_results_to_outcomes(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+) -> tuple[dict[int, tuple[int, AgentExecutionRecord]], dict[int, str]]:
+    """Match result indices to outcomes one-to-one; quarantine ambiguities.
+
+    Matching is bidirectional: a single result matching multiple genuinely
+    distinct outcomes, or multiple distinct results claiming the same
+    outcome, is reported as a diagnostic and neither side is guessed.
+    """
+    matches: dict[int, tuple[int, AgentExecutionRecord]] = {}
+    diagnostics: dict[int, str] = {}
+    raw: dict[int, int] = {}
+    for index, result in enumerate(results or []):
+        outcome_index, ambiguity = _match_result_to_outcome(result, outcomes or [])
+        if ambiguity is not None:
+            diagnostics[index] = ambiguity
+            continue
+        if outcome_index is not None:
+            raw[index] = outcome_index
+
+    by_outcome: dict[int, list[int]] = {}
+    for result_index, outcome_index in raw.items():
+        by_outcome.setdefault(outcome_index, []).append(result_index)
+    for outcome_index, result_indices in by_outcome.items():
+        if len(result_indices) > 1:
+            for result_index in result_indices:
+                diagnostics[result_index] = (
+                    "ambiguous result mapping: "
+                    f"{len(result_indices)} results match the same outcome "
+                    f"(outcome index {outcome_index}, result_ids="
+                    f"{sorted(str((results or [])[i].result_id) for i in result_indices)})."
+                )
+            continue
+        result_index = result_indices[0]
+        matches[result_index] = (
+            outcome_index,
+            (outcomes or [])[outcome_index],
+        )
+    return matches, diagnostics
+
+
+@dataclass
+class AuthoritativeSelection:
+    """Detailed authoritative selection preserving result-object identity."""
+
+    authoritative: list[InvestigationResultSchema]
+    authoritative_indices: list[int]
+    superseded_by_winner_index: dict[int, list[int]] = field(default_factory=dict)
+    outcome_by_result_index: dict[int, AgentExecutionRecord] = field(default_factory=dict)
+    ambiguous_indices: set[int] = field(default_factory=set)
+    diagnostics: list[str] = field(default_factory=list)
+
+
+def select_authoritative_results_detailed(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+) -> AuthoritativeSelection:
+    results = list(results or [])
+    outcomes = list(outcomes or [])
+    matches, diagnostics = match_results_to_outcomes(results, outcomes)
+
+    slots: dict[str, list[tuple[tuple[int, int, int], int]]] = {}
+    for result_index, (outcome_index, outcome) in matches.items():
+        slot = outcome.task_key or f"{outcome.agent_key}|{outcome.round_number}"
+        rank = (
+            _execution_rank(outcome.execution_status),
+            outcome.round_number,
+            outcome_index,
+        )
+        slots.setdefault(slot, []).append((rank, result_index))
+
+    winner_indices: set[int] = set()
+    superseded_by_winner_index: dict[int, list[int]] = {}
+    for candidates in slots.values():
+        ordered = sorted(candidates, key=lambda item: (item[0], item[1]))
+        winner_index = ordered[-1][1]
+        winner_indices.add(winner_index)
+        losers = list(
+            dict.fromkeys(
+                result_index
+                for _rank, result_index in ordered[:-1]
+                if result_index != winner_index
+            )
+        )
+        if losers:
+            superseded_by_winner_index[winner_index] = losers
+
+    # Unmatched results (legacy envelopes, ambiguous mappings, ID-less
+    # payloads) never lose to an ID-colliding outcome: they remain
+    # authoritative on their own.
+    for result_index, item in enumerate(results):
+        if not item.result_id or result_index not in matches:
+            winner_indices.add(result_index)
+
+    def _content_key(item: InvestigationResultSchema) -> str:
+        return json.dumps(item.model_dump(mode="json"), sort_keys=True, default=str)
+
+    authoritative: list[InvestigationResultSchema] = []
+    authoritative_indices: list[int] = []
+    seen_keys: set[tuple[str, str]] = set()
+    seen_idless: set[str] = set()
+    for result_index, item in enumerate(results):
+        if result_index not in winner_indices:
+            continue
+        if not item.result_id:
+            key = _content_key(item)
+            if key in seen_idless:
+                continue
+            seen_idless.add(key)
+        else:
+            key = (item.result_id, _content_key(item))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+        authoritative.append(item)
+        authoritative_indices.append(result_index)
+
+    outcome_by_result_index = {
+        result_index: outcome
+        for result_index, (_outcome_index, outcome) in matches.items()
+    }
+    return AuthoritativeSelection(
+        authoritative=authoritative,
+        authoritative_indices=authoritative_indices,
+        superseded_by_winner_index=superseded_by_winner_index,
+        outcome_by_result_index=outcome_by_result_index,
+        ambiguous_indices=set(diagnostics),
+        diagnostics=[diagnostics[index] for index in sorted(diagnostics)],
+    )
+
+
+def select_authoritative_results(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+) -> tuple[list[InvestigationResultSchema], dict[str, list[str]]]:
+    """Select the authoritative final results for Correlator analysis.
+
+    The full investigation history stays available on
+    ``OrchestratorResult.outcomes`` (one record per dispatched task, including
+    superseded rounds); this selection only decides which results are the
+    *current* findings for the Correlator.
+
+    Slot identity
+        An outcome's ``task_key`` is the task deduplication key
+        (agent | alert_type | source_ip | target_ip | target_asset |
+        timestamp | username). Re-investigating the same agent against the
+        same target/alert therefore lands in the same slot, while a follow-up
+        against a different target (different IP/asset/username/timestamp or
+        alert type) is a different slot and its result is preserved as
+        independent evidence. Results with no outcome record (legacy
+        serialized envelopes with ``outcomes=[]``) each form their own slot
+        and are always authoritative, preserving the prior contract.
+
+    Composite identity / ambiguity
+        ``result_id`` alone is not treated as unique. Results are matched to
+        outcomes by result ID plus agent identity, task slot, round and
+        follow-up lineage; genuinely ambiguous matches are quarantined rather
+        than silently resolved first/last, and their distinct result payloads
+        remain authoritative. Identical duplicate payloads still collapse.
+
+    Winner rule (per slot, deterministic)
+        1. COMPLETED executions outrank FAILED/TIMED_OUT/SKIPPED executions.
+        2. Higher round number wins within the same execution rank.
+        3. Later outcome-list position breaks any remaining tie.
+
+    Returns ``(authoritative_results, superseded)`` where ``superseded`` maps
+    an authoritative result to the result IDs it superseded in its slot
+    (provenance for Correlator findings). When multiple authoritative results
+    share a result ID, disambiguated composite keys are used so one winner's
+    supersession list can never overwrite another's.
+    """
+    results_list = list(results or [])
+    selection = select_authoritative_results_detailed(results_list, outcomes)
+    winner_id_counts: dict[str, int] = {}
+    for winner_index in selection.authoritative_indices:
+        winner_id = results_list[winner_index].result_id
+        if winner_id:
+            winner_id_counts[winner_id] = winner_id_counts.get(winner_id, 0) + 1
+
+    superseded: dict[str, list[str]] = {}
+    for winner_index, loser_indices in selection.superseded_by_winner_index.items():
+        if winner_index not in selection.authoritative_indices:
+            continue
+        winner_id = results_list[winner_index].result_id
+        if not winner_id:
+            continue
+        key = (
+            f"{winner_id}#{winner_index}"
+            if winner_id_counts.get(winner_id, 0) > 1
+            else winner_id
+        )
+        loser_ids = list(
+            dict.fromkeys(
+                results_list[loser_index].result_id
+                for loser_index in loser_indices
+                if results_list[loser_index].result_id
+            )
+        )
+        if loser_ids:
+            superseded[key] = loser_ids
+    return selection.authoritative, superseded
+
+
+_USABLE_RESULT_STATUSES = {"COMPLETED", "PARTIAL", "INCONCLUSIVE"}
+
+
+def expected_agent_id_for_outcome(outcome: AgentExecutionRecord) -> str | None:
+    """Return the agent identity expected for an execution outcome.
+
+    The task's agent key is authoritative: an adapter records its expected
+    ``agent_id`` there. Falling back to the recorded ``outcome.agent_id`` only
+    covers envelopes whose ``agent_key`` is absent/unknown.
+    """
+    expected = DEFAULT_AGENT_IDS.get(outcome.agent_key)  # type: ignore[arg-type]
+    if expected:
+        return expected
+    return outcome.agent_id or None
+
+
+def result_identity_mismatch(
+    result: InvestigationResultSchema,
+    *,
+    expected_agent_id: str | None = None,
+    expected_alert_id: str | None = None,
+) -> str | None:
+    """Return a diagnostic when a result's identity contradicts the task.
+
+    Follow-up derived alerts intentionally keep the root ``alert_id`` (the
+    root alert remains the investigation identity), so validation compares
+    against the expected root alert id rather than rejecting valid follow-up
+    results.
+    """
+    actual_agent_id = getattr(result, "agent_id", None)
+    if expected_agent_id and actual_agent_id != expected_agent_id:
+        return (
+            f"agent_id mismatch: expected '{expected_agent_id}', "
+            f"got '{actual_agent_id}'."
+        )
+    actual_alert_id = getattr(result, "alert_id", None)
+    if expected_alert_id and actual_alert_id != expected_alert_id:
+        return (
+            f"alert_id mismatch: expected '{expected_alert_id}', "
+            f"got '{actual_alert_id}'."
+        )
+    return None
+
+
+def _result_slot_key(outcome: AgentExecutionRecord | None) -> str | None:
+    if outcome is None:
+        return None
+    return outcome.task_key or f"{outcome.agent_key}|{outcome.round_number}"
+
+
+def _build_snapshots_from_index_groups(
+    results: list[InvestigationResultSchema],
+    selection: AuthoritativeSelection,
+    groups: dict[int, list[int]],
+) -> dict[int, list[dict[str, Any]]]:
+    snapshots_by_winner_index: dict[int, list[dict[str, Any]]] = {}
+    for winner_index, loser_indices in groups.items():
+        if not (0 <= winner_index < len(results)):
+            continue
+        winner_obj = results[winner_index]
+        entries: list[tuple[int, int, dict[str, Any]]] = []
+        seen_loser_indices: set[int] = set()
+        for loser_index in loser_indices:
+            if loser_index in seen_loser_indices:
+                continue
+            seen_loser_indices.add(loser_index)
+            if not (0 <= loser_index < len(results)) or loser_index == winner_index:
+                continue
+            if loser_index in selection.ambiguous_indices:
+                # Ambiguous outcome mapping: never guess a round/agent for a
+                # snapshot; the result object itself remains preserved.
+                continue
+            loser = results[loser_index]
+            outcome = selection.outcome_by_result_index.get(loser_index)
+            if outcome is not None and outcome.execution_status != "COMPLETED":
+                continue
+            if (loser.status or "").strip().upper() not in _USABLE_RESULT_STATUSES:
+                continue
+            # Never snapshot a result whose identity contradicts its task;
+            # invalid payloads must not survive through the snapshot path.
+            if loser.alert_id != winner_obj.alert_id:
+                continue
+            if outcome is not None:
+                expected_agent = expected_agent_id_for_outcome(outcome)
+                if expected_agent and loser.agent_id != expected_agent:
+                    continue
+            dumped = loser.model_dump(mode="json")
+            snapshot = {
+                "result_id": loser.result_id,
+                "alert_id": loser.alert_id,
+                "round_number": outcome.round_number if outcome else 0,
+                "agent_id": loser.agent_id,
+                "agent_key": outcome.agent_key if outcome else None,
+                "source_result_id": outcome.source_result_id if outcome else None,
+                "status": loser.status,
+                "findings": list(loser.findings),
+                "evidence": dumped.get("evidence", []),
+                "confidence": loser.confidence,
+                "recommended_actions": list(loser.recommended_actions),
+                "details": dumped.get("details", {}),
+            }
+            entries.append((snapshot["round_number"], loser_index, snapshot))
+        if entries:
+            entries.sort(key=lambda item: (item[0], item[1]))
+            snapshots_by_winner_index[winner_index] = [
+                snap for _round, _index, snap in entries
+            ]
+    return snapshots_by_winner_index
+
+
+def _parse_result_index_key(
+    key: str, results: list[InvestigationResultSchema]
+) -> int | None:
+    if "#" in key:
+        base, _sep, suffix = key.rpartition("#")
+        if base and suffix.isdigit():
+            index = int(suffix)
+            if 0 <= index < len(results) and results[index].result_id == base:
+                return index
+    return None
+
+
+def _resolve_loser_indices(
+    loser_id: str,
+    *,
+    winner_index: int,
+    results: list[InvestigationResultSchema],
+    selection: AuthoritativeSelection,
+) -> list[int]:
+    candidates = [
+        index
+        for index, result in enumerate(results)
+        if result.result_id == loser_id and index != winner_index
+    ]
+    if len(candidates) <= 1:
+        return candidates
+    winner_slot = _result_slot_key(selection.outcome_by_result_index.get(winner_index))
+    same_slot = []
+    for index in candidates:
+        outcome = selection.outcome_by_result_index.get(index)
+        if winner_slot is not None and _result_slot_key(outcome) == winner_slot:
+            same_slot.append(index)
+    if len(same_slot) == 1:
+        return same_slot
+    if same_slot:
+        return same_slot
+    # Cannot disambiguate duplicate loser IDs; refuse to guess first/last.
+    return []
+
+
+def _resolve_winner_index_for_key(
+    key: str,
+    loser_ids: list[str],
+    results: list[InvestigationResultSchema],
+    selection: AuthoritativeSelection,
+) -> int | None:
+    parsed = _parse_result_index_key(key, results)
+    if parsed is not None:
+        return parsed
+    candidates = [
+        index for index, result in enumerate(results) if result.result_id == key
+    ]
+    if len(candidates) <= 1:
+        return candidates[0] if candidates else None
+    # Duplicate result IDs: disambiguate using matched execution slots of the
+    # stated losers; if still ambiguous, skip rather than attaching snapshots
+    # to the wrong winner.
+    scored: list[tuple[int, int]] = []
+    for winner_index in candidates:
+        winner_slot = _result_slot_key(
+            selection.outcome_by_result_index.get(winner_index)
+        )
+        if winner_slot is None:
+            continue
+        matched = 0
+        for loser_id in loser_ids:
+            for loser_index in _resolve_loser_indices(
+                loser_id,
+                winner_index=winner_index,
+                results=results,
+                selection=selection,
+            ):
+                if (
+                    _result_slot_key(
+                        selection.outcome_by_result_index.get(loser_index)
+                    )
+                    == winner_slot
+                ):
+                    matched += 1
+        scored.append((matched, winner_index))
+    if not scored:
+        return None
+    best_score = max(score for score, _idx in scored)
+    best = [idx for score, idx in scored if score == best_score]
+    if best_score > 0 and len(best) == 1:
+        return best[0]
+    return None
+
+
+def _build_snapshot_groups_from_mapping(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+    superseded: dict[str, list[str]],
+    selection: AuthoritativeSelection,
+) -> dict[int, list[int]]:
+    groups: dict[int, list[int]] = {}
+    for winner_key, loser_ids in superseded.items():
+        winner_index = _resolve_winner_index_for_key(
+            winner_key,
+            list(loser_ids or []),
+            results,
+            selection,
+        )
+        if winner_index is None:
+            continue
+        resolved_losers: list[int] = []
+        for loser_id in loser_ids or []:
+            resolved_losers.extend(
+                _resolve_loser_indices(
+                    loser_id,
+                    winner_index=winner_index,
+                    results=results,
+                    selection=selection,
+                )
+            )
+        if resolved_losers:
+            groups[winner_index] = list(
+                dict.fromkeys([*groups.get(winner_index, []), *resolved_losers])
+            )
+    return groups
+
+
+def build_superseded_snapshots_for_selection(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+    selection: AuthoritativeSelection,
+) -> dict[int, list[dict[str, Any]]]:
+    """Snapshot superseded results keyed by the winner's original index.
+
+    Index-keyed attachment avoids cross-attaching snapshots when two
+    authoritative winners share the same ``result_id``.
+    """
+    results_list = list(results or [])
+    if selection is None or not selection.superseded_by_winner_index:
+        return {}
+    return _build_snapshots_from_index_groups(
+        results_list,
+        selection,
+        selection.superseded_by_winner_index,
+    )
+
+
+def build_superseded_snapshots(
+    results: list[InvestigationResultSchema],
+    outcomes: list[AgentExecutionRecord],
+    superseded: dict[str, list[str]],
+) -> dict[str, list[dict[str, Any]]]:
+    """Snapshot qualifying superseded results for evidence retention.
+
+    Selection discards superseded result *objects* from the final
+    ``results`` list, which would otherwise destroy valid findings/evidence
+    discovered in earlier rounds of the same slot (the outcome records alone
+    carry no findings/evidence content). For every superseded result whose
+    execution COMPLETED and whose status is usable (COMPLETED/PARTIAL/
+    INCONCLUSIVE), this captures a JSON-safe snapshot — original result ID,
+    round, agent, status, findings, evidence, confidence, recommendations
+    and details — keyed by the authoritative winner's result ID (or an
+    index-disambiguated composite key when winner IDs collide).
+
+    Snapshots are provenance/retention data attached to the winner's
+    ``details``; they do **not** reintroduce superseded results as
+    authoritative results.
+
+    Duplicate result IDs are resolved through composite outcome matching;
+    ambiguous duplicate winner/loser mappings are skipped rather than
+    attached to an arbitrary first/last result. Ordering is deterministic:
+    by round number, then original result order.
+    """
+    results_list = list(results or [])
+    outcomes_list = list(outcomes or [])
+    if not superseded:
+        return {}
+
+    selection = select_authoritative_results_detailed(results_list, outcomes_list)
+    groups = _build_snapshot_groups_from_mapping(
+        results_list,
+        outcomes_list,
+        superseded,
+        selection,
+    )
+    by_index = _build_snapshots_from_index_groups(
+        results_list, selection, groups
+    )
+    result_id_counts: dict[str, int] = {}
+    for winner_index in selection.authoritative_indices:
+        winner_id = results_list[winner_index].result_id
+        if winner_id:
+            result_id_counts[winner_id] = result_id_counts.get(winner_id, 0) + 1
+
+    snapshots_by_winner: dict[str, list[dict[str, Any]]] = {}
+    for winner_index in sorted(by_index):
+        winner = results_list[winner_index]
+        winner_id = winner.result_id or f"#{winner_index}"
+        key = (
+            f"{winner_id}#{winner_index}"
+            if winner.result_id and result_id_counts.get(winner_id, 0) > 1
+            else winner_id
+        )
+        snapshots_by_winner[key] = by_index[winner_index]
+    return snapshots_by_winner
 
 
 class OrchestratorResult(BaseModel):

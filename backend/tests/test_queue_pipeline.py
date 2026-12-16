@@ -23,7 +23,7 @@ from app.core.redis import (
 )
 from app.main import app
 from app.modules.auth.dependencies import get_current_user
-from app.modules.orchestration.graph import run_orchestrator
+from app.modules.orchestration.graph import run_orchestrator_and_correlate
 from app.modules.queue.events import (
     format_sse_event,
     iter_sse_events,
@@ -456,7 +456,7 @@ def test_worker_exception_cleans_active_workers_and_dedup_key() -> None:
 
 
 def test_orchestrator_runner_registration_and_job_invocation() -> None:
-    assert get_orchestrator_runner() is run_orchestrator
+    assert get_orchestrator_runner() is run_orchestrator_and_correlate
 
     async def _run() -> None:
         server = fakeredis.FakeServer()
@@ -530,7 +530,7 @@ def test_orchestrator_runner_registration_and_job_invocation() -> None:
             assert events[4]["status"] == "completed"
         finally:
             set_orchestrator_runner(None)
-            assert get_orchestrator_runner() is run_orchestrator
+            assert get_orchestrator_runner() is run_orchestrator_and_correlate
             await pubsub.unsubscribe(channel)
             await pubsub.aclose()
             await redis.aclose()

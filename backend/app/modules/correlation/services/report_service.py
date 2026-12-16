@@ -40,7 +40,7 @@ def render_incident_markdown(
         "",
         "## 1. Executive Summary",
         f"- **What Happened:** {incident.summary}",
-        f"- **Incident Status:** `{incident.status}` | **Severity:** `{incident.severity}` | **Confidence:** `{incident.confidence:.2f}`",
+        f"- **Severity:** `{incident.severity}` | **Confidence:** `{incident.confidence:.2f}`",
     ]
     if incident.confidence_rationale:
         lines.append(f"- **Assessment Rationale:** {incident.confidence_rationale}")
@@ -65,12 +65,15 @@ def render_incident_markdown(
             f"- **Report Generated / Updated:** `{_fmt_dt(gen_ts)}`",
             f"- **Severity:** `{incident.severity}`",
             f"- **Confidence:** `{incident.confidence:.2f}`",
-            f"- **Incident Status:** `{incident.status}`",
         ]
     )
-    if incident.related_closed_incident_ids:
+    if getattr(incident, "merged_into_incident_id", None):
         lines.append(
-            f"- **Related Closed Incidents:** {', '.join(f'`{cid}`' for cid in incident.related_closed_incident_ids)}"
+            f"- **Merged Into Canonical Incident:** `{incident.merged_into_incident_id}`"
+        )
+    if getattr(incident, "merged_source_incident_ids", None):
+        lines.append(
+            f"- **Merged Source Incidents:** {', '.join(f'`{sid}`' for sid in incident.merged_source_incident_ids)}"
         )
 
     lines.extend(["", "## 3. Detection and Investigation Overview"])
@@ -231,7 +234,7 @@ class IncidentReportService:
         self.repository = repository
         self.reports_dir = resolve_reports_dir(reports_dir)
 
-    def generate_and_save_report(
+    async def generate_and_save_report(
         self,
         incident: IncidentRecord,
         findings: list[NormalizedFinding] | None = None,
@@ -246,7 +249,7 @@ class IncidentReportService:
             if fid in seen_fids:
                 continue
             seen_fids.add(fid)
-            found = self.repository.get_finding(fid) or by_id.get(fid)
+            found = await self.repository.get_finding(fid) or by_id.get(fid)
             if found is not None:
                 resolved_findings.append(found)
         for fid, extra in by_id.items():
@@ -271,6 +274,7 @@ class IncidentReportService:
                 status="GENERATED",
                 generated_at=now,
                 error_message=None,
+                content=markdown,
             )
         except OSError as exc:
             try:
@@ -288,14 +292,22 @@ class IncidentReportService:
             )
 
         try:
-            updated_inc = self.repository.update_incident_report_metadata(
+            updated_inc = await self.repository.update_incident_report_metadata(
                 incident.incident_id, metadata
             )
             return updated_inc, warnings
         except Exception as exc:  # noqa: BLE001
-            warnings.append(
-                f"Report metadata persistence failed for {incident.incident_id}: {type(exc).__name__}: {exc}"
+            # The Markdown file (and its content) remain intact, but durable
+            # report metadata was NOT persisted: never claim GENERATED.
+            # Marking FAILED lets the graph report PARTIAL accurately.
+            msg = (
+                f"Report metadata persistence failed for {incident.incident_id}: "
+                f"{type(exc).__name__}: {exc}"
+            )
+            warnings.append(msg)
+            failed_metadata = metadata.model_copy(
+                update={"status": "FAILED", "error_message": msg}
             )
             inc_data = incident.model_dump()
-            inc_data["report"] = metadata.model_dump()
+            inc_data["report"] = failed_metadata.model_dump()
             return IncidentRecord.model_validate(inc_data), warnings

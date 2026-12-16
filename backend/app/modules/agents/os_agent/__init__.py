@@ -5,7 +5,11 @@ from app.modules.agents.os_agent.agent import (
     OSFinding,
     OSDraft,
     ainvestigate_os_event,
+    build_default_os_repository,
     investigate_os_event,
+)
+from app.modules.agents.os_agent.es_repository import (
+    ElasticsearchOSLogRepository,
 )
 from app.modules.agents.os_agent.llm import (
     build_os_llm,
@@ -25,12 +29,14 @@ from app.modules.agents.os_agent.tools import (
 __all__ = [
     "AlertScope",
     "Assessment",
+    "ElasticsearchOSLogRepository",
     "MOCK_OS_LOGS",
     "MockOSLogRepository",
     "OSDraft",
     "OSFinding",
     "OSLogRepository",
     "ainvestigate_os_event",
+    "build_default_os_repository",
     "build_os_llm",
     "build_os_llm_chain",
     "build_os_tools",

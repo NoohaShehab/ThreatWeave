@@ -53,7 +53,7 @@ CORRELATION REASONING RULES:
 4. First alert / no historical candidates:
    - Do not discard an investigation when no historical findings exist. Create a standalone incident (unless evidence is entirely missing/unassignable).
 5. Closed incidents:
-   - NEVER silently merge into or reopen a CLOSED incident. Only set `reopen_closed_incident=true` with a clear `reopen_reason` when strong new evidence proves continuation of that exact closed incident; otherwise create a new incident and list the closed ID in `related_closed_incident_ids`.
+   - If a historical incident is a merge source (`merged_into_incident_id` is set), correlate against its canonical incident when appropriate.
 6. Possible incident merges:
    - If two existing incidents appear related, emit a `merge_proposals` entry with supporting and contradicting evidence instead of deleting or merging silently.
 7. Historical search expansion:
@@ -118,7 +118,6 @@ def build_correlation_payload(
         return {
             "incident_id": inc.incident_id,
             "title": inc.title,
-            "status": inc.status,
             "severity": inc.severity,
             "confidence": inc.confidence,
             "alert_ids": inc.alert_ids,

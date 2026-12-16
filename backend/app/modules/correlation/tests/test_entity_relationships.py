@@ -1,5 +1,6 @@
 """Tests for Scenarios G & H: indirect links, shared entities, NAT/proxy/DHCP, guardrails."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -189,7 +190,7 @@ def test_shared_nat_ip_or_username_does_not_auto_merge(tmp_path: Path) -> None:
 
     assert c2.created_incident_ids == ["INC-0002"]
     assert c2.incidents[0].relationship_assessments[0].relationship_type == "CONTEXTUAL_ONLY"
-    assert len(deps.repository.list_incidents()) == 2
+    assert len(asyncio.run(deps.repository.list_incidents())) == 2
 
 
 def test_python_guardrail_blocks_forced_merge_when_relationship_is_possible(tmp_path: Path) -> None:
@@ -242,4 +243,4 @@ def test_python_guardrail_blocks_forced_merge_when_relationship_is_possible(tmp_
     assert c2.unassigned_findings[0].correlation_status == "UNCERTAIN"
     assert len(c2.uncertain_relationships) == 1
     assert any("Prevented forced merge" in w for w in c2.warnings)
-    assert len(deps.repository.get_incident("INC-0001").finding_ids) == 1
+    assert len(asyncio.run(deps.repository.get_incident("INC-0001")).finding_ids) == 1

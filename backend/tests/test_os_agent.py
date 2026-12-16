@@ -150,6 +150,7 @@ class FakeOSLLM:
         self.bind_calls = 0
         self.bind_kwargs: list[dict] = []
         self.structured_kwargs: dict = {}
+        self.structured_calls: list[dict] = []
         self.structured_messages: list = []
         self.received_messages = []
 
@@ -173,6 +174,7 @@ class FakeOSLLM:
     def with_structured_output(self, schema, **kwargs):
         assert schema is OSDraft
         self.structured_kwargs = kwargs
+        self.structured_calls.append(dict(kwargs))
         return FakeStructuredOutput(self.draft, self)
 
 
@@ -1116,10 +1118,10 @@ def test_structured_output_uses_json_schema():
         draft,
     )
 
-    assert llm.structured_kwargs == {
-        "method": "json_schema",
-        "strict": True,
-    }
+    assert llm.structured_calls == [
+        {"method": "json_schema", "strict": True},
+        {"method": "function_calling"},
+    ]
 
 
 def test_synthesis_payload_strips_none_fields_but_evidence_stays_full():

@@ -38,7 +38,12 @@ async def _fresh_pool():
     await db_module.apply_schema(pool)
     async with pool.acquire() as connection:
         await connection.execute(
-            "TRUNCATE reports, investigations, alerts RESTART IDENTITY CASCADE"
+            "TRUNCATE correlation_runs, incident_audit, "
+            "merge_recommendation_sources, merge_recommendations, "
+            "incident_recommendations, uncertain_relationships, "
+            "finding_relationships, incident_findings, incidents, "
+            "correlation_findings, reports, investigations, alerts "
+            "RESTART IDENTITY CASCADE"
         )
     return pool
 

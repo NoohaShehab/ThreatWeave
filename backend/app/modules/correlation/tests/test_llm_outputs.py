@@ -1,5 +1,6 @@
 """Tests for LLM output reliability, failover, schema validation, and anti-hallucination."""
 from __future__ import annotations
+import asyncio
 
 from pathlib import Path
 
@@ -69,7 +70,7 @@ def test_both_llm_providers_fail_preserves_findings_without_fabricating(tmp_path
     assert corr.status == "FAILED"
     assert corr.incidents == []
     assert len(corr.unassigned_findings) == 1
-    assert len(deps.repository.list_findings()) == 1
+    assert len(asyncio.run(deps.repository.list_findings())) == 1
     assert len(corr.errors) >= 1
 
 

@@ -55,6 +55,7 @@ def _resolve_repository(deps: CorrelatorDependencies) -> FindingsRepository:
     return create_findings_repository(
         storage_backend=deps.storage_backend,
         mock_file_path=deps.mock_file_path,
+        postgres_pool=deps.postgres_pool,
     )
 
 
@@ -120,10 +121,11 @@ def build_correlator_graph(
         new_findings, context_summary, idempotency_key = extract_normalized_findings(
             correlator_input
         )
+        validation_warnings = list(context_summary.validation_warnings)
 
         # Check idempotency replay before modifying any records
         try:
-            prior = repository.get_correlation_run(idempotency_key)
+            prior = await repository.get_correlation_run(idempotency_key)
         except Exception as exc:  # noqa: BLE001
             prior = None
             return {
@@ -131,22 +133,52 @@ def build_correlator_graph(
                 "context_summary": context_summary,
                 "new_findings": new_findings,
                 "unassigned_findings": new_findings,
+                "warnings": [*state.get("warnings", []), *validation_warnings],
                 "errors": [
                     f"Repository lookup failed during idempotency check: {type(exc).__name__}: {exc}"
                 ],
                 "status": "FAILED",
             }
 
-        if prior is not None:
+        # Only a previously COMPLETED run is replayable. PARTIAL/FAILED runs
+        # are persisted for audit but must be retried/recovered below (the
+        # partial-recovery branch regenerates reports without duplicating
+        # incidents), never replayed as if successful.
+        if prior is not None and prior.status in {"COMPLETED", "IDEMPOTENT_REPLAY"}:
+            requested_investigation_id = state.get("investigation_id")
+            replay_warnings = [
+                *prior.warnings,
+                *validation_warnings,
+                "Idempotent replay: identical Orchestrator output was already correlated.",
+            ]
+
+            # Correlation runs are keyed by content *and* investigation
+            # identity (when supplied), so a different investigation produces
+            # a distinct run instead of overwriting this one. If a legacy or
+            # externally-derived key still collides despite a different
+            # requested identity, never overwrite the persisted association:
+            # return it and surface the limitation explicitly.
+            if (
+                requested_investigation_id is not None
+                and requested_investigation_id != prior.investigation_id
+            ):
+                replay_warnings.append(
+                    "Idempotent replay content is already associated with "
+                    f"investigation {prior.investigation_id!r}; preserving the "
+                    "persisted association instead of overwriting it with "
+                    f"{requested_investigation_id!r}."
+                )
+
             replay_data = prior.model_dump()
             replay_data.update(
                 {
-                    "correlation_run_id": state["correlation_run_id"],
+                    # Return the persisted run identity/association exactly so
+                    # callers cannot observe a returned result that claims an
+                    # association the repository does not store.
+                    "correlation_run_id": prior.correlation_run_id,
+                    "investigation_id": prior.investigation_id,
                     "status": "IDEMPOTENT_REPLAY",
-                    "warnings": [
-                        *prior.warnings,
-                        "Idempotent replay: identical Orchestrator output was already correlated.",
-                    ],
+                    "warnings": replay_warnings,
                 }
             )
             replay = CorrelationResult.model_validate(replay_data)
@@ -161,12 +193,11 @@ def build_correlator_graph(
         # Check partial-completion recovery: if findings were already linked to incidents in a partial run
         # (e.g. report generation failed previously), recover by regenerating reports without re-calling LLM.
         try:
-            persisted_matches = [
-                p
-                for f in new_findings
-                if (p := repository.get_finding(f.finding_id)) is not None
-                and p.idempotency_key == idempotency_key
-            ]
+            persisted_matches = []
+            for f in new_findings:
+                p = await repository.get_finding(f.finding_id)
+                if p is not None and p.idempotency_key == idempotency_key:
+                    persisted_matches.append(p)
         except Exception:  # noqa: BLE001
             persisted_matches = []
 
@@ -179,7 +210,7 @@ def build_correlator_graph(
             seen_inc_ids: set[str] = set()
             for p in persisted_matches:
                 if p.incident_id and p.incident_id not in seen_inc_ids:
-                    inc = repository.get_incident(p.incident_id)
+                    inc = await repository.get_incident(p.incident_id)
                     if inc is not None:
                         seen_inc_ids.add(inc.incident_id)
                         recovered_incidents.append(inc)
@@ -197,12 +228,13 @@ def build_correlator_graph(
                     "unassigned_findings": unassigned_recovered,
                     "warnings": [
                         *state.get("warnings", []),
+                        *validation_warnings,
                         "Recovered from partial prior correlation run; attempting incident report regeneration without duplicating records.",
                     ],
                 }
 
         anchor_time, anchor_missing = resolve_anchor_time(new_findings)
-        warnings = list(state.get("warnings", []))
+        warnings = [*state.get("warnings", []), *validation_warnings]
         if anchor_missing:
             warnings.append(
                 "Event timestamp missing across all findings; using ingestion_time strictly as search anchor."
@@ -238,7 +270,7 @@ def build_correlator_graph(
 
         new_ids = {f.finding_id for f in new_findings}
         try:
-            findings, incidents, record = search_service.execute_search(
+            findings, incidents, record = await search_service.execute_search(
                 round_number=search_round,
                 anchor_time=anchor_time,
                 justification=state.get("search_justification")
@@ -251,7 +283,7 @@ def build_correlator_graph(
             # Preserve new findings safely even if historical search read fails.
             for f in new_findings:
                 try:
-                    repository.save_finding(f)
+                    await repository.save_finding(f)
                 except Exception:  # noqa: BLE001
                     pass
             return {
@@ -425,7 +457,7 @@ def build_correlator_graph(
                     seen_calls.add(sig)
                     try:
                         raw_out = await asyncio.wait_for(
-                            asyncio.to_thread(tools_by_name[name].invoke, args),
+                            tools_by_name[name].ainvoke(args),
                             timeout=deps.tool_timeout_seconds,
                         )
                         output_str = str(raw_out)
@@ -486,7 +518,7 @@ def build_correlator_graph(
             # Preserve findings on LLM outage; never fabricate correlation decisions.
             for f in state["new_findings"]:
                 try:
-                    repository.save_finding(f)
+                    await repository.save_finding(f)
                 except Exception:  # noqa: BLE001
                     pass
             return {
@@ -570,7 +602,7 @@ def build_correlator_graph(
             updated_ids,
             unassigned,
             persist_errors,
-        ) = persistence.persist_plan(
+        ) = await persistence.persist_plan(
             plan,
             new_findings=new_findings,
             candidate_findings=candidate_findings,
@@ -612,14 +644,15 @@ def build_correlator_graph(
             if raw_inc.incident_id in seen_inc_ids:
                 continue
             seen_inc_ids.add(raw_inc.incident_id)
-            inc = repository.get_incident(raw_inc.incident_id) or raw_inc
-            all_findings = [
-                f
-                for fid in inc.finding_ids
-                if (f := repository.get_finding(fid) or fallback_by_id.get(fid))
-                is not None
-            ]
-            updated_inc, rep_warnings = report_service.generate_and_save_report(
+            inc = await repository.get_incident(raw_inc.incident_id) or raw_inc
+            all_findings = []
+            for fid in inc.finding_ids:
+                found = await repository.get_finding(fid)
+                if found is None:
+                    found = fallback_by_id.get(fid)
+                if found is not None:
+                    all_findings.append(found)
+            updated_inc, rep_warnings = await report_service.generate_and_save_report(
                 inc, all_findings
             )
             updated_incidents.append(updated_inc)

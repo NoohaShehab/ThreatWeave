@@ -507,6 +507,289 @@ def test_worker_persists_running_then_terminal_report() -> None:
     assert finish_calls[0][1][1] == "completed"
 
 
+def _orch_result_for_worker(alert) -> Any:
+    from app.modules.orchestration.models import OrchestratorResult
+    from app.schemas.investigations import InvestigationResultSchema
+
+    return OrchestratorResult(
+        alert_id=alert.alert_id,
+        status="COMPLETED",
+        results=[
+            InvestigationResultSchema(
+                result_id="RES-worker-1",
+                alert_id=alert.alert_id,
+                agent_id="WEB",
+                status="COMPLETED",
+                findings=["observed"],
+                evidence=[{"event_id": "EV-1"}],
+                confidence=0.9,
+                recommended_actions=[],
+                details={},
+            )
+        ],
+        outcomes=[],
+        rounds_executed=1,
+        current_round=0,
+        stopped_at_stage="completed",
+    )
+
+
+def test_default_worker_persists_orchestrator_before_correlator() -> None:
+    """Default (no injected runner) worker path: Orchestrator -> persist -> Correlator."""
+    from unittest.mock import patch
+
+    from app.modules.correlation.schemas.reports import CorrelationResult
+    from app.modules.queue.worker import run_investigation_job
+    from app.schemas.queue import InvestigationRecord
+
+    async def _run_flow():
+        redis = fakeredis_async.FakeRedis(decode_responses=True)
+        store = InvestigationStore(redis)
+        alert = make_alert("ALT-worker-default")
+        record = InvestigationRecord.model_validate(_worker_record(alert))
+        await store.create(record)
+        repo = FakePersistenceRepository()
+        order: list[str] = []
+
+        orig_upsert = repo.upsert_report
+
+        async def recording_upsert(inv_id, status, report):
+            order.append("upsert_report")
+            return await orig_upsert(inv_id, status, report)
+
+        repo.upsert_report = recording_upsert  # type: ignore[method-assign]
+        orch_result = _orch_result_for_worker(alert)
+
+        async def fake_ainvestigate(_alert, _deps=None, on_progress=None):
+            order.append("orchestrate")
+            return orch_result
+
+        async def fake_acorrelate(_output, _deps=None, alert=None, ingestion_time=None):
+            order.append("correlate")
+            assert "upsert_report" in repo.call_names()
+            return CorrelationResult(
+                correlation_run_id="CORR-worker-1",
+                alert_id=alert.alert_id,
+                status="COMPLETED",
+                created_incident_ids=["INC-0001"],
+            )
+
+        ctx = {
+            "redis": redis,
+            "store": store,
+            "persistence_repository": repo,
+            "correlator_dependencies": object(),
+            "max_jobs": 2,
+        }
+        try:
+            with (
+                patch(
+                    "app.modules.orchestration.graph.ainvestigate_alert",
+                    side_effect=fake_ainvestigate,
+                ),
+                patch(
+                    "app.modules.correlation.agent.acorrelate_orchestrator_output",
+                    side_effect=fake_acorrelate,
+                ),
+            ):
+                outcome = await run_investigation_job(
+                    ctx,
+                    "INV-worker-1",
+                    alert.model_dump(mode="json"),
+                )
+            stored = await store.get("INV-worker-1")
+            return outcome, repo, order, stored
+        finally:
+            await redis.aclose()
+
+    outcome, repo, order, stored = _run(_run_flow())
+
+    assert outcome["status"] == "completed"
+    assert outcome["orchestrator_status"] == "completed"
+    assert outcome["correlation_status"] == "completed"
+    assert outcome["correlation_result"]["created_incident_ids"] == ["INC-0001"]
+    assert order.index("orchestrate") < order.index("upsert_report") < order.index("correlate")
+    finish_calls = [c for c in repo.calls if c[0] == "finish_investigation"]
+    assert len(finish_calls) == 1
+    assert finish_calls[0][1][1] == "completed"
+    assert finish_calls[0][1][2]["results"]
+    assert stored is not None and stored.status == "completed"
+
+
+def test_default_worker_correlator_failure_is_partial_not_success() -> None:
+    """Orchestrator persisted, Correlator raises -> partial job, investigation retained."""
+    from unittest.mock import patch
+
+    from app.modules.queue.worker import run_investigation_job
+    from app.schemas.queue import InvestigationRecord
+
+    async def _run_flow():
+        redis = fakeredis_async.FakeRedis(decode_responses=True)
+        store = InvestigationStore(redis)
+        alert = make_alert("ALT-worker-corr-fail")
+        record = InvestigationRecord.model_validate(_worker_record(alert))
+        await store.create(record)
+        repo = FakePersistenceRepository()
+        orch_result = _orch_result_for_worker(alert)
+
+        async def fake_ainvestigate(_alert, _deps=None, on_progress=None):
+            return orch_result
+
+        async def fake_acorrelate(_output, _deps=None, alert=None, ingestion_time=None):
+            raise RuntimeError("correlator boom")
+
+        ctx = {
+            "redis": redis,
+            "store": store,
+            "persistence_repository": repo,
+            "correlator_dependencies": object(),
+            "max_jobs": 2,
+        }
+        try:
+            with (
+                patch(
+                    "app.modules.orchestration.graph.ainvestigate_alert",
+                    side_effect=fake_ainvestigate,
+                ),
+                patch(
+                    "app.modules.correlation.agent.acorrelate_orchestrator_output",
+                    side_effect=fake_acorrelate,
+                ),
+            ):
+                outcome = await run_investigation_job(
+                    ctx,
+                    "INV-worker-1",
+                    alert.model_dump(mode="json"),
+                )
+            stored = await store.get("INV-worker-1")
+            return outcome, repo, stored
+        finally:
+            await redis.aclose()
+
+    outcome, repo, stored = _run(_run_flow())
+
+    assert outcome["status"] == "partial"
+    assert outcome["orchestrator_status"] == "completed"
+    assert outcome["correlation_status"] == "failed"
+    assert stored is not None and stored.status == "partial"
+    finish_calls = [c for c in repo.calls if c[0] == "finish_investigation"]
+    assert finish_calls and finish_calls[-1][1][1] == "partial"
+
+
+def test_worker_persistence_failure_is_not_reported_success() -> None:
+    """finish_investigation raising must fail the job, never report completed."""
+    from app.modules.queue.worker import run_investigation_job
+    from app.schemas.queue import InvestigationRecord
+
+    class _FailingRepo(FakePersistenceRepository):
+        async def finish_investigation(self, investigation_id, status, report, **kwargs):
+            raise RuntimeError("db down")
+
+    async def _run_flow():
+        redis = fakeredis_async.FakeRedis(decode_responses=True)
+        store = InvestigationStore(redis)
+        alert = make_alert("ALT-worker-db-fail")
+        record = InvestigationRecord.model_validate(_worker_record(alert))
+        await store.create(record)
+        repo = _FailingRepo()
+
+        async def fake_runner(_alert, _progress):
+            return {"status": "completed", "results": [], "outcomes": [], "llm_events": []}
+
+        ctx = {
+            "redis": redis,
+            "store": store,
+            "persistence_repository": repo,
+            "orchestrator_runner": fake_runner,
+            "max_jobs": 2,
+        }
+        try:
+            outcome = await run_investigation_job(
+                ctx,
+                "INV-worker-1",
+                alert.model_dump(mode="json"),
+            )
+            stored = await store.get("INV-worker-1")
+            return outcome, stored
+        finally:
+            await redis.aclose()
+
+    outcome, stored = _run(_run_flow())
+
+    assert outcome["status"] == "failed"
+    assert stored is not None and stored.status == "failed"
+
+
+def test_production_rejects_custom_orchestrator_runner_override() -> None:
+    """APP_ENV=production: custom runners cannot bypass the Correlator."""
+    from types import SimpleNamespace
+
+    from app.modules.queue import worker as worker_mod
+
+    async def _custom(_alert, _progress):
+        return {"status": "completed"}
+
+    original = worker_mod.get_settings
+    worker_mod.get_settings = lambda: SimpleNamespace(  # type: ignore[assignment]
+        is_production=True, durable_enabled=True
+    )
+    try:
+        with pytest.raises(RuntimeError, match="integrated"):
+            worker_mod.set_orchestrator_runner(_custom)
+    finally:
+        worker_mod.get_settings = original  # type: ignore[assignment]
+
+
+def test_production_job_cannot_bypass_correlator_with_custom_runner() -> None:
+    """Ctx-injected Orchestrator-only runner fails closed in production."""
+    from types import SimpleNamespace
+
+    from app.modules.queue import worker as worker_mod
+    from app.modules.queue.worker import run_investigation_job
+    from app.schemas.queue import InvestigationRecord
+
+    invoked: list[str] = []
+
+    async def _run_flow():
+        redis = fakeredis_async.FakeRedis(decode_responses=True)
+        store = InvestigationStore(redis)
+        alert = make_alert("ALT-worker-prod-bypass")
+        record = InvestigationRecord.model_validate(_worker_record(alert))
+        await store.create(record)
+        repo = FakePersistenceRepository()
+
+        async def custom_runner(_alert, _progress):
+            invoked.append("called")
+            return {"status": "completed", "results": [], "outcomes": [], "llm_events": []}
+
+        ctx = {
+            "redis": redis,
+            "store": store,
+            "persistence_repository": repo,
+            "orchestrator_runner": custom_runner,
+            "max_jobs": 2,
+        }
+        original = worker_mod.get_settings
+        worker_mod.get_settings = lambda: SimpleNamespace(  # type: ignore[assignment]
+            is_production=True, durable_enabled=True, arq_max_jobs=2
+        )
+        try:
+            outcome = await run_investigation_job(
+                ctx,
+                "INV-worker-1",
+                alert.model_dump(mode="json"),
+            )
+        finally:
+            worker_mod.get_settings = original  # type: ignore[assignment]
+            await redis.aclose()
+        return outcome
+
+    outcome = _run(_run_flow())
+
+    assert outcome["status"] == "failed"
+    assert invoked == []
+
+
 def _stuck_ctx(repo, redis, investigation_id: str) -> dict[str, Any]:
     return {
         "persistence_repository": repo,

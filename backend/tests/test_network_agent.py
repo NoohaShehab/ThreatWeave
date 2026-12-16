@@ -26,6 +26,14 @@ FIXTURE_DIR = (
     Path(__file__).parent / "fixtures" / "network"
 )
 
+@pytest.fixture(autouse=True)
+def isolate_network_settings(monkeypatch):
+    """Keep dummy investigations independent of local .env settings."""
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "4")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_CALLS", "12")
+
+
 def make_alert(
     alert_type="port_scan",
     target_ip="192.0.2.20",
@@ -880,3 +888,244 @@ def test_agent_normal_traffic_collects_all_source_connections():
 
         assert kwargs["stats"]["total_connections"] == 3
         assert kwargs["stats"]["unique_destination_count"] == 3
+
+
+def test_agent_bounds_llm_tool_payload_and_preserves_full_evidence(
+    tmp_path, capsys
+):
+    import json
+
+    records = [
+        {
+            "event_id": f"bulk-{i:04d}",
+            "timestamp": f"2026-11-20T12:00:{i % 60:02d}Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 1000 + (i % 100),
+            "protocol": "tcp",
+            "connection_state": "S0",
+        }
+        for i in range(500)
+    ]
+    fixture_file = tmp_path / "bulk_port_scan.json"
+    fixture_file.write_text(json.dumps(records), encoding="utf-8")
+    repository = DummyNetworkRepository(fixture_file)
+
+    mock_llm = make_mock_llm(["search_network_connections"])
+    alert = make_alert(
+        alert_type="port_scan",
+        timestamp=datetime(2026, 11, 20, 12, 0, 30, tzinfo=timezone.utc),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-bulk-result"
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+    assert result == "mock-bulk-result"
+
+    # Raw logs must not be printed to stdout.
+    captured = capsys.readouterr()
+    assert "bulk-0000" not in captured.out
+    assert "TOOL RESULT:" not in captured.out
+
+    # ToolMessage sent to LLM must be bounded.
+    from langchain_core.messages import ToolMessage
+
+    second_call_messages = (
+        mock_llm.bind_tools.return_value.invoke.call_args_list[1].args[0]
+    )
+    tool_msg = next(
+        msg for msg in second_call_messages if isinstance(msg, ToolMessage)
+    )
+    tool_payload = json.loads(tool_msg.content)
+    assert tool_payload["total_connections"] == 500
+    assert tool_payload["is_truncated"] is True
+    assert len(tool_payload["sample_events"]) == 20
+
+    # Complete evidence and exact statistics must be preserved for report.
+    kwargs = mock_report.call_args.kwargs
+    assert len(kwargs["events"]) == 500
+    assert kwargs["stats"]["total_connections"] == 500
+    assert kwargs["stats"]["unique_port_count"] == 100
+
+
+def test_agent_scopes_suspicious_connections_to_pair_even_if_source_tool_called(
+    tmp_path,
+):
+    import json
+
+    records = [
+        {
+            "event_id": "pair-001",
+            "timestamp": "2026-11-20T12:00:01Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.20",
+            "destination_port": 4444,
+            "protocol": "tcp",
+            "connection_state": "S1",
+        },
+        {
+            "event_id": "other-001",
+            "timestamp": "2026-11-20T12:00:02Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.99",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        },
+        {
+            "event_id": "base-001",
+            "timestamp": "2026-11-20T11:52:00Z",
+            "source_ip": "192.0.2.10",
+            "destination_ip": "192.0.2.99",
+            "destination_port": 443,
+            "protocol": "tcp",
+            "connection_state": "SF",
+        },
+    ]
+    fixture_file = tmp_path / "mixed_suspicious.json"
+    fixture_file.write_text(json.dumps(records), encoding="utf-8")
+    repository = DummyNetworkRepository(fixture_file)
+
+    mock_llm = make_mock_llm([
+        "search_network_connections",
+        "search_source_connections",
+        "get_traffic_rate_statistics",
+    ])
+    alert = make_alert(
+        alert_type="suspicious_connections",
+        timestamp=datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc),
+    )
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report"
+    ) as mock_report:
+        mock_report.return_value = "mock-scoped-result"
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+    assert result == "mock-scoped-result"
+    kwargs = mock_report.call_args.kwargs
+    assert [event["event_id"] for event in kwargs["events"]] == ["pair-001"]
+    assert kwargs["baseline_events"] == []
+    assert kwargs["stats"]["total_connections"] == 1
+    assert kwargs["stats"]["source_wide_context_excluded_count"] == 1
+
+
+def test_agent_hides_internal_only_tools_for_external_source_on_suspicious(
+    monkeypatch,
+):
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "10.0.0.0/8,192.168.1.0/24")
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "suspicious_connections.json"
+    )
+    mock_llm = make_mock_llm(["search_network_connections"])
+    alert = make_alert(
+        alert_type="suspicious_connections",
+        timestamp=datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc),
+    )
+    alert.source = Source(ip="192.0.2.10")
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report",
+        return_value="mock-external-result",
+    ):
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+    assert result == "mock-external-result"
+    bound_tools = mock_llm.bind_tools.call_args_list[0].args[0]
+    bound_names = {tool.name for tool in bound_tools}
+    assert "get_internal_lateral_statistics" not in bound_names
+    assert "get_outbound_byte_statistics" not in bound_names
+    assert "search_network_connections" in bound_names
+
+
+def test_agent_exposes_internal_tools_when_source_matches_multiple_cidrs(
+    monkeypatch, tmp_path
+):
+    import json
+
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "10.0.0.0/8, 172.16.0.0/12")
+    fixture_file = tmp_path / "internal_multi_cidr.json"
+    fixture_file.write_text(
+        json.dumps([
+            {
+                "event_id": "int-001",
+                "timestamp": "2026-11-20T12:00:01Z",
+                "source_ip": "172.16.5.10",
+                "destination_ip": "192.0.2.20",
+                "destination_port": 4444,
+                "protocol": "tcp",
+                "connection_state": "S1",
+            }
+        ]),
+        encoding="utf-8",
+    )
+    repository = DummyNetworkRepository(fixture_file)
+    mock_llm = make_mock_llm(["search_network_connections"])
+    alert = make_alert(
+        alert_type="suspicious_connections",
+        timestamp=datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc),
+    )
+    alert.source = Source(ip="172.16.5.10")
+
+    with patch(
+        "app.modules.agents.network.agent.build_network_report",
+        return_value="mock-internal-result",
+    ):
+        result = investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )
+
+    assert result == "mock-internal-result"
+    bound_tools = mock_llm.bind_tools.call_args_list[0].args[0]
+    bound_names = {tool.name for tool in bound_tools}
+    assert "get_internal_lateral_statistics" in bound_names
+    assert "get_outbound_byte_statistics" in bound_names
+
+
+@pytest.mark.parametrize(
+    ("alert_type", "tool_name"),
+    [
+        ("possible_exfiltration", "get_outbound_byte_statistics"),
+        ("lateral_movement", "get_internal_lateral_statistics"),
+    ],
+)
+def test_agent_preserves_internal_source_validation_for_exfil_and_lateral(
+    monkeypatch, alert_type, tool_name
+):
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "10.0.0.0/8")
+    repository = DummyNetworkRepository(
+        FIXTURE_DIR / "suspicious_connections.json"
+    )
+    mock_llm = make_mock_llm([tool_name])
+    alert = make_alert(
+        alert_type=alert_type,
+        timestamp=datetime(2026, 11, 20, 12, 0, 5, tzinfo=timezone.utc),
+    )
+    alert.source = Source(ip="192.0.2.10")
+
+    with pytest.raises(
+        NetworkToolArgumentError,
+        match=f"Invalid arguments for network tool {tool_name}",
+    ):
+        investigate_network(
+            alert=alert,
+            repository=repository,
+            llm=mock_llm,
+        )

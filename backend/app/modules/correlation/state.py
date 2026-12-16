@@ -59,6 +59,7 @@ class CorrelatorDependencies(BaseModel):
 
     repository: FindingsRepository | None = None
     storage_backend: str | None = None
+    postgres_pool: Any | None = None
     mock_file_path: str | Path | None = None
     reports_dir: str | Path | None = None
     search_config: CorrelationSearchConfig | None = None
@@ -77,6 +78,7 @@ class CorrelatorState(TypedDict):
     """LangGraph workflow state for the ThreatWeave Correlator."""
 
     correlator_input: CorrelatorInput
+    investigation_id: str | None
     correlation_run_id: str
     idempotency_key: str
     idempotent_replay_result: CorrelationResult | None
