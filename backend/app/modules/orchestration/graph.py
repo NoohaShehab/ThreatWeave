@@ -37,6 +37,9 @@ from app.modules.orchestration.routing import (
     plan_followup_tasks,
     plan_initial_tasks,
 )
+from app.modules.agents.network.elastic_repository import (
+    create_elasticsearch_network_repository_factory,
+)
 from app.modules.agents.web.repository import (
     create_elasticsearch_web_events_provider,
 )
@@ -47,9 +50,10 @@ logger = logging.getLogger(__name__)
 
 
 def _default_dependencies() -> OrchestratorDependencies:
-    """Production defaults: real Elasticsearch Web logs only, never dummy data."""
+    """Production defaults: real Elasticsearch Web and Network logs, never dummy data."""
     return OrchestratorDependencies(
-        web_events_provider=create_elasticsearch_web_events_provider()
+        web_events_provider=create_elasticsearch_web_events_provider(),
+        network_repository_factory=create_elasticsearch_network_repository_factory(),
     )
 
 ProgressCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
@@ -189,6 +193,8 @@ def _resolve_llm_router(
         config = OrchestratorLLMConfig.from_env()
     elif not isinstance(config, OrchestratorLLMConfig):
         config = OrchestratorLLMConfig(
+            primary=getattr(config, "primary", None),
+            fallback=getattr(config, "fallback", None),
             groq_api_key=config.groq_api_key,
             groq_model=config.groq_model,
             gemini_api_key=config.gemini_api_key,

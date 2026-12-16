@@ -292,12 +292,12 @@ export function IncidentsPage() {
                       </p>
                     </td>
                     <td
-                      className="px-4 py-3 text-right"
+                      className="whitespace-nowrap px-4 py-3 text-right"
                       onClick={(event) => event.stopPropagation()}
                     >
                       <Link
                         to={`/incidents/${encodeURIComponent(incident.incident_id)}`}
-                        className="soc-button soc-button-ghost px-3 py-1 text-xs"
+                        className="soc-button soc-button-ghost whitespace-nowrap px-3 py-1 text-xs"
                       >
                         Open Details
                       </Link>

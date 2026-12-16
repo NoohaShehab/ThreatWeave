@@ -8,6 +8,7 @@ from typing import Any
 from dotenv import load_dotenv
 from langchain_core.language_models import BaseChatModel
 from langchain_litellm import ChatLiteLLMRouter
+import litellm
 from litellm import Router
 
 from app.core.llm_config import AgentLLMConfig, AgentLLMEndpoint
@@ -69,6 +70,7 @@ def build_web_llm() -> BaseChatModel:
         )
         fallbacks = [{"web-primary": ["web-fallback"]}]
 
+    litellm.drop_params = True
     router = Router(
         model_list=model_list,
         fallbacks=fallbacks,

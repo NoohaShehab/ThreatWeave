@@ -283,3 +283,68 @@ def test_result_count_safety_limit_rejects_oversized_total_without_hits():
         repository.search_source_connections(
             SOURCE_IP, START_TIME, END_TIME
         )
+
+
+def test_default_dependencies_wires_elasticsearch_network_repository_and_closes():
+    import asyncio
+    from unittest.mock import MagicMock
+
+    from app.modules.agents.network.elastic_repository import (
+        create_elasticsearch_network_repository_factory,
+    )
+    from app.modules.orchestration.adapters import NetworkAgentAdapter
+    from app.modules.orchestration.graph import _default_dependencies
+    from app.modules.orchestration.models import AgentTask, OrchestratorDependencies
+    from app.schemas.alerts import AlertSchema, Source, Target
+    from app.schemas.investigations import InvestigationResultSchema
+
+    deps = _default_dependencies()
+    assert deps.network_repository_factory is not None
+
+    def _bad_client():
+        raise ElasticsearchClientError("ES_URL is missing")
+
+    failing_factory = create_elasticsearch_network_repository_factory(
+        client_factory=_bad_client
+    )
+    alert = AlertSchema(
+        alert_id="ALT-NET-ES-1",
+        rule_id="N-03",
+        rule_type="custom",
+        alert_type="n_03_webserver",
+        severity="high",
+        timestamp=START_TIME,
+        source=Source(ip=SOURCE_IP),
+        target=Target(ip=DESTINATION_IP, asset="web-server"),
+    )
+    with pytest.raises(NetworkRepositoryError, match="ES_URL is missing"):
+        failing_factory(alert)
+
+    mock_client = MagicMock()
+    owned_factory = create_elasticsearch_network_repository_factory(
+        client_factory=lambda: mock_client
+    )
+    adapter = NetworkAgentAdapter()
+    task = AgentTask(
+        agent_key="network",
+        alert=alert,
+        round_number=0,
+        reason="Test ES network repository wiring",
+        dedup_key="network|n_03_webserver",
+    )
+    adapter_deps = OrchestratorDependencies(
+        network_repository_factory=owned_factory,
+        network_runner=lambda a, _repo: InvestigationResultSchema(
+            result_id="RES-NET-1",
+            alert_id=a.alert_id,
+            agent_id="network_agent",
+            status="completed",
+            confidence=0.8,
+            findings=["Zeek connections reviewed."],
+            evidence=[{"event_id": "EV-NET-1"}],
+        ),
+    )
+    result, outcome = asyncio.run(adapter.run(task, adapter_deps))
+    assert result is not None
+    assert outcome.execution_status == "COMPLETED"
+    mock_client.close.assert_called_once()

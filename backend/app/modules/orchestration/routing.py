@@ -183,7 +183,7 @@ async def plan_initial_tasks(
     deps: OrchestratorDependencies,
     llm_router: OrchestratorLLMRouter | None,
 ) -> InitialPlanResult:
-    """Select Round 0 agent tasks strictly via Groq -> Gemini LLM triage."""
+    """Select Round 0 agent tasks strictly via configured Orchestrator LLM triage."""
     if llm_router is None:
         return InitialPlanResult(
             retry_required=True,
@@ -233,13 +233,15 @@ async def plan_initial_tasks(
         schema_cls=RoutingPlanDraft,
     )
 
-    if draft is None or source not in {"groq", "gemini"}:
+    if draft is None or not source:
+        tried = ", ".join(dict.fromkeys(ev.provider for ev in events if ev.provider))
+        providers_label = f" ({tried})" if tried else ""
         return InitialPlanResult(
             tasks=[],
             llm_events=events,
             retry_required=True,
             stop_reason=(
-                "All Orchestrator LLM providers (groq, gemini) failed during initial alert triage."
+                f"All Orchestrator LLM providers{providers_label} failed during initial alert triage."
             ),
         )
 
@@ -877,9 +879,11 @@ async def plan_followup_tasks(
         schema_cls=FollowUpPlanDraft,
     )
 
-    if draft is None or source not in {"groq", "gemini"}:
+    if draft is None or not source:
+        tried = ", ".join(dict.fromkeys(ev.provider for ev in llm_events if ev.provider))
+        providers_label = f" ({tried})" if tried else ""
         stop_msg = (
-            "All Orchestrator LLM providers (groq, gemini) failed during follow-up review."
+            f"All Orchestrator LLM providers{providers_label} failed during follow-up review."
         )
         return FollowUpPlanResult(
             tasks=[],

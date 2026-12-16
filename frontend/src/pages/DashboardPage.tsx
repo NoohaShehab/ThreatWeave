@@ -257,11 +257,11 @@ export function DashboardPage() {
                             </span>
                           )}
                         </td>
-                        <td className="px-4 py-2.5 text-right">
-                          <div className="flex justify-end gap-2">
+                        <td className="whitespace-nowrap px-4 py-2.5 text-right">
+                          <div className="flex shrink-0 justify-end gap-2">
                             <button
                               type="button"
-                              className="soc-button soc-button-ghost px-2.5 py-1 text-xs"
+                              className="soc-button soc-button-ghost whitespace-nowrap px-2.5 py-1 text-xs"
                               onClick={() =>
                                 setExpandedAlertId(
                                   isExpanded ? null : row.alert_id,
@@ -273,7 +273,7 @@ export function DashboardPage() {
                             {row.investigation_id ? (
                               <Link
                                 to={`/investigations/${row.investigation_id}`}
-                                className="soc-button soc-button-ghost px-3 py-1 text-xs"
+                                className="soc-button soc-button-ghost whitespace-nowrap px-3 py-1 text-xs"
                                 title={
                                   terminal.has(row.status ?? "")
                                     ? "Open the finished investigation report"

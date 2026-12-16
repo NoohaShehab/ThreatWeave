@@ -8,7 +8,6 @@ import re
 from datetime import datetime, timezone
 from typing import Any
 
-from app.core.config import get_settings
 from app.infrastructure.elasticsearch.client import (
     ElasticsearchClient,
     ElasticsearchClientError,
@@ -227,7 +226,7 @@ class ElasticsearchAlertsRepository:
         indices: str | list[str] | None = None,
     ) -> None:
         self._client = client or ElasticsearchClient()
-        configured = indices or get_settings().es_alerts_indices or DEFAULT_ALERTS_INDEX
+        configured = indices or os.getenv("ES_ALERTS_INDICES") or DEFAULT_ALERTS_INDEX
         if isinstance(configured, str):
             self.indices = [idx.strip() for idx in configured.split(",") if idx.strip()]
         else:
@@ -423,18 +422,8 @@ class ElasticsearchAlertsRepository:
         return items, total
 
 
-def get_es_alerts_repository() -> ElasticsearchAlertsRepository | None:
-    """Return an ElasticsearchAlertsRepository only when explicitly enabled."""
-
-    backend = get_settings().alerts_backend.strip().lower()
-    if backend == "elasticsearch":
-        return ElasticsearchAlertsRepository()
-    return None
-
-
 __all__ = [
     "DEFAULT_ALERTS_INDEX",
     "ElasticsearchAlertsRepository",
-    "get_es_alerts_repository",
     "normalize_alert_hit",
 ]

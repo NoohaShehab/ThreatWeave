@@ -13,6 +13,7 @@ import time
 from typing import Any, Callable
 
 from app.modules.agents.network.agent import investigate_network
+from app.modules.agents.network.elastic_repository import ElasticNetworkRepository
 from app.modules.agents.network.exceptions import (
     NetworkInvestigationError,
     NetworkLLMError,
@@ -592,6 +593,12 @@ class NetworkAgentAdapter:
             )
         except Exception as exc:  # noqa: BLE001
             return _outcome_from_exception(task, exc, started_at=started_at)
+        finally:
+            if isinstance(repository, ElasticNetworkRepository):
+                try:
+                    repository.close()
+                except Exception:  # noqa: BLE001 - cleanup must not mask result
+                    pass
 
         return _outcome_from_result(task, result, started_at=started_at)
 
