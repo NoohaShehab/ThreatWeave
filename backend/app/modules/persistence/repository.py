@@ -207,11 +207,25 @@ class PersistenceRepository:
                     "UPDATE alerts SET duplicate_count = duplicate_count + 1, "
                     "last_seen_at = $2::timestamptz "
                     "WHERE alert_id = ("
-                    "  SELECT alert_id FROM investigations WHERE investigation_id = $1"
+                    "  SELECT alert_id FROM investigations "
+                    "  WHERE investigation_id = $1 "
+                    "    AND alert_id <> $3::text "
+                    "    AND NOT ($3::text = ANY(linked_alert_ids)) "
+                    "  FOR UPDATE"
                     ") RETURNING duplicate_count",
                     investigation_id,
                     now,
+                    alert_id,
                 )
+                if count is None:
+                    existing_count = await connection.fetchval(
+                        "SELECT a.duplicate_count "
+                        "FROM investigations i "
+                        "JOIN alerts a ON a.alert_id = i.alert_id "
+                        "WHERE i.investigation_id = $1",
+                        investigation_id,
+                    )
+                    return int(existing_count) if existing_count is not None else None
                 await connection.execute(
                     "UPDATE investigations SET "
                     "linked_alert_ids = CASE "
@@ -224,7 +238,7 @@ class PersistenceRepository:
                     alert_id,
                     now,
                 )
-        return int(count) if count is not None else None
+        return int(count)
 
     async def update_investigation_status(
         self,

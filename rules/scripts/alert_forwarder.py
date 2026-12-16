@@ -53,7 +53,13 @@ def load_or_init_state(client: SiemClient, state_file: str) -> dict:
     hits = res.get("hits", {}).get("hits", []) if st == 200 else []
     last_ts = hits[0]["_source"]["@timestamp"] if hits else datetime.now(timezone.utc).isoformat()
     seen_ids = [hits[0]["_id"]] if hits else []
-    state = {"last_ts": last_ts, "seen_ids": seen_ids, "total_sent": 0, "total_quarantined": 0}
+    state = {
+        "last_ts": last_ts,
+        "last_ts_ids": list(seen_ids),
+        "seen_ids": seen_ids,
+        "total_sent": 0,
+        "total_quarantined": 0,
+    }
     save_state(state_file, state)
     print(f"[INIT] Checkpoint initialized at {last_ts} (new alerts only from now on)", flush=True)
     return state
@@ -62,7 +68,7 @@ def load_or_init_state(client: SiemClient, state_file: str) -> dict:
 def save_state(state_file: str, state: dict) -> None:
     os.makedirs(os.path.dirname(state_file), exist_ok=True)
     state["updated_utc"] = datetime.now(timezone.utc).isoformat()
-    state["seen_ids"] = state.get("seen_ids", [])[-200:]
+    state["seen_ids"] = state.get("seen_ids", [])[-500:]
     with open(state_file, "w", encoding="utf-8") as f:
         json.dump(state, f, indent=2)
 
@@ -160,7 +166,10 @@ def post_alert(url: str, payload: dict, retries: int = 3) -> tuple[bool, str]:
             url,
             data=body,
             method="POST",
-            headers={"Content-Type": "application/json"},
+            headers={
+                "Content-Type": "application/json",
+                "X-Idempotency-Key": str(payload.get("alert_id") or ""),
+            },
         )
         try:
             with urllib.request.urlopen(req, timeout=10) as resp:
@@ -178,6 +187,17 @@ def post_alert(url: str, payload: dict, retries: int = 3) -> tuple[bool, str]:
         if attempt < retries:
             time.sleep(attempt * 2)
     return False, msg
+
+
+def _advance_checkpoint(state: dict, kid: str, ts: str) -> None:
+    state.setdefault("seen_ids", []).append(kid)
+    if ts != state.get("last_ts"):
+        state["last_ts"] = ts
+        state["last_ts_ids"] = [kid]
+    else:
+        ts_ids = state.setdefault("last_ts_ids", [])
+        if kid not in ts_ids:
+            ts_ids.append(kid)
 
 
 def poll_once(
@@ -199,7 +219,7 @@ def poll_once(
         print(f"[ERR] ES search failed ({st}): {res}", flush=True)
         return state
 
-    seen_set = set(state.get("seen_ids", []))
+    seen_set = set(state.get("seen_ids", [])) | set(state.get("last_ts_ids", []))
     hits = res.get("hits", {}).get("hits", [])
     for h in hits:
         kid = h["_id"]
@@ -213,8 +233,7 @@ def poll_once(
             with open(quarantine_file, "a", encoding="utf-8") as qf:
                 qf.write(json.dumps({"kibana_alert_id": kid, "reason": str(me)}) + "\n")
             seen_set.add(kid)
-            state["seen_ids"].append(kid)
-            state["last_ts"] = ts
+            _advance_checkpoint(state, kid, ts)
             state["total_quarantined"] = state.get("total_quarantined", 0) + 1
             save_state(state_file, state)
             print(f"[QUAR] {kid} -> {me}", flush=True)
@@ -244,8 +263,7 @@ def poll_once(
                 + "\n"
             )
         seen_set.add(kid)
-        state["seen_ids"].append(kid)
-        state["last_ts"] = ts
+        _advance_checkpoint(state, kid, ts)
         state["total_sent"] = state.get("total_sent", 0) + 1
         save_state(state_file, state)
         print(f"[SENT] {norm_payload['alert_id']} ({norm_payload['alert_type']}) -> {detail}", flush=True)
