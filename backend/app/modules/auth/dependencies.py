@@ -74,3 +74,23 @@ async def require_admin(
             detail="Administrator access required",
         )
     return user
+
+
+INCIDENT_STATUS_UPDATE_ROLES = frozenset({"admin", "soc_analyst"})
+INCIDENT_STATUS_UPDATE_PERMISSION = "incidents:update"
+
+
+async def require_incident_status_updater(
+    user: UserView = Depends(get_current_user),
+) -> UserView:
+    """Require an active user authorized to update incident status."""
+
+    if (
+        user.role not in INCIDENT_STATUS_UPDATE_ROLES
+        or INCIDENT_STATUS_UPDATE_PERMISSION not in user.permissions
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Permission required to update incident status",
+        )
+    return user

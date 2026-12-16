@@ -32,7 +32,7 @@ class CorrelatorLLMProviderEvent(BaseModel):
 
     stage: Literal["investigate", "correlate"]
     round_number: int = Field(default=0, ge=0)
-    provider: Literal["groq", "gemini", "packet"]
+    provider: str
     outcome: Literal["succeeded", "failed", "skipped"]
     error_category: str | None = None
     error_message: str | None = None

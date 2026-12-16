@@ -152,6 +152,41 @@ def _resolve_report_status(report: dict[str, Any]) -> InvestigationStatus:
     return "completed"
 
 
+async def _publish_incident_events(
+    redis: Redis,
+    *,
+    investigation_id: str,
+    alert_id: str,
+    correlation: Any,
+) -> None:
+    """Publish incident_created / incident_updated SSE events after correlation."""
+
+    if not isinstance(correlation, dict):
+        return
+    incidents_by_id = {
+        item["incident_id"]: item
+        for item in (correlation.get("incidents") or [])
+        if isinstance(item, dict) and item.get("incident_id")
+    }
+    for event_name, key in (
+        ("incident_created", "created_incident_ids"),
+        ("incident_updated", "updated_incident_ids"),
+    ):
+        for inc_id in correlation.get(key) or []:
+            inc = incidents_by_id.get(inc_id, {})
+            await publish_event(
+                redis,
+                event_name,
+                {
+                    "incident_id": inc_id,
+                    "investigation_id": investigation_id,
+                    "alert_id": alert_id,
+                    "title": inc.get("title"),
+                    "severity": inc.get("severity"),
+                },
+            )
+
+
 async def _persist_status(
     repository: PersistenceRepository | None,
     investigation_id: str,
@@ -578,6 +613,12 @@ async def run_investigation_job(
                 "status": final_status,
                 "report": report,
             },
+        )
+        await _publish_incident_events(
+            redis,
+            investigation_id=investigation_id,
+            alert_id=alert.alert_id,
+            correlation=report.get("correlation"),
         )
         return {
             "investigation_id": investigation_id,

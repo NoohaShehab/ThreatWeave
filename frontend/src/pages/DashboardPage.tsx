@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { ActivityFeed } from "../components/ActivityFeed";
@@ -6,6 +6,10 @@ import { KpiCard } from "../components/KpiCard";
 import { SeverityBadge } from "../components/SeverityBadge";
 import { StatusBadge } from "../components/StatusBadge";
 import { WorkerPool } from "../components/WorkerPool";
+import {
+  AlertsFilterBar,
+  hasActiveAlertFilters,
+} from "../features/alerts/AlertsFilterBar";
 import { useAlertsStore } from "../stores/alerts";
 
 const terminal = new Set(["completed", "partial", "failed"]);
@@ -29,10 +33,14 @@ export function DashboardPage() {
   const page = useAlertsStore((state) => state.page);
   const totalPages = useAlertsStore((state) => state.totalPages);
   const totalItems = useAlertsStore((state) => state.totalItems);
+  const filters = useAlertsStore((state) => state.filters);
   const loading = useAlertsStore((state) => state.loading);
   const error = useAlertsStore((state) => state.error);
   const fetchPage = useAlertsStore((state) => state.fetchPage);
+  const setFilters = useAlertsStore((state) => state.setFilters);
+  const resetFilters = useAlertsStore((state) => state.resetFilters);
   const fetchStats = useAlertsStore((state) => state.fetchStats);
+  const [expandedAlertId, setExpandedAlertId] = useState<string | null>(null);
 
   useEffect(() => {
     void fetchPage(1);
@@ -42,16 +50,33 @@ export function DashboardPage() {
     void fetchStats();
   }, [fetchStats]);
 
+  const alertTypeSuggestions = useMemo(() => {
+    const types = new Set<string>([
+      "ssh_bruteforce",
+      "web_sqli",
+      "port_scan",
+      "privilege_escalation",
+      "ssrf",
+    ]);
+    for (const row of rows) {
+      if (row.alert_type) {
+        types.add(row.alert_type);
+      }
+    }
+    return Array.from(types).sort();
+  }, [rows]);
+
+  const isFiltered = hasActiveAlertFilters(filters);
   const isEmpty = rows.length === 0 && !loading && !error;
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-ink">Alert queue</h1>
+          <h1 className="text-2xl font-semibold text-ink">Alerts</h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Live detection stream with deduplicated alerts and investigation
-            status.
+            Live detection stream with search, filtering, deduplication, and
+            investigation status.
           </p>
         </div>
         <button
@@ -100,22 +125,41 @@ export function DashboardPage() {
         <ActivityFeed />
       </section>
 
+      <AlertsFilterBar
+        filters={filters}
+        alertTypeSuggestions={alertTypeSuggestions}
+        loading={loading}
+        onApply={setFilters}
+        onReset={resetFilters}
+      />
+
       {error && (
         <div
           role="alert"
-          className="soc-card border-sev-critical/40 bg-sev-critical/10 px-4 py-3 text-sm text-sev-critical"
+          className="soc-card flex flex-wrap items-center justify-between gap-3 border-sev-critical/40 bg-sev-critical/10 px-4 py-3 text-sm text-sev-critical"
         >
-          {error}
+          <span>{error}</span>
+          <button
+            type="button"
+            className="soc-button soc-button-ghost px-3 py-1 text-xs"
+            onClick={() => void fetchPage(page)}
+          >
+            Retry
+          </button>
         </div>
       )}
 
       <section className="soc-card overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink">Alerts</h2>
+          <h2 className="text-sm font-semibold text-ink">
+            {isFiltered ? "Filtered alerts" : "Alerts"}
+          </h2>
           <p className="text-xs text-ink-muted">
             {totalItems > 0
               ? `Page ${page} of ${Math.max(totalPages, 1)} · ${totalItems} total`
-              : "No alerts yet"}
+              : isFiltered
+                ? "0 matching alerts"
+                : "No alerts yet"}
           </p>
         </div>
 
@@ -130,86 +174,169 @@ export function DashboardPage() {
           </div>
         ) : isEmpty ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-ink">No alerts yet</p>
-            <p className="mt-1 text-sm text-ink-muted">
-              New detections appear here automatically as soon as they are
-              forwarded to the API.
+            <p className="text-sm font-medium text-ink">
+              {isFiltered ? "No alerts match your filters" : "No alerts yet"}
             </p>
+            <p className="mt-1 text-sm text-ink-muted">
+              {isFiltered
+                ? "Try broadening your severity, alert type, timestamp range, or search keyword."
+                : "New detections appear here automatically as soon as they are available."}
+            </p>
+            {isFiltered && (
+              <button
+                type="button"
+                className="soc-button soc-button-ghost mt-4 px-3 py-1.5 text-xs"
+                onClick={() => void resetFilters()}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[46rem] border-collapse text-left">
+            <table className="w-full min-w-[54rem] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line text-[11px] uppercase tracking-wide text-ink-muted">
+                  <th className="px-4 py-2.5 font-medium">Alert ID</th>
+                  <th className="px-4 py-2.5 font-medium">Timestamp</th>
                   <th className="px-4 py-2.5 font-medium">Severity</th>
-                  <th className="px-4 py-2.5 font-medium">Type</th>
-                  <th className="px-4 py-2.5 font-medium">Source → Target</th>
-                  <th className="px-4 py-2.5 font-medium">Seen</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Report</th>
+                  <th className="px-4 py-2.5 font-medium">Alert Type</th>
+                  <th className="px-4 py-2.5 font-medium">Source IP</th>
+                  <th className="px-4 py-2.5 font-medium">Target Asset / IP</th>
+                  <th className="px-4 py-2.5 font-medium">Investigation</th>
+                  <th className="px-4 py-2.5 text-right font-medium">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((row) => (
-                  <tr
-                    key={row.alert_id}
-                    className="border-b border-line/60 last:border-0 hover:bg-surface-raised/40"
-                  >
-                    <td className="px-4 py-2.5">
-                      <SeverityBadge severity={row.severity} />
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="text-sm text-ink">
-                          {row.alert_type}
-                        </span>
-                        {row.duplicate_count > 1 && (
-                          <span
-                            className="rounded-full border border-line-strong bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-ink-muted"
-                            title={`${row.duplicate_count} alerts collapsed into one investigation`}
-                          >
-                            ×{row.duplicate_count}
-                          </span>
-                        )}
-                      </div>
-                      <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
-                        {row.alert_id}
-                      </p>
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <span className="font-mono text-xs text-ink">
-                        {row.source_ip}
-                      </span>
-                      <span className="mx-1.5 text-ink-muted">→</span>
-                      <span className="font-mono text-xs text-ink">
-                        {row.target ?? "unknown"}
-                      </span>
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2.5 text-xs text-ink-muted">
-                      {formatTimestamp(row.event_timestamp)}
-                    </td>
-                    <td className="px-4 py-2.5">
-                      <StatusBadge status={row.status} />
-                    </td>
-                    <td className="px-4 py-2.5 text-right">
-                      {row.investigation_id ? (
-                        <Link
-                          to={`/investigations/${row.investigation_id}`}
-                          className="soc-button soc-button-ghost px-3 py-1 text-xs"
-                          title={
-                            terminal.has(row.status ?? "")
-                              ? "Open the finished investigation report"
-                              : "The report is still pending; open for live status"
-                          }
-                        >
-                          Open report
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-ink-muted">—</span>
+                {rows.map((row) => {
+                  const isExpanded = expandedAlertId === row.alert_id;
+                  return (
+                    <Fragment key={row.alert_id}>
+                      <tr className="border-b border-line/60 last:border-0 hover:bg-surface-raised/40">
+                        <td className="px-4 py-2.5 font-mono text-xs text-ink">
+                          {row.alert_id}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-2.5 text-xs text-ink-muted">
+                          {formatTimestamp(row.event_timestamp)}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <SeverityBadge severity={row.severity} />
+                        </td>
+                        <td className="px-4 py-2.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-sm text-ink">
+                              {row.alert_type}
+                            </span>
+                            {row.duplicate_count > 1 && (
+                              <span
+                                className="rounded-full border border-line-strong bg-surface-raised px-2 py-0.5 text-[11px] font-semibold text-ink-muted"
+                                title={`${row.duplicate_count} alerts collapsed into one investigation`}
+                              >
+                                ×{row.duplicate_count}
+                              </span>
+                            )}
+                          </div>
+                          {row.rule_title && (
+                            <p className="mt-0.5 text-[11px] text-ink-muted">
+                              {row.rule_title}
+                            </p>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-ink">
+                          {row.source_ip}
+                        </td>
+                        <td className="px-4 py-2.5 font-mono text-xs text-ink">
+                          {row.target ?? "unknown"}
+                        </td>
+                        <td className="px-4 py-2.5">
+                          {row.status ? (
+                            <StatusBadge status={row.status} />
+                          ) : (
+                            <span className="text-xs text-ink-muted">
+                              Not queued
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-4 py-2.5 text-right">
+                          <div className="flex justify-end gap-2">
+                            <button
+                              type="button"
+                              className="soc-button soc-button-ghost px-2.5 py-1 text-xs"
+                              onClick={() =>
+                                setExpandedAlertId(
+                                  isExpanded ? null : row.alert_id,
+                                )
+                              }
+                            >
+                              {isExpanded ? "Hide" : "Inspect"}
+                            </button>
+                            {row.investigation_id ? (
+                              <Link
+                                to={`/investigations/${row.investigation_id}`}
+                                className="soc-button soc-button-ghost px-3 py-1 text-xs"
+                                title={
+                                  terminal.has(row.status ?? "")
+                                    ? "Open the finished investigation report"
+                                    : "The report is still pending; open for live status"
+                                }
+                              >
+                                Open report
+                              </Link>
+                            ) : null}
+                          </div>
+                        </td>
+                      </tr>
+                      {isExpanded && (
+                        <tr className="border-b border-line/60 bg-surface/60">
+                          <td colSpan={8} className="px-4 py-3 text-xs">
+                            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                              <div>
+                                <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+                                  Rule ID
+                                </p>
+                                <p className="mt-0.5 font-mono text-ink">
+                                  {row.rule_id ?? "—"}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+                                  Target Asset
+                                </p>
+                                <p className="mt-0.5 font-mono text-ink">
+                                  {row.target_asset ?? "—"}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+                                  Target IP
+                                </p>
+                                <p className="mt-0.5 font-mono text-ink">
+                                  {row.target_ip ?? "—"}
+                                </p>
+                              </div>
+                              <div>
+                                <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+                                  Confidence
+                                </p>
+                                <p className="mt-0.5 font-mono text-ink">
+                                  {row.confidence !== null &&
+                                  row.confidence !== undefined
+                                    ? `${Math.round(row.confidence * 100)}%`
+                                    : "—"}
+                                </p>
+                              </div>
+                            </div>
+                            {row.description && (
+                              <p className="mt-2 text-ink-muted">
+                                {row.description}
+                              </p>
+                            )}
+                          </td>
+                        </tr>
                       )}
-                    </td>
-                  </tr>
-                ))}
+                    </Fragment>
+                  );
+                })}
               </tbody>
             </table>
           </div>

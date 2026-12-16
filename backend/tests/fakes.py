@@ -11,6 +11,7 @@ from app.modules.users.repository import UserRow
 from app.schemas.alerts import AlertSchema, Source, Target
 from app.schemas.auth import UserView
 from app.schemas.dashboard import AlertRow, AlertTotals, ReportPayload
+from app.schemas.incidents import IncidentDetail, IncidentSummary
 from app.schemas.queue import InvestigationRecord
 
 
@@ -175,6 +176,7 @@ class FakePersistenceRepository:
         alerts: list[AlertRow] | None = None,
         totals: AlertTotals | None = None,
         investigations: list[InvestigationRecord] | None = None,
+        incidents: list[IncidentDetail] | None = None,
         report: ReportPayload | None = None,
         status: str = "completed",
         duplicate_count: int = 2,
@@ -188,6 +190,9 @@ class FakePersistenceRepository:
             failed=0,
         )
         self.investigations = investigations or []
+        self.incidents: dict[str, IncidentDetail] = {
+            inc.incident_id: inc for inc in (incidents or [])
+        }
         self.report = report
         self.status = status
         self.duplicate_count = duplicate_count
@@ -222,10 +227,150 @@ class FakePersistenceRepository:
             "finish_investigation", investigation_id, status, report, **kwargs
         )
 
-    async def list_alerts(self, page: int, page_size: int):
+    async def list_alerts(
+        self,
+        page: int,
+        page_size: int,
+        *,
+        severity: str | None = None,
+        alert_type: str | None = None,
+        start_time: datetime | None = None,
+        end_time: datetime | None = None,
+        search: str | None = None,
+    ):
         self._record("list_alerts", page, page_size)
+        filtered = list(self.alerts)
+        if severity and severity.lower() != "all":
+            filtered = [
+                row
+                for row in filtered
+                if row.severity.lower() == severity.lower()
+            ]
+        if alert_type:
+            needle = alert_type.lower()
+            filtered = [
+                row for row in filtered if needle in row.alert_type.lower()
+            ]
+        if start_time is not None:
+            filtered = [
+                row for row in filtered if row.event_timestamp >= start_time
+            ]
+        if end_time is not None:
+            filtered = [
+                row for row in filtered if row.event_timestamp <= end_time
+            ]
+        if search:
+            q = search.lower()
+            filtered = [
+                row
+                for row in filtered
+                if q in row.alert_id.lower()
+                or q in row.alert_type.lower()
+                or q in row.source_ip.lower()
+                or q in (row.target or "").lower()
+            ]
         start = (page - 1) * page_size
-        return self.alerts[start : start + page_size], len(self.alerts)
+        return filtered[start : start + page_size], len(filtered)
+
+    async def get_alert_enrichments(self, alert_ids: list[str]):
+        self._record("get_alert_enrichments", alert_ids)
+        wanted = set(alert_ids)
+        return {
+            row.alert_id: {
+                "duplicate_count": row.duplicate_count,
+                "investigation_id": row.investigation_id,
+                "status": row.status,
+                "confidence": row.confidence,
+            }
+            for row in self.alerts
+            if row.alert_id in wanted
+        }
+
+    async def list_incidents(
+        self,
+        page: int,
+        page_size: int,
+        *,
+        status: str | None = None,
+        severity: str | None = None,
+        search: str | None = None,
+    ):
+        self._record("list_incidents", page, page_size)
+        records = list(self.incidents.values())
+        if status and status.lower() != "all":
+            records = [
+                inc for inc in records if inc.status.upper() == status.upper()
+            ]
+        if severity and severity.lower() != "all":
+            records = [
+                inc
+                for inc in records
+                if inc.severity.upper() == severity.upper()
+            ]
+        if search:
+            q = search.lower()
+            records = [
+                inc
+                for inc in records
+                if q in inc.incident_id.lower()
+                or q in inc.title.lower()
+                or q in inc.summary.lower()
+                or any(q in aid.lower() for aid in inc.alert_ids)
+            ]
+        records.sort(key=lambda inc: (inc.updated_at, inc.incident_id), reverse=True)
+        start = (page - 1) * page_size
+        summaries = [
+            IncidentSummary.model_validate(inc.model_dump())
+            for inc in records[start : start + page_size]
+        ]
+        return summaries, len(records)
+
+    async def get_incident(self, incident_id: str):
+        self._record("get_incident", incident_id)
+        return self.incidents.get(incident_id)
+
+    async def update_incident_status(
+        self,
+        incident_id: str,
+        new_status: str,
+        *,
+        actor_username: str,
+        reason: str | None = None,
+    ):
+        self._record(
+            "update_incident_status",
+            incident_id,
+            new_status,
+            actor_username=actor_username,
+            reason=reason,
+        )
+        existing = self.incidents.get(incident_id)
+        if existing is None:
+            return None
+        now = datetime.now(timezone.utc)
+        audit = [
+            *existing.audit_history,
+            {
+                "timestamp": now.isoformat(),
+                "action": "CLOSED" if new_status == "CLOSED" else "UPDATED",
+                "reason": reason
+                or f"Status changed from {existing.status} to {new_status} by {actor_username}.",
+                "details": {
+                    "previous_status": existing.status,
+                    "new_status": new_status,
+                    "updated_by": actor_username,
+                },
+            },
+        ]
+        updated = existing.model_copy(
+            update={
+                "status": new_status,
+                "updated_at": now,
+                "audit_history": audit,
+            }
+        )
+        self.incidents[incident_id] = updated
+        return updated
 
     async def alert_totals(self):
         self._record("alert_totals")

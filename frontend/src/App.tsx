@@ -5,6 +5,8 @@ import { Layout } from "./components/Layout";
 import { AdminRoute, ProtectedRoute } from "./components/ProtectedRoute";
 import { Toasts } from "./components/Toasts";
 import { DashboardPage } from "./pages/DashboardPage";
+import { IncidentDetailsPage } from "./pages/IncidentDetailsPage";
+import { IncidentsPage } from "./pages/IncidentsPage";
 import { InvestigationsPage } from "./pages/InvestigationsPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ReportPage } from "./pages/ReportPage";
@@ -12,11 +14,13 @@ import { TeamPage } from "./pages/TeamPage";
 import { connectEventStream, type SseConnection } from "./services/sse";
 import { useAlertsStore } from "./stores/alerts";
 import { useAuthStore } from "./stores/auth";
+import { useIncidentsStore } from "./stores/incidents";
 import type { SseEvent } from "./types/api";
 
 function useEventStream(): void {
   const token = useAuthStore((state) => state.token);
   const applyEvent = useAlertsStore((state) => state.applyEvent);
+  const applyIncidentEvent = useIncidentsStore((state) => state.applyEvent);
   const fetchPage = useAlertsStore((state) => state.fetchPage);
   const fetchStats = useAlertsStore((state) => state.fetchStats);
   const setStreamStatus = useAlertsStore((state) => state.setStreamStatus);
@@ -31,6 +35,7 @@ function useEventStream(): void {
       getToken: () => useAuthStore.getState().token,
       onEvent: (event: SseEvent) => {
         applyEvent(event);
+        applyIncidentEvent(event);
       },
       onStatus: setStreamStatus,
       onReconnect: () => {
@@ -39,7 +44,7 @@ function useEventStream(): void {
       },
     });
     return () => connection?.stop();
-  }, [token, applyEvent, fetchPage, fetchStats, setStreamStatus]);
+  }, [token, applyEvent, applyIncidentEvent, fetchPage, fetchStats, setStreamStatus]);
 }
 
 export default function App() {
@@ -73,6 +78,11 @@ export default function App() {
           <Route path="/alerts" element={<DashboardPage />} />
           <Route path="/investigations" element={<InvestigationsPage />} />
           <Route path="/investigations/:id" element={<ReportPage />} />
+          <Route path="/incidents" element={<IncidentsPage />} />
+          <Route
+            path="/incidents/:incidentId"
+            element={<IncidentDetailsPage />}
+          />
           <Route
             path="/team"
             element={

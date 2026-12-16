@@ -1381,13 +1381,17 @@ def test_max_followup_rounds_hard_bound_enforced():
 def test_independent_orchestrator_env_configuration(monkeypatch):
     from app.modules.orchestration.llm import _normalize_gemini_model
 
+    # Shared/global keys must be ignored under strict per-agent isolation.
     monkeypatch.setenv("GROQ_API_KEY", "web-only-key")
-    monkeypatch.delenv("GROQ_API_KEY_orchestrator", raising=False)
-    monkeypatch.delenv("orchestrator_LLM_MODEL", raising=False)
-    monkeypatch.setenv("GEMINI_API_KEY", "orch-gemini-key")
-    monkeypatch.setenv("orchestrator_LITELLM_MODEL", "gemini-2.5-flash")
-    monkeypatch.setenv("orchestrator_LLM_TIMEOUT", "22.5")
-    monkeypatch.setenv("orchestrator_LLM_MAX_RETRIES", "2")
+    monkeypatch.setenv("GEMINI_API_KEY", "shared-gemini-key")
+    monkeypatch.delenv("ORCHESTRATOR_LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("ORCHESTRATOR_LLM_MODEL", raising=False)
+    monkeypatch.delenv("ORCHESTRATOR_LLM_API_KEY", raising=False)
+    monkeypatch.setenv("ORCHESTRATOR_FALLBACK_LLM_PROVIDER", "gemini")
+    monkeypatch.setenv("ORCHESTRATOR_FALLBACK_LLM_MODEL", "gemini-2.5-flash")
+    monkeypatch.setenv("ORCHESTRATOR_FALLBACK_LLM_API_KEY", "orch-gemini-key")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_TIMEOUT", "22.5")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_MAX_RETRIES", "2")
 
     cfg = OrchestratorLLMConfig.from_env()
     assert cfg.groq_api_key is None
@@ -1400,8 +1404,9 @@ def test_independent_orchestrator_env_configuration(monkeypatch):
     assert cfg.max_retries == 2
     assert _normalize_gemini_model(cfg.gemini_model) == "gemini/gemini-2.5-flash"
 
-    monkeypatch.setenv("GROQ_API_KEY_orchestrator", "orch-groq-key")
-    monkeypatch.setenv("orchestrator_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_API_KEY", "orch-groq-key")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_MODEL", "openai/gpt-oss-20b")
     cfg_both = OrchestratorLLMConfig.from_env()
     assert cfg_both.groq_api_key == "orch-groq-key"
     assert cfg_both.groq_model == "openai/gpt-oss-20b"
@@ -3614,10 +3619,12 @@ def test_run_orchestrator_public_import_and_default_dependency_path_without_call
 
     assert public_run is run_orchestrator
 
-    monkeypatch.setenv("GROQ_API_KEY_orchestrator", "test-groq-key")
-    monkeypatch.setenv("orchestrator_LLM_MODEL", "openai/gpt-oss-20b")
-    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("orchestrator_LITELLM_MODEL", raising=False)
+    monkeypatch.setenv("ORCHESTRATOR_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_API_KEY", "test-groq-key")
+    monkeypatch.setenv("ORCHESTRATOR_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.delenv("ORCHESTRATOR_FALLBACK_LLM_PROVIDER", raising=False)
+    monkeypatch.delenv("ORCHESTRATOR_FALLBACK_LLM_API_KEY", raising=False)
+    monkeypatch.delenv("ORCHESTRATOR_FALLBACK_LLM_MODEL", raising=False)
 
     fake_groq = _triage_client(["web"], reasoning="Web SQLi triage.")
     fake_web_llm = MagicMock()

@@ -169,21 +169,71 @@ def _heuristic_containment_plan(
     )
 
 
+def _build_endpoint_llm(
+    endpoint: Any,
+    *,
+    temperature: float,
+    timeout: float,
+    max_retries: int,
+) -> Any:
+    prov = endpoint.normalized_provider()
+    if prov == "groq" and not endpoint.api_base:
+        from langchain_groq import ChatGroq
+
+        return ChatGroq(
+            model=endpoint.model,
+            api_key=endpoint.api_key,
+            temperature=temperature,
+            timeout=timeout,
+            max_retries=max_retries,
+        )
+
+    from langchain_litellm import ChatLiteLLM
+
+    kwargs: dict[str, Any] = {
+        "model": endpoint.litellm_model(),
+        "api_key": endpoint.api_key,
+        "temperature": temperature,
+        "request_timeout": timeout,
+        "max_retries": max_retries,
+    }
+    if endpoint.api_base:
+        kwargs["api_base"] = endpoint.api_base
+    return ChatLiteLLM(**kwargs)
+
+
 def _build_default_llm() -> Any | None:
-    """Build a chat model if Groq or Gemini credentials are configured."""
+    """Build a chat model strictly from RESPONSE_LLM_* and RESPONSE_FALLBACK_LLM_* env vars."""
 
-    groq_key = os.getenv("GROQ_API_KEY", "").strip()
-    if groq_key:
-        try:
-            from langchain_groq import ChatGroq
+    try:
+        from app.core.llm_config import AgentLLMConfig
 
-            return ChatGroq(
-                model=os.getenv("RESPONSE_LLM_MODEL", "llama-3.3-70b-versatile"),
-                api_key=groq_key,
-                temperature=0,
+        cfg = AgentLLMConfig.from_env(
+            "RESPONSE",
+            default_temperature=0.0,
+            default_timeout=30.0,
+            default_max_retries=1,
+            require_primary=False,
+        )
+        if cfg.primary is None:
+            return None
+        primary = _build_endpoint_llm(
+            cfg.primary,
+            temperature=cfg.temperature,
+            timeout=cfg.timeout_seconds,
+            max_retries=cfg.max_retries,
+        )
+        if cfg.fallback is not None:
+            fallback = _build_endpoint_llm(
+                cfg.fallback,
+                temperature=cfg.temperature,
+                timeout=cfg.timeout_seconds,
+                max_retries=cfg.max_retries,
             )
-        except Exception:  # noqa: BLE001
-            logger.debug("Unable to initialize ChatGroq for Response Agent", exc_info=True)
+            return primary.with_fallbacks([fallback])
+        return primary
+    except Exception:  # noqa: BLE001
+        logger.debug("Unable to initialize LLM for Response Agent", exc_info=True)
     return None
 
 

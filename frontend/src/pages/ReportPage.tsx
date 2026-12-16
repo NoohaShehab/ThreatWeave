@@ -343,21 +343,40 @@ export function ReportPage() {
         </div>
         <button
           type="button"
-          className="soc-button soc-button-ghost"
-          disabled
-          title="PDF export is not available yet"
+          className="soc-button soc-button-ghost no-print"
+          onClick={() => window.print()}
         >
-          Export PDF (not yet available)
+          Export PDF
         </button>
       </div>
 
-      <section className="soc-card border-dashed border-line-strong bg-surface-raised/40 p-5">
-        <p className="text-sm font-semibold text-ink">
-          AI Executive Synthesis — Coming Soon
-        </p>
-        <p className="mt-1 text-sm text-ink-muted">
-          A single narrative summary written for SOC leadership will appear here.
-          The underlying agent results below are already final.
+      <section className="soc-card border-accent/30 bg-surface-raised/40 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-sm font-semibold text-ink">
+            Executive Synthesis
+          </p>
+          <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-[11px] text-ink-muted">
+            {report.findings.length} finding{report.findings.length === 1 ? "" : "s"} ·{" "}
+            {report.evidence.length} evidence item{report.evidence.length === 1 ? "" : "s"}
+          </span>
+        </div>
+        <p className="mt-2 text-sm text-ink">
+          {(() => {
+            const first = summaryResults[0];
+            const details = first && isRecord(first.details) ? first.details : {};
+            const correction = isRecord(details.assessment_correction)
+              ? details.assessment_correction
+              : {};
+            const narrative =
+              pickText(correction.verified_assessment) ??
+              pickText(details.assessment) ??
+              pickText(details.llm_assessment) ??
+              pickText(first?.summary);
+            if (narrative) {
+              return narrative;
+            }
+            return `Investigation ${report.investigation_id} for alert ${report.alert_id} finished with status "${report.status}" (${confidence} confidence), recording ${report.findings.length} finding(s) and ${report.evidence.length} evidence item(s).`;
+          })()}
         </p>
       </section>
 

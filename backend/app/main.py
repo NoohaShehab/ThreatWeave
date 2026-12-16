@@ -10,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api.v1.alerts import router as alerts_router
 from app.api.v1.approvals import router as approvals_router
 from app.api.v1.events import router as events_router
+from app.api.v1.incidents import router as incidents_router
 from app.api.v1.investigations import router as investigations_router
 from app.core.config import get_settings
 from app.core.db import (
@@ -86,6 +87,7 @@ api_v1_router.include_router(auth_router)
 api_v1_router.include_router(users_router)
 api_v1_router.include_router(alerts_router)
 api_v1_router.include_router(investigations_router)
+api_v1_router.include_router(incidents_router)
 api_v1_router.include_router(approvals_router)
 api_v1_router.include_router(events_router)
 app.include_router(api_v1_router)

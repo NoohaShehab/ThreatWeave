@@ -5,11 +5,27 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 Role = Literal["admin", "soc_analyst"]
 AccountStatus = Literal["active", "suspended"]
+
+ROLE_PERMISSIONS: dict[str, list[str]] = {
+    "admin": [
+        "alerts:read",
+        "investigations:read",
+        "incidents:read",
+        "incidents:update",
+        "users:manage",
+    ],
+    "soc_analyst": [
+        "alerts:read",
+        "investigations:read",
+        "incidents:read",
+        "incidents:update",
+    ],
+}
 
 
 class LoginRequest(BaseModel):
@@ -28,6 +44,13 @@ class UserView(BaseModel):
     role: Role
     status: AccountStatus
     created_at: datetime
+    permissions: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _populate_default_permissions(self) -> "UserView":
+        if "permissions" not in self.model_fields_set:
+            self.permissions = list(ROLE_PERMISSIONS.get(self.role, []))
+        return self
 
 
 class LoginResponse(BaseModel):

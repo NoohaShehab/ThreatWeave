@@ -17,10 +17,15 @@ class AlertRow(BaseModel):
     source_ip: str
     target: str | None = None
     event_timestamp: datetime
-    duplicate_count: int = Field(ge=1)
+    duplicate_count: int = Field(default=1, ge=1)
     investigation_id: str | None = None
     status: str | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
+    rule_id: str | None = None
+    rule_title: str | None = None
+    target_ip: str | None = None
+    target_asset: str | None = None
+    description: str | None = None
 
 
 class AlertTotals(BaseModel):
