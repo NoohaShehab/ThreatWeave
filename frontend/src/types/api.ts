@@ -87,12 +87,16 @@ export interface InvestigationsPage {
   total_pages: number;
 }
 
-export interface RecommendedAction {
-  action?: string;
-  description?: string;
-  rationale?: string;
-  [key: string]: unknown;
-}
+export type RecommendedAction =
+  | string
+  | {
+      action?: string;
+      title?: string;
+      description?: string;
+      text?: string;
+      rationale?: string;
+      [key: string]: unknown;
+    };
 
 export interface ReportPayload {
   investigation_id: string;

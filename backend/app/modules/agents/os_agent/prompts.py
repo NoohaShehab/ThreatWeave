@@ -89,6 +89,20 @@ Rules:
 9. Recommendations: investigation-specific and for human approval; no raw
    commands. For gaps, name the data source and time range.
 10. Do not claim a compromise without supporting evidence.
+11. Never output an ellipsis ("...") or placeholder token in findings,
+    missing_evidence, or recommended_actions. Every list entry must be a
+    complete, concrete sentence grounded in the supplied telemetry:
+    - findings: name the exact account, host, timestamp, and action, e.g.
+      "Failed password for invalid user admin from 203.0.113.50 at
+      2026-11-20T10:00:14Z (event OS-BF-002)."
+    - missing_evidence: name the specific log source, host, field, and time
+      range that is absent, e.g. "No auditd execve records for
+      linux-server-01 between 10:00Z and 10:30Z."
+    - recommended_actions: one concrete, human-approved SOC step, e.g.
+      "Review and rotate the SSH credentials for the accounts targeted by
+      the failed logins."
+12. If a field has nothing to report, return an empty list. Never use "...",
+    "\u2026", "N/A", "TODO", or similar placeholders as a list entry.
 """
 
 
