@@ -132,7 +132,7 @@ class HistoricalSearchService:
         window_end = anchor_utc + timedelta(seconds=forward_seconds)
         return window_start, window_end, effective_lookback, clamped
 
-    def execute_search(
+    async def execute_search(
         self,
         *,
         round_number: int,
@@ -180,7 +180,7 @@ class HistoricalSearchService:
 
         query_limit = min(500, effective_limit + len(excluded))
         if entity_filter_only:
-            raw_findings = self.repository.search_previous_findings(
+            raw_findings = await self.repository.search_previous_findings(
                 start_time=window_start,
                 end_time=window_end,
                 entities=norm_entities or None,
@@ -192,7 +192,7 @@ class HistoricalSearchService:
         else:
             # Search across the time window (unfiltered by entity first so indirect links aren't missed,
             # and if entities are specified on an expanded search, merge entity matches with window matches).
-            window_findings = self.repository.search_historical_findings(
+            window_findings = await self.repository.search_historical_findings(
                 start_time=window_start,
                 end_time=window_end,
                 entities=None,
@@ -202,7 +202,7 @@ class HistoricalSearchService:
                 f.finding_id: f for f in window_findings if f.finding_id not in excluded
             }
             if norm_entities:
-                entity_findings = self.repository.search_historical_findings(
+                entity_findings = await self.repository.search_historical_findings(
                     start_time=window_start,
                     end_time=window_end,
                     entities=norm_entities,
@@ -214,21 +214,21 @@ class HistoricalSearchService:
             findings = list(by_id.values())[:effective_limit]
 
         if entity_filter_only and norm_entities:
-            raw_incidents = self.repository.search_incidents(
+            raw_incidents = await self.repository.search_incidents(
                 start_time=window_start,
                 end_time=window_end,
                 entities=norm_entities,
                 limit=effective_limit,
             )
         else:
-            raw_incidents = self.repository.search_incidents(
+            raw_incidents = await self.repository.search_incidents(
                 start_time=window_start,
                 end_time=window_end,
                 entities=None,
                 limit=effective_limit,
             )
             if norm_entities:
-                entity_incidents = self.repository.search_incidents(
+                entity_incidents = await self.repository.search_incidents(
                     start_time=window_start,
                     end_time=window_end,
                     entities=norm_entities,
@@ -240,7 +240,7 @@ class HistoricalSearchService:
                 raw_incidents = list(inc_by_id.values())
 
         # Merged incidents must not be treated as ordinary active candidates.
-        incidents = [inc for inc in raw_incidents if inc.status != "MERGED"][
+        incidents = list(raw_incidents)[
             :effective_limit
         ]
 
@@ -257,7 +257,7 @@ class HistoricalSearchService:
         self.search_history.append(record)
         return findings, incidents, record
 
-    def execute_previous_search(
+    async def execute_previous_search(
         self,
         *,
         anchor_time: datetime,
@@ -267,7 +267,7 @@ class HistoricalSearchService:
         limit: int | None = None,
     ) -> tuple[list[NormalizedFinding], list[IncidentRecord], SearchExecutionRecord | None]:
         """Execute a bounded default-window search using centralized search policies."""
-        return self.execute_search(
+        return await self.execute_search(
             round_number=len(self.search_history),
             anchor_time=anchor_time,
             justification=justification,

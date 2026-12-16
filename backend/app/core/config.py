@@ -36,12 +36,19 @@ class Settings(BaseModel):
     login_max_attempts: int = Field(default=10, ge=1)
     login_window_seconds: int = Field(default=60, ge=1)
     alerts_page_size: int = Field(default=50, ge=1, le=100)
+    app_env: str = "development"
 
     @property
     def durable_enabled(self) -> bool:
         """Return True when a PostgreSQL connection string is configured."""
 
         return bool(self.database_url.strip())
+
+    @property
+    def is_production(self) -> bool:
+        """Return True only for an explicit production environment."""
+
+        return self.app_env.strip().lower() in ("prod", "production")
 
 
 def _env(name: str, default: str = "") -> str:
@@ -73,7 +80,55 @@ def load_settings() -> Settings:
         login_max_attempts=int(os.getenv("LOGIN_MAX_ATTEMPTS", "10")),
         login_window_seconds=int(os.getenv("LOGIN_WINDOW_SECONDS", "60")),
         alerts_page_size=int(os.getenv("ALERTS_PAGE_SIZE", "50")),
+        app_env=(
+            _env("APP_ENV") or _env("ENVIRONMENT") or _env("THREATWEAVE_ENV") or "development"
+        ),
     )
+
+
+def validate_production_settings(settings: Settings | None = None) -> None:
+    """Fail closed when production-required configuration is missing/invalid.
+
+    No-ops outside production. Error messages name variables only; they
+    never include credential values. Elasticsearch configuration is also
+    validated by constructing the shared client (config/TLS only, no
+    connection is opened) and closing it.
+    """
+    resolved = settings or get_settings()
+    if not resolved.is_production:
+        return
+
+    problems: list[str] = []
+    if not resolved.database_url.strip():
+        problems.append("DATABASE_URL is required in production")
+    if _env("CORRELATION_STORAGE") != "postgres":
+        problems.append(
+            "CORRELATION_STORAGE=postgres is required in production "
+            "(mock correlation storage is development/test only)"
+        )
+    es_url = _env("ES_URL")
+    if not es_url.startswith("https://"):
+        problems.append("ES_URL must be configured with https:// in production")
+    if not _env("ES_READONLY_API_KEY"):
+        problems.append("ES_READONLY_API_KEY is required in production")
+    if problems:
+        raise RuntimeError(
+            "Production configuration invalid: " + "; ".join(problems)
+        )
+
+    try:
+        from app.infrastructure.elasticsearch.client import ElasticsearchClient
+
+        client = ElasticsearchClient()
+        try:
+            client.close()
+        except Exception:  # noqa: BLE001 - construction already validated
+            pass
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError(
+            f"Elasticsearch configuration invalid in production: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
 
 
 @lru_cache(maxsize=1)

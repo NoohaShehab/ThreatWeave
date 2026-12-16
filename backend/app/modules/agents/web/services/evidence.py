@@ -306,6 +306,24 @@ def build_evidence(events: list[dict]) -> list[dict[str, Any]]:
             },
         }
 
+        # Preserve Elasticsearch traceability / ECS metadata when present
+        # (absent on flat dummy events, keeping their format unchanged).
+        for trace_key in (
+            "index",
+            "doc_id",
+            "destination_ip",
+            "target_ip",
+            "target_asset",
+            "url_domain",
+            "target_domain",
+            "log_source",
+            "event_dataset",
+            "modsecurity_transaction_id",
+            "zeek_uid",
+        ):
+            if event.get(trace_key) is not None:
+                evidence_item[trace_key] = event.get(trace_key)
+
         evidence.append(_redact_value(evidence_item))
 
     return evidence

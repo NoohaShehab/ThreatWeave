@@ -430,6 +430,7 @@ def _build_derived_alert(
     details["followup_round"] = round_number
     if followup_from:
         details["followup_from_result_id"] = followup_from
+        details["source_result_id"] = followup_from
     if username:
         details["username"] = username
 

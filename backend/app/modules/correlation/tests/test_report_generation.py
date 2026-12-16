@@ -1,5 +1,6 @@
 """Tests for 11-section Markdown incident report generation and failure isolation."""
 from __future__ import annotations
+import asyncio
 
 from pathlib import Path
 
@@ -120,7 +121,7 @@ def test_report_write_failure_preserves_incident_and_marks_partial(tmp_path: Pat
 
     assert corr.status == "PARTIAL"
     assert corr.created_incident_ids == ["INC-0001"]
-    inc = deps.repository.get_incident("INC-0001")
+    inc = asyncio.run(deps.repository.get_incident("INC-0001"))
     assert inc is not None
     assert inc.report.status == "FAILED"
     assert any("Failed to write Markdown report" in w for w in corr.warnings)
@@ -139,14 +140,17 @@ def test_report_metadata_persistence_failure_does_not_lose_report_or_incident(tm
 
     deps = make_correlator_deps(tmp_path, groq_client=ScriptedLLMClient([_llm]))
 
-    def _boom(*_args, **_kwargs):
+    async def _boom(*_args, **_kwargs):
         raise RuntimeError("Simulated DB metadata write error")
 
     monkeypatch.setattr(deps.repository, "update_incident_report_metadata", _boom)
 
     corr = correlate_orchestrator_output(orch, deps, alert=make_alert(alert_id="ALT-META-FAIL"))
 
-    assert corr.status == "COMPLETED"
-    assert corr.incidents[0].report.status == "GENERATED"
+    # Required durable write failed: never clean COMPLETED/GENERATED, but
+    # the generated Markdown file itself remains intact and accessible.
+    assert corr.status == "PARTIAL"
+    assert corr.incidents[0].report.status == "FAILED"
     assert Path(corr.incidents[0].report.path).exists()
+    assert corr.incidents[0].report.content is not None
     assert any("Report metadata persistence failed" in w for w in corr.warnings)

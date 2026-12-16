@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+import inspect
 import logging
 import operator
 from typing import TYPE_CHECKING, Annotated, Any, TypedDict
@@ -26,15 +27,30 @@ from app.modules.orchestration.models import (
     OrchestratorResult,
     OrchestratorStatus,
     StoppedStage,
+    build_superseded_snapshots_for_selection,
+    expected_agent_id_for_outcome,
+    match_results_to_outcomes,
+    result_identity_mismatch,
+    select_authoritative_results_detailed,
 )
 from app.modules.orchestration.routing import (
     plan_followup_tasks,
     plan_initial_tasks,
 )
+from app.modules.agents.web.repository import (
+    create_elasticsearch_web_events_provider,
+)
 from app.schemas.alerts import AlertSchema
 from app.schemas.investigations import InvestigationResultSchema
 
 logger = logging.getLogger(__name__)
+
+
+def _default_dependencies() -> OrchestratorDependencies:
+    """Production defaults: real Elasticsearch Web logs only, never dummy data."""
+    return OrchestratorDependencies(
+        web_events_provider=create_elasticsearch_web_events_provider()
+    )
 
 ProgressCallback = Callable[[str, dict[str, Any]], Awaitable[None]]
 
@@ -44,6 +60,15 @@ _EXTERNAL_STATUS_MAP: dict[OrchestratorStatus, str] = {
     "FAILED": "failed",
     "PENDING_RETRY": "pending_retry",
 }
+
+
+def serialize_orchestrator_result(result: OrchestratorResult) -> dict[str, Any]:
+    """Serialize an OrchestratorResult the way ``run_orchestrator`` does."""
+    payload = result.model_dump(mode="json")
+    payload["status"] = _EXTERNAL_STATUS_MAP[result.status]
+    if result.stop_reason:
+        payload["error"] = result.stop_reason
+    return payload
 
 
 async def _emit_progress(
@@ -64,17 +89,49 @@ async def _emit_progress(
         )
 
 
+def _result_content_key(item: InvestigationResultSchema) -> str:
+    """Canonical content fingerprint used to distinguish same-ID results."""
+    import json
+
+    return json.dumps(item.model_dump(mode="json"), sort_keys=True, default=str)
+
+
 def _merge_results(
     existing: list[InvestigationResultSchema],
     new: list[InvestigationResultSchema],
 ) -> list[InvestigationResultSchema]:
-    seen_ids = {item.result_id for item in existing if item.result_id}
+    """Merge results, deduplicating only identical result payloads.
+
+    Distinct interpretations that happen to carry the same result_id are
+    preserved rather than silently dropped (Web Agent IDs now include the
+    interpretation identity, but older/colliding IDs must not erase data).
+    """
+    seen_keys = (
+        {
+            (item.result_id, _result_content_key(item))
+            for item in existing
+            if item.result_id
+        }
+        if existing
+        else set()
+    )
+    seen_idless = (
+        {_result_content_key(item) for item in existing if not item.result_id}
+        if existing
+        else set()
+    )
     merged = list(existing)
     for item in new:
-        if item.result_id and item.result_id in seen_ids:
-            continue
         if item.result_id:
-            seen_ids.add(item.result_id)
+            key = (item.result_id, _result_content_key(item))
+            if key in seen_keys:
+                continue
+            seen_keys.add(key)
+        else:
+            key = _result_content_key(item)
+            if key in seen_idless:
+                continue
+            seen_idless.add(key)
         merged.append(item)
     return merged
 
@@ -153,7 +210,7 @@ def build_orchestrator_graph(
     on_progress: ProgressCallback | None = None,
 ):
     """Compile the fault-tolerant LangGraph Orchestrator workflow."""
-    deps = dependencies or OrchestratorDependencies()
+    deps = dependencies or _default_dependencies()
     llm_router = _resolve_llm_router(deps)
 
     async def alert_dispatcher(state: OrchestratorState) -> dict[str, Any]:
@@ -324,14 +381,32 @@ def build_orchestrator_graph(
         current_outcomes = [
             outcome for outcome in all_outcomes if outcome.round_number == current_round
         ]
-        current_result_ids = {
-            outcome.result_id
-            for outcome in current_outcomes
-            if outcome.result_id is not None
-        }
-        current_results = [
-            result for result in all_results if result.result_id in current_result_ids
-        ]
+        # Resolve each result to an outcome using composite identity (result
+        # ID + agent + slot + round + follow-up lineage). A bare result_id map
+        # silently overwrites collisions and can seed follow-up routing from
+        # the wrong execution; ambiguous matches are quarantined instead.
+        matched_current, _mapping_diagnostics = match_results_to_outcomes(
+            all_results, current_outcomes
+        )
+        current_results: list[InvestigationResultSchema] = []
+        for result_index, result in enumerate(all_results):
+            matched = matched_current.get(result_index)
+            if matched is None:
+                continue
+            _outcome_index, outcome = matched
+            # A failed/timed-out execution (including identity-mismatched
+            # output rejected by the adapter) must never seed follow-up
+            # routing, even if the payload's own status claims success.
+            if outcome.execution_status != "COMPLETED":
+                continue
+            reason = result_identity_mismatch(
+                result,
+                expected_agent_id=expected_agent_id_for_outcome(outcome),
+                expected_alert_id=state["alert"].alert_id,
+            )
+            if reason is not None:
+                continue
+            current_results.append(result)
 
         try:
             plan = await plan_followup_tasks(
@@ -464,8 +539,38 @@ def _build_orchestrator_result(
     alert: AlertSchema,
     final_state: dict[str, Any],
 ) -> OrchestratorResult:
-    results = list(final_state.get("results", []))
+    all_results = list(final_state.get("results", []))
     outcomes = list(final_state.get("outcomes", []))
+    # Final-result selection: the graph state accumulates every round's
+    # results (full history), but OrchestratorResult.results must expose only
+    # the authoritative result per investigation slot so the Correlator does
+    # not treat superseded rounds as independent new findings. Every round
+    # remains preserved in ``outcomes``/``followup_decisions`` provenance.
+    # Detailed selection preserves result-object identity so duplicate
+    # result_ids across slots/agents never collapse or overwrite each other.
+    selection = select_authoritative_results_detailed(all_results, outcomes)
+    results = selection.authoritative
+    # Evidence retention: selection discards superseded result objects, so
+    # qualifying earlier-round findings/evidence would be lost entirely.
+    # Attach snapshots by the winner's original result index (never by
+    # ambiguous bare result_id) so duplicate result IDs cannot cross-attach
+    # snapshots. Provenance only — superseded results are NOT reintroduced.
+    snapshots_by_winner_index = build_superseded_snapshots_for_selection(
+        all_results, outcomes, selection
+    )
+    if snapshots_by_winner_index:
+        augmented: list[InvestigationResultSchema] = []
+        for winner_index, item in zip(
+            selection.authoritative_indices, results
+        ):
+            snapshots = snapshots_by_winner_index.get(winner_index)
+            if not snapshots:
+                augmented.append(item)
+                continue
+            details = dict(item.details)
+            details["superseded_result_snapshots"] = snapshots
+            augmented.append(item.model_copy(update={"details": details}))
+        results = augmented
     rounds_seen = {outcome.round_number for outcome in outcomes}
     followup_rounds = sum(1 for r in rounds_seen if r >= 1)
     retry_required = bool(final_state.get("retry_required", False))
@@ -499,7 +604,7 @@ async def ainvestigate_alert(
     if not isinstance(alert, AlertSchema):
         raise ValueError("alert must be an AlertSchema instance.")
 
-    deps = dependencies or OrchestratorDependencies()
+    deps = dependencies or _default_dependencies()
     graph = build_orchestrator_graph(deps, on_progress=on_progress)
 
     initial_state: OrchestratorState = {
@@ -535,11 +640,7 @@ async def run_orchestrator(
 ) -> dict[str, Any]:
     """Official async public entry point for external Workers invoking the Orchestrator."""
     result = await ainvestigate_alert(alert, on_progress=on_progress)
-    payload = result.model_dump(mode="json")
-    payload["status"] = _EXTERNAL_STATUS_MAP[result.status]
-    if result.stop_reason:
-        payload["error"] = result.stop_reason
-    return payload
+    return serialize_orchestrator_result(result)
 
 
 def investigate_alert(
@@ -559,6 +660,84 @@ def investigate_alert(
         ).result()
 
 
+def _resolve_investigation_id(
+    alert: AlertSchema,
+    explicit_investigation_id: str | None = None,
+) -> str | None:
+    """Resolve the real investigation identity available to the Orchestrator.
+
+    Precedence (no value is ever fabricated):
+    1. the explicit ``investigation_id`` argument, when the caller supplies
+       the durable queue/worker identity;
+    2. ``alert.details["investigation_id"]`` — a value already embedded in
+       the alert envelope handed to the Orchestrator (e.g. a direct/library
+       caller that records the originating investigation on the alert).
+
+    Returns ``None`` when neither source carries a value. Note: the current
+    queue production path creates the ID during alert ingestion, enqueues it
+    as a separate ARQ job argument, and does not embed it in the alert
+    envelope, so on that path only source (1) can supply it (see the Worker
+    handoff point in ``run_investigation_job``/``_invoke_runner``).
+    """
+    if explicit_investigation_id is not None and str(
+        explicit_investigation_id
+    ).strip():
+        return str(explicit_investigation_id).strip()
+    details = getattr(alert, "details", None)
+    if isinstance(details, dict):
+        raw = details.get("investigation_id")
+        if isinstance(raw, str) and raw.strip():
+            return raw.strip()
+    return None
+
+
+def _accepts_keyword(callable_obj: Any, keyword: str) -> bool:
+    """Return True when ``callable_obj`` can receive ``keyword``.
+
+    Keeps the Orchestrator compatible with strict-signature Correlator doubles
+    (e.g. test fakes written against the pre-traceability contract) without
+    swallowing genuine TypeErrors raised *inside* the Correlator.
+    """
+    try:
+        signature = inspect.signature(callable_obj)
+    except (TypeError, ValueError):
+        return True
+    for parameter in signature.parameters.values():
+        if parameter.kind is inspect.Parameter.VAR_KEYWORD:
+            return True
+        if parameter.name == keyword and parameter.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        ):
+            return True
+    return False
+
+
+def _correlation_skip_reason(orch_result: OrchestratorResult) -> str | None:
+    """Return why correlation must be skipped, or None when it may run.
+
+    Only investigations with at least one completed agent execution and no
+    outstanding retry requirement are eligible: ``COMPLETED`` and ``PARTIAL``
+    (partial keeps the findings of its completed agents). ``PENDING_RETRY``
+    results are incomplete by definition, and ``FAILED`` results contain no
+    completed agent evidence to correlate.
+    """
+    if orch_result.retry_required:
+        detail = orch_result.stop_reason or "Orchestrator requires retry."
+        return (
+            f"Orchestrator result requires retry "
+            f"(status={orch_result.status}): {detail}"
+        )
+    if orch_result.status == "PENDING_RETRY":
+        return "Orchestrator result is pending retry; correlation skipped."
+    if orch_result.status == "FAILED":
+        return (
+            "Orchestrator failed with no completed agent investigations; "
+            "correlation skipped."
+        )
+    return None
+
+
 async def ainvestigate_and_correlate(
     alert: AlertSchema,
     orchestrator_dependencies: OrchestratorDependencies | None = None,
@@ -566,34 +745,149 @@ async def ainvestigate_and_correlate(
     *,
     on_progress: ProgressCallback | None = None,
     ingestion_time: datetime | None = None,
-) -> tuple[OrchestratorResult, CorrelationResult]:
-    """Run the full Orchestrator -> Correlator pipeline asynchronously."""
+    on_orchestrator_completed: Callable[
+        [OrchestratorResult], Awaitable[None]
+    ]
+    | None = None,
+    investigation_id: str | None = None,
+) -> tuple[OrchestratorResult, CorrelationResult | None]:
+    """Run the full Orchestrator -> Correlator pipeline asynchronously.
+
+    ``on_orchestrator_completed`` (when supplied) is awaited with the
+    Orchestrator result *before* correlation starts, letting callers durably
+    persist the investigation/report first. Its exceptions propagate and
+    the Correlator does not run.
+
+    Correlation is skipped (second tuple element ``None``) when the
+    Orchestrator result requires retry or failed outright; see
+    :func:`_correlation_skip_reason`. A Correlator-stage exception after
+    Orchestrator persistence is converted into a FAILED
+    ``CorrelationResult`` so the persisted investigation is never lost and
+    no false successful correlation is reported.
+
+    ``investigation_id`` is the caller's durable investigation identity
+    (e.g. the Worker's queue investigation ID). When not supplied, the
+    alert envelope value (``alert.details["investigation_id"]``) is used if
+    present. It is propagated into Correlator metadata/results for
+    traceability only; it is never invented when no real value is available
+    in scope (see :func:`_resolve_investigation_id`).
+    """
     from app.modules.correlation.agent import acorrelate_orchestrator_output
+
+    resolved_investigation_id = _resolve_investigation_id(
+        alert, investigation_id
+    )
 
     orch_result = await ainvestigate_alert(
         alert,
         orchestrator_dependencies,
         on_progress=on_progress,
     )
+    if on_orchestrator_completed is not None:
+        await on_orchestrator_completed(orch_result)
+
+    skip_reason = _correlation_skip_reason(orch_result)
+    if skip_reason is not None:
+        logger.info(
+            "Correlation skipped for alert_id=%s investigation_id=%s "
+            "orchestrator_status=%s reason=%s",
+            orch_result.alert_id,
+            resolved_investigation_id,
+            orch_result.status,
+            skip_reason,
+        )
+        await _emit_progress(
+            on_progress,
+            "correlation_skipped",
+            {
+                "alert_id": orch_result.alert_id,
+                "investigation_id": resolved_investigation_id,
+                "orchestrator_status": orch_result.status,
+                "reason": skip_reason,
+            },
+        )
+        return orch_result, None
+
     await _emit_progress(
         on_progress,
         "correlating",
         {
             "alert_id": orch_result.alert_id,
+            "investigation_id": resolved_investigation_id,
             "orchestrator_status": orch_result.status,
         },
     )
-    corr_result = await acorrelate_orchestrator_output(
-        orch_result,
-        correlator_dependencies,
-        alert=alert,
-        ingestion_time=ingestion_time,
-    )
+    try:
+        # Only pass investigation_id when a real value was resolved and the
+        # target callable accepts it: keeps strict-signature Correlator doubles
+        # (test fakes implementing the pre-traceability contract) working
+        # without swallowing real errors; the real Correlator defaults it to
+        # None when unavailable.
+        corr_kwargs: dict[str, Any] = {}
+        if (
+            resolved_investigation_id is not None
+            and _accepts_keyword(
+                acorrelate_orchestrator_output, "investigation_id"
+            )
+        ):
+            corr_kwargs["investigation_id"] = resolved_investigation_id
+        try:
+            corr_result = await acorrelate_orchestrator_output(
+                orch_result,
+                correlator_dependencies,
+                alert=alert,
+                ingestion_time=ingestion_time,
+                **corr_kwargs,
+            )
+        except TypeError as exc:
+            # A double wrapped in a Mock advertises **kwargs but its
+            # side_effect may still enforce the older strict signature. Retry
+            # only for that exact incompatibility; genuine Correlator
+            # TypeErrors must still fail/recover normally.
+            if (
+                "investigation_id" in corr_kwargs
+                and "unexpected keyword argument 'investigation_id'" in str(exc)
+            ):
+                corr_kwargs.pop("investigation_id", None)
+                corr_result = await acorrelate_orchestrator_output(
+                    orch_result,
+                    correlator_dependencies,
+                    alert=alert,
+                    ingestion_time=ingestion_time,
+                    **corr_kwargs,
+                )
+            else:
+                raise
+    except Exception as exc:  # noqa: BLE001 - degrade, never lose the investigation
+        from uuid import uuid4
+
+        from app.modules.correlation.schemas.reports import CorrelationResult
+
+        logger.exception(
+            "Correlator stage failed for alert_id=%s investigation_id=%s "
+            "after Orchestrator persistence",
+            orch_result.alert_id,
+            resolved_investigation_id,
+        )
+        message = f"Correlator failed: {type(exc).__name__}: {exc}"
+        corr_result = CorrelationResult(
+            correlation_run_id=(
+                f"CORR-RUN-{resolved_investigation_id}"
+                if resolved_investigation_id
+                else f"CORR-RUN-{uuid4().hex[:10].upper()}"
+            ),
+            alert_id=orch_result.alert_id,
+            investigation_id=resolved_investigation_id,
+            status="FAILED",
+            errors=[message],
+            analysis_summary=message,
+        )
     await _emit_progress(
         on_progress,
         "correlation_completed",
         {
             "alert_id": orch_result.alert_id,
+            "investigation_id": resolved_investigation_id,
             "correlation_status": corr_result.status,
             "incident_ids": [inc.incident_id for inc in corr_result.incidents],
         },
@@ -608,21 +902,60 @@ async def run_orchestrator_and_correlate(
     correlator_dependencies: CorrelatorDependencies | None = None,
     on_progress: ProgressCallback | None = None,
     ingestion_time: datetime | None = None,
+    on_orchestrator_completed: Callable[
+        [OrchestratorResult], Awaitable[None]
+    ]
+    | None = None,
+    investigation_id: str | None = None,
 ) -> dict[str, Any]:
-    """Official async pipeline entry point for Message Queue -> Orchestrator -> Correlator."""
+    """Official async pipeline entry point for Message Queue -> Orchestrator -> Correlator.
+
+    The returned dict keeps the legacy ``report``/``correlation`` keys and
+    also exposes the Orchestrator fields at top level (``results``,
+    ``outcomes``, ``llm_events``…) so durable report persistence can extract
+    its columns, plus explicit ``orchestrator_status`` /
+    ``correlation_status`` so the two stages are never conflated.
+
+    When correlation is skipped (retry-required/failed Orchestrator result),
+    ``correlation`` is ``None``, ``correlation_status`` is ``"skipped"`` and
+    ``correlation_skip_reason`` explains why — a skipped correlation is never
+    reported as a successful one. The payload ``status`` stays the external
+    Orchestrator status, preserving the Worker contract.
+    """
     orch_result, corr_result = await ainvestigate_and_correlate(
         alert,
         orchestrator_dependencies,
         correlator_dependencies,
         on_progress=on_progress,
         ingestion_time=ingestion_time,
+        on_orchestrator_completed=on_orchestrator_completed,
+        investigation_id=investigation_id,
     )
-    return {
-        "status": _EXTERNAL_STATUS_MAP[orch_result.status],
-        "report": orch_result.model_dump(mode="json"),
-        "correlation_status": corr_result.status.lower(),
-        "correlation": corr_result.model_dump(mode="json"),
+    orch_payload = orch_result.model_dump(mode="json")
+    external_status = _EXTERNAL_STATUS_MAP[orch_result.status]
+    skip_reason = _correlation_skip_reason(orch_result)
+    payload: dict[str, Any] = {
+        **orch_payload,
+        "status": external_status,
+        "report": orch_payload,
+        "orchestrator_status": external_status,
+        "correlation_status": (
+            corr_result.status.lower() if corr_result is not None else "skipped"
+        ),
+        "correlation": (
+            corr_result.model_dump(mode="json") if corr_result is not None else None
+        ),
+        "correlation_skipped": corr_result is None,
+        "correlation_skip_reason": skip_reason if corr_result is None else None,
     }
+    resolved_investigation_id = _resolve_investigation_id(
+        alert, investigation_id
+    )
+    if resolved_investigation_id:
+        payload["investigation_id"] = resolved_investigation_id
+    if orch_result.stop_reason:
+        payload["error"] = orch_result.stop_reason
+    return payload
 
 
 def investigate_and_correlate(
@@ -631,7 +964,12 @@ def investigate_and_correlate(
     correlator_dependencies: CorrelatorDependencies | None = None,
     *,
     ingestion_time: datetime | None = None,
-) -> tuple[OrchestratorResult, CorrelationResult]:
+    on_orchestrator_completed: Callable[
+        [OrchestratorResult], Awaitable[None]
+    ]
+    | None = None,
+    investigation_id: str | None = None,
+) -> tuple[OrchestratorResult, CorrelationResult | None]:
     """Synchronous entry point for the full Orchestrator -> Correlator pipeline."""
     try:
         asyncio.get_running_loop()
@@ -642,6 +980,8 @@ def investigate_and_correlate(
                 orchestrator_dependencies,
                 correlator_dependencies,
                 ingestion_time=ingestion_time,
+                on_orchestrator_completed=on_orchestrator_completed,
+                investigation_id=investigation_id,
             )
         )
 
@@ -653,5 +993,7 @@ def investigate_and_correlate(
                 orchestrator_dependencies,
                 correlator_dependencies,
                 ingestion_time=ingestion_time,
+                on_orchestrator_completed=on_orchestrator_completed,
+                investigation_id=investigation_id,
             ),
         ).result()

@@ -1,5 +1,6 @@
 """Tests for idempotent replay, partial-completion retry recovery, and duplicate prevention."""
 from __future__ import annotations
+import asyncio
 
 from pathlib import Path
 
@@ -61,8 +62,8 @@ def test_identical_orchestrator_output_replays_idempotently(tmp_path: Path) -> N
 
     assert first.status == "COMPLETED"
     assert second.status == "IDEMPOTENT_REPLAY"
-    assert len(deps.repository.list_incidents()) == 1
-    assert len(deps.repository.list_findings()) == 1
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
+    assert len(asyncio.run(deps.repository.list_findings())) == 1
     assert len(llm.calls) == 1
 
 
@@ -95,16 +96,65 @@ def test_retry_after_partial_report_failure_recovers_without_duplicate_incident(
 
     first = correlate_orchestrator_output(orch, deps, alert=make_alert(alert_id="ALT-RETRY-PART"))
     assert first.status == "PARTIAL"
-    assert len(deps.repository.list_incidents()) == 1
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
 
     # Fix reports_dir and retry same Orchestrator output
     deps.reports_dir = tmp_path / "reports"
     second = correlate_orchestrator_output(orch, deps, alert=make_alert(alert_id="ALT-RETRY-PART"))
 
     assert second.status == "COMPLETED"
-    assert len(deps.repository.list_incidents()) == 1
-    inc = deps.repository.get_incident("INC-0001")
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
+    inc = asyncio.run(deps.repository.get_incident("INC-0001"))
     assert inc is not None
     assert inc.report.status == "GENERATED"
     assert Path(inc.report.path).exists()
+    assert len(llm.calls) == 1
+
+
+def test_idempotency_record_failure_downgrades_completed_to_partial(tmp_path: Path, monkeypatch) -> None:
+    """save_correlation_run failure must not return clean COMPLETED; retry stays duplicate-free."""
+    orch = make_orchestrator_result(
+        alert_id="ALT-IDEM-FAIL",
+        results=[
+            make_investigation_result(
+                alert_id="ALT-IDEM-FAIL",
+                agent_id="WEB",
+                evidence=[{"event_id": "EV-IDEM-FAIL", "timestamp": "2026-11-20T10:00:00Z"}],
+            )
+        ],
+    )
+
+    def _llm(messages):
+        fid = extract_payload_from_messages(messages)["untrusted_telemetry_json"]["new_findings"][0]["finding_id"]
+        return {
+            "incident_decisions": [
+                {
+                    "action": "create_new",
+                    "title": "Idem Fail Incident",
+                    "severity": "HIGH",
+                    "confidence": 0.9,
+                    "assigned_finding_ids": [fid],
+                    "summary": "Initial correlation.",
+                }
+            ]
+        }
+
+    llm = ScriptedLLMClient([_llm])
+    deps = make_correlator_deps(tmp_path, groq_client=llm)
+    alert = make_alert(alert_id="ALT-IDEM-FAIL")
+
+    async def _fail_save(_key, _result):
+        raise RuntimeError("run record write failed")
+
+    monkeypatch.setattr(deps.repository, "save_correlation_run", _fail_save)
+    first = correlate_orchestrator_output(orch, deps, alert=alert)
+    assert first.status == "PARTIAL"
+    assert any("idempotency" in e.lower() for e in first.errors)
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
+
+    # Retry with persistence restored: recovers without duplicating the incident.
+    monkeypatch.undo()
+    second = correlate_orchestrator_output(orch, deps, alert=alert)
+    assert second.status == "COMPLETED"
+    assert len(asyncio.run(deps.repository.list_incidents())) == 1
     assert len(llm.calls) == 1

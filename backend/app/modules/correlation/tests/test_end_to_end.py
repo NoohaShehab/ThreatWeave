@@ -1,5 +1,6 @@
 """End-to-end tests from simulated alerts -> real Orchestrator -> Correlator -> Report -> SOC Approval."""
 from __future__ import annotations
+import asyncio
 
 from datetime import datetime, timedelta, timezone
 import json
@@ -191,7 +192,7 @@ def test_full_e2e_multi_alert_incident_lifecycle_with_soc_approval(tmp_path: Pat
     assert c2.updated_incident_ids == ["INC-0001"]
     assert c3.created_incident_ids == ["INC-0002"]
 
-    inc1 = corr_deps.repository.get_incident("INC-0001")
+    inc1 = asyncio.run(corr_deps.repository.get_incident("INC-0001"))
     assert inc1 is not None
     assert inc1.severity == "CRITICAL"
     assert len(inc1.recommended_actions) == 2
@@ -199,13 +200,13 @@ def test_full_e2e_multi_alert_incident_lifecycle_with_soc_approval(tmp_path: Pat
 
     # SOC Analyst explicitly approves containment review
     svc = IncidentPersistenceService(corr_deps.repository)
-    approved = svc.set_recommendation_approval(
+    approved = asyncio.run(svc.set_recommendation_approval(
         incident_id="INC-0001",
         action_id=inc1.recommended_actions[1].action_id,
         approval_status="APPROVED",
         decided_by="soc.analyst",
         decision_reason="Approved containment in lab.",
-    )
+    ))
     assert approved.approval_status == "APPROVED"
 
     # Both Markdown reports exist and reflect distinct incidents

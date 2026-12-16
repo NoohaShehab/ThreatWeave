@@ -2,7 +2,6 @@
 import pytest
 from datetime import timedelta
 
-from app.modules.agents.web.tools import event_tools
 from app.modules.agents.web.tools.event_tools import (
     get_event_by_id,
     get_events_by_ids,
@@ -21,29 +20,35 @@ from app.modules.agents.web.data.alerts import DUMMY_ALERTS
 # ---------------------------------------------------------
 
 def test_get_event_by_id():
-    assert get_event_by_id("WEB-EVENT-001") is not None
-    assert get_event_by_id("UNKNOWN") is None
+    assert get_event_by_id("WEB-EVENT-001", source_events=DUMMY_HTTP_EVENTS) is not None
+    assert get_event_by_id("UNKNOWN", source_events=DUMMY_HTTP_EVENTS) is None
 
 
 def test_get_events_by_ids():
-    result = get_events_by_ids(["WEB-EVENT-001", "UNKNOWN"])
+    result = get_events_by_ids(
+        ["WEB-EVENT-001", "UNKNOWN"], source_events=DUMMY_HTTP_EVENTS
+    )
 
     assert len(result["events"]) == 1
     assert result["missing_ids"] == ["UNKNOWN"]
 
 
 def test_get_events_by_source_ip():
-    result = get_events_by_source_ip("192.0.2.10")
+    result = get_events_by_source_ip(
+        "192.0.2.10", source_events=DUMMY_HTTP_EVENTS
+    )
     assert len(result) == 2
 
 
 def test_get_events_by_endpoint():
-    result = get_events_by_endpoint("/search")
+    result = get_events_by_endpoint("/search", source_events=DUMMY_HTTP_EVENTS)
     assert len(result) == 2
 
 
 def test_get_events_by_target():
-    result = get_events_by_target("web-server-01")
+    result = get_events_by_target(
+        "web-server-01", source_events=DUMMY_HTTP_EVENTS
+    )
     assert len(result) == 12
 
 
@@ -51,6 +56,7 @@ def test_get_events_by_time_range():
     result = get_events_by_time_range(
         "2026-11-20T10:00:00Z",
         "2026-11-20T10:10:00Z",
+        source_events=DUMMY_HTTP_EVENTS,
     )
 
     assert len(result) == 5
@@ -63,10 +69,10 @@ def test_get_events_by_time_range():
 
 def test_get_related_events():
     for alert in DUMMY_ALERTS:
-        result = get_related_events(alert)
+        result = get_related_events(alert, source_events=DUMMY_HTTP_EVENTS)
         assert result
 
-    result = get_related_events(DUMMY_ALERTS[0])
+    result = get_related_events(DUMMY_ALERTS[0], source_events=DUMMY_HTTP_EVENTS)
     event_ids = {event["event_id"] for event in result}
 
     assert {"WEB-EVENT-001", "WEB-EVENT-004"}.issubset(event_ids)
@@ -134,26 +140,24 @@ def test_get_events_by_time_range_without_timezone():
 # Duplicate event ID tests
 # ---------------------------------------------------------
 
-def test_get_event_by_id_duplicate(monkeypatch):
+def test_get_event_by_id_duplicate():
     duplicate_event = {
         "event_id": "WEB-EVENT-001"
     }
-
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [duplicate_event, duplicate_event.copy()],
-    )
+    duplicate_events = [duplicate_event, duplicate_event.copy()]
 
     with pytest.raises(ValueError, match="Duplicate event ID"):
-        get_event_by_id("WEB-EVENT-001")
+        get_event_by_id("WEB-EVENT-001", source_events=duplicate_events)
 
 
 def test_get_events_by_ids_duplicate_requests():
-    result = get_events_by_ids([
-        "WEB-EVENT-001",
-        "WEB-EVENT-001",
-    ])
+    result = get_events_by_ids(
+        [
+            "WEB-EVENT-001",
+            "WEB-EVENT-001",
+        ],
+        source_events=DUMMY_HTTP_EVENTS,
+    )
 
     assert len(result["events"]) == 1
 
@@ -163,17 +167,23 @@ def test_get_events_by_ids_duplicate_requests():
 # ---------------------------------------------------------
 
 def test_get_events_by_source_ip_no_results():
-    result = get_events_by_source_ip("203.0.113.99")
+    result = get_events_by_source_ip(
+        "203.0.113.99", source_events=DUMMY_HTTP_EVENTS
+    )
     assert result == []
 
 
 def test_get_events_by_endpoint_no_results():
-    result = get_events_by_endpoint("/unknown-page")
+    result = get_events_by_endpoint(
+        "/unknown-page", source_events=DUMMY_HTTP_EVENTS
+    )
     assert result == []
 
 
 def test_get_events_by_target_no_results():
-    result = get_events_by_target("unknown-server")
+    result = get_events_by_target(
+        "unknown-server", source_events=DUMMY_HTTP_EVENTS
+    )
     assert result == []
 
 
@@ -181,6 +191,7 @@ def test_get_events_by_time_range_no_results():
     result = get_events_by_time_range(
         "2026-11-21T10:00:00Z",
         "2026-11-21T11:00:00Z",
+        source_events=DUMMY_HTTP_EVENTS,
     )
 
     assert result == []
@@ -190,59 +201,48 @@ def test_get_events_by_time_range_no_results():
 # Malformed events tests
 # ---------------------------------------------------------
 
-def test_get_event_by_id_ignores_malformed_events(monkeypatch):
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            None,
-            {"source_ip": "192.0.2.10"},
-            {"event_id": "WEB-EVENT-100"},
-        ],
-    )
+def test_get_event_by_id_ignores_malformed_events():
+    malformed_events = [
+        None,
+        {"source_ip": "192.0.2.10"},
+        {"event_id": "WEB-EVENT-100"},
+    ]
 
-    result = get_event_by_id("WEB-EVENT-100")
+    result = get_event_by_id("WEB-EVENT-100", source_events=malformed_events)
 
     assert result is not None
     assert result["event_id"] == "WEB-EVENT-100"
 
 
-def test_get_events_by_endpoint_ignores_malformed_events(monkeypatch):
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            None,
-            {"event_id": "BAD-001", "request": None},
-            {
-                "event_id": "WEB-EVENT-100",
-                "request": {"url": "/search"},
-            },
-        ],
-    )
+def test_get_events_by_endpoint_ignores_malformed_events():
+    malformed_events = [
+        None,
+        {"event_id": "BAD-001", "request": None},
+        {
+            "event_id": "WEB-EVENT-100",
+            "request": {"url": "/search"},
+        },
+    ]
 
-    result = get_events_by_endpoint("/search")
+    result = get_events_by_endpoint("/search", source_events=malformed_events)
 
     assert len(result) == 1
     assert result[0]["event_id"] == "WEB-EVENT-100"
 
 
-def test_get_events_by_time_range_ignores_invalid_timestamps(monkeypatch):
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            {"event_id": "BAD-001", "timestamp": "invalid-date"},
-            {
-                "event_id": "WEB-EVENT-100",
-                "timestamp": "2026-11-20T10:05:00Z",
-            },
-        ],
-    )
+def test_get_events_by_time_range_ignores_invalid_timestamps():
+    malformed_events = [
+        {"event_id": "BAD-001", "timestamp": "invalid-date"},
+        {
+            "event_id": "WEB-EVENT-100",
+            "timestamp": "2026-11-20T10:05:00Z",
+        },
+    ]
 
     result = get_events_by_time_range(
         "2026-11-20T10:00:00Z",
         "2026-11-20T11:00:00Z",
+        source_events=malformed_events,
     )
 
     assert len(result) == 1
@@ -254,65 +254,58 @@ def test_get_related_events_invalid_alert():
         get_related_events({"alert_id": "INVALID"})
 
 
-def test_get_events_by_ids_ignores_malformed_events(monkeypatch):
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            None,
-            {"source_ip": "192.0.2.10"},
-            {"event_id": "WEB-EVENT-100"},
-        ],
-    )
+def test_get_events_by_ids_ignores_malformed_events():
+    malformed_events = [
+        None,
+        {"source_ip": "192.0.2.10"},
+        {"event_id": "WEB-EVENT-100"},
+    ]
 
-    result = get_events_by_ids([
-        "WEB-EVENT-100",
-        "WEB-EVENT-UNKNOWN",
-    ])
+    result = get_events_by_ids(
+        [
+            "WEB-EVENT-100",
+            "WEB-EVENT-UNKNOWN",
+        ],
+        source_events=malformed_events,
+    )
 
     assert len(result["events"]) == 1
     assert result["missing_ids"] == ["WEB-EVENT-UNKNOWN"]
 
 
-def test_get_events_by_target_ignores_malformed_events(monkeypatch):
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            None,
-            {"event_id": "BAD-001"},
-            {
-                "event_id": "WEB-EVENT-100",
-                "target": "web-server-01",
-            },
-        ],
-    )
+def test_get_events_by_target_ignores_malformed_events():
+    malformed_events = [
+        None,
+        {"event_id": "BAD-001"},
+        {
+            "event_id": "WEB-EVENT-100",
+            "target": "web-server-01",
+        },
+    ]
 
-    result = get_events_by_target("web-server-01")
+    result = get_events_by_target(
+        "web-server-01", source_events=malformed_events
+    )
 
     assert len(result) == 1
     assert result[0]["event_id"] == "WEB-EVENT-100"
 
 
-def test_get_related_events_ignores_malformed_events(monkeypatch):
+def test_get_related_events_ignores_malformed_events():
     alert = DUMMY_ALERTS[0].model_copy(deep=True)
 
-    monkeypatch.setattr(
-        event_tools,
-        "DUMMY_HTTP_EVENTS",
-        [
-            None,
-            {"event_id": "BAD-001"},
-            {
-                "event_id": "WEB-EVENT-001",
-                "source_ip": str(alert.source.ip),
-                "target": alert.target.asset,
-                "timestamp": "2026-11-20T10:00:00Z",
-            },
-        ],
-    )
+    malformed_events = [
+        None,
+        {"event_id": "BAD-001"},
+        {
+            "event_id": "WEB-EVENT-001",
+            "source_ip": str(alert.source.ip),
+            "target": alert.target.asset,
+            "timestamp": "2026-11-20T10:00:00Z",
+        },
+    ]
 
-    result = get_related_events(alert)
+    result = get_related_events(alert, source_events=malformed_events)
 
     assert len(result) == 1
     assert result[0]["event_id"] == "WEB-EVENT-001"

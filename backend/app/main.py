@@ -25,15 +25,33 @@ from app.modules.users.service import seed_initial_admin
 
 
 @asynccontextmanager
-async def lifespan(_app: FastAPI):
-    """Initialise PostgreSQL (when configured), Redis, and the ARQ pool."""
+async def lifespan(app: FastAPI):
+    """Initialise PostgreSQL (when configured), Redis, and correlation storage."""
 
     settings = get_settings()
+    from app.core.config import validate_production_settings
+
+    validate_production_settings(settings)
     if settings.durable_enabled:
         pool = await init_db_pool(settings.database_url)
         await apply_schema(pool)
         await verify_schema(pool)
         await seed_initial_admin(UserRepository(pool), settings)
+        from app.modules.correlation.repositories.factory import (
+            create_findings_repository,
+        )
+
+        # Single shared repository instance (shared pool) for all
+        # correlation API endpoints in this process.
+        app.state.correlation_repository = create_findings_repository(
+            storage_backend="postgres", postgres_pool=pool
+        )
+    else:
+        from app.modules.correlation.repositories.factory import (
+            create_findings_repository,
+        )
+
+        app.state.correlation_repository = create_findings_repository()
 
     await init_redis()
     try:
@@ -43,11 +61,14 @@ async def lifespan(_app: FastAPI):
         await close_db_pool()
 
 
+from app.modules.correlation.router import router as correlation_router
+
 app = FastAPI(
     title="ThreatWeave API",
     version="0.1.0",
     lifespan=lifespan,
 )
+app.include_router(correlation_router)
 
 app.add_middleware(
     CORSMiddleware,
