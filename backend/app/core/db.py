@@ -82,6 +82,7 @@ EXPECTED_COLUMNS: dict[str, set[str]] = {
         "rollback",
         "created_at",
         "updated_at",
+        },
     "correlation_findings": {
         "finding_id", "alert_id", "result_id", "agent_id", "agent_key",
         "orchestrator_status", "result_status", "alert_type", "rule_id",
@@ -222,7 +223,8 @@ EXPECTED_NOT_NULL: dict[str, set[str]] = {
         "tool_calls",
         "summary",
         "created_at",
-        "updated_at",
+        "updated_at",},
+        
     "correlation_findings": {
         "finding_id", "alert_id", "agent_id", "orchestrator_status",
         "result_status", "event_time_source", "ingestion_time", "findings",
