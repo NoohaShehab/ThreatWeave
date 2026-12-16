@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
+from app.core.llm_config import AgentLLMConfig, AgentLLMEndpoint
 from app.modules.orchestration.models import LLMProviderEvent, ProviderName
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
 BACKEND_ROOT = Path(__file__).resolve().parents[3]
@@ -71,12 +72,15 @@ def _clean_opt(value: str | None) -> str | None:
 
 
 class OrchestratorLLMConfig(BaseModel):
-    """Independent Orchestrator LLM configuration loaded from environment."""
+    """Independent Orchestrator LLM configuration loaded strictly from ORCHESTRATOR_LLM_*."""
 
+    primary: AgentLLMEndpoint | None = None
+    fallback: AgentLLMEndpoint | None = None
     groq_api_key: str | None = None
     groq_model: str | None = None
     gemini_api_key: str | None = None
     gemini_model: str | None = None
+    temperature: float = Field(default=0.0, ge=0.0)
     timeout_seconds: float = Field(default=15.0, gt=0)
     max_retries: int = Field(default=1, ge=0, le=5)
 
@@ -104,14 +108,35 @@ class OrchestratorLLMConfig(BaseModel):
 
     @classmethod
     def from_env(cls) -> OrchestratorLLMConfig:
-        """Load Orchestrator provider settings strictly from Orchestrator env vars."""
+        """Load Orchestrator provider settings strictly from ORCHESTRATOR_LLM_* env vars."""
+        cfg = AgentLLMConfig.from_env(
+            "ORCHESTRATOR",
+            default_temperature=0.0,
+            default_timeout=15.0,
+            default_max_retries=1,
+        )
+        groq_key = None
+        groq_model = None
+        gemini_key = None
+        gemini_model = None
+        for ep in cfg.endpoints():
+            prov = ep.normalized_provider()
+            if prov == "groq" and groq_key is None:
+                groq_key = ep.api_key
+                groq_model = ep.model
+            elif prov == "gemini" and gemini_key is None:
+                gemini_key = ep.api_key
+                gemini_model = ep.model
         return cls(
-            groq_api_key=_clean_opt(os.getenv("GROQ_API_KEY_orchestrator")),
-            groq_model=_clean_opt(os.getenv("orchestrator_LLM_MODEL")),
-            gemini_api_key=_clean_opt(os.getenv("GEMINI_API_KEY")),
-            gemini_model=_clean_opt(os.getenv("orchestrator_LITELLM_MODEL")),
-            timeout_seconds=_read_float_env("orchestrator_LLM_TIMEOUT", 15.0),
-            max_retries=_read_int_env("orchestrator_LLM_MAX_RETRIES", 1),
+            primary=cfg.primary,
+            fallback=cfg.fallback,
+            groq_api_key=groq_key,
+            groq_model=groq_model,
+            gemini_api_key=gemini_key,
+            gemini_model=gemini_model,
+            temperature=cfg.temperature,
+            timeout_seconds=cfg.timeout_seconds,
+            max_retries=min(5, cfg.max_retries),
         )
 
 
@@ -191,6 +216,37 @@ def _parse_schema_output(raw: Any, schema_cls: type[SchemaT]) -> SchemaT:
             f"LLM JSON response does not match {schema_cls.__name__} fields."
         )
     return schema_cls.model_validate(payload)
+
+
+def _build_endpoint_client(
+    endpoint: AgentLLMEndpoint,
+    *,
+    temperature: float,
+    timeout_seconds: float,
+) -> Any:
+    prov = endpoint.normalized_provider()
+    if prov == "groq" and not endpoint.api_base:
+        return _build_groq_client(
+            OrchestratorLLMConfig(
+                groq_api_key=endpoint.api_key,
+                groq_model=endpoint.model,
+                temperature=temperature,
+                timeout_seconds=timeout_seconds,
+            )
+        )
+
+    from langchain_litellm import ChatLiteLLM
+
+    kwargs: dict[str, Any] = {
+        "model": endpoint.litellm_model(),
+        "api_key": endpoint.api_key,
+        "temperature": temperature,
+        "request_timeout": timeout_seconds,
+        "max_retries": 0,
+    }
+    if endpoint.api_base:
+        kwargs["api_base"] = endpoint.api_base
+    return ChatLiteLLM(**kwargs)
 
 
 def _build_groq_client(config: OrchestratorLLMConfig) -> Any:
@@ -348,12 +404,55 @@ class OrchestratorLLMRouter:
         user_payload: dict[str, Any],
         schema_cls: type[SchemaT],
     ) -> tuple[SchemaT | None, ProviderName | None, list[LLMProviderEvent]]:
-        """Try Groq, then Gemini; return (None, None, events) when both fail."""
+        """Try configured primary then fallback endpoints (or legacy groq/gemini overrides)."""
         messages: list[AnyMessage] = [
             SystemMessage(content=system_prompt),
             HumanMessage(content=json.dumps(user_payload, default=str)),
         ]
         events: list[LLMProviderEvent] = []
+
+        if (
+            self._groq_client is None
+            and self._gemini_client is None
+            and (self.config.primary is not None or self.config.fallback is not None)
+        ):
+            for endpoint in (self.config.primary, self.config.fallback):
+                if endpoint is None:
+                    continue
+                prov = endpoint.normalized_provider()
+                try:
+                    client = _build_endpoint_client(
+                        endpoint,
+                        temperature=self.config.temperature,
+                        timeout_seconds=self.config.timeout_seconds,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    events.append(
+                        LLMProviderEvent(
+                            stage=stage,
+                            round_number=round_number,
+                            provider=prov,
+                            outcome="failed",
+                            error_category=_categorize_llm_error(exc),
+                            error_message=_sanitize_error_message(
+                                exc, (endpoint.api_key,)
+                            ),
+                        )
+                    )
+                    continue
+
+                result, event = await self._attempt_provider(
+                    provider=prov,
+                    client=client,
+                    stage=stage,
+                    round_number=round_number,
+                    messages=messages,
+                    schema_cls=schema_cls,
+                )
+                events.append(event)
+                if result is not None:
+                    return result, prov, events
+            return None, None, events
 
         groq_resolution_failed = False
         try:

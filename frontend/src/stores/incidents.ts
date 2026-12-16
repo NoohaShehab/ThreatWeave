@@ -2,10 +2,15 @@ import { create } from "zustand";
 
 import { ApiError, request } from "../services/api";
 import type {
+  ActionDecisionResponse,
+  ActionExecutionRecord,
+  IncidentActionItem,
+  IncidentActionsResponse,
   IncidentDetail,
   IncidentStatus,
   IncidentSummary,
   IncidentsPage,
+  SseEvent,
 } from "../types/api";
 
 export interface IncidentFilters {
@@ -39,16 +44,40 @@ interface IncidentsState {
   updateError: string | null;
   updateSuccess: string | null;
 
+  actions: IncidentActionItem[];
+  executions: ActionExecutionRecord[];
+  loadingActions: boolean;
+  actionPendingId: string | null;
+  actionFeedback: { kind: "success" | "error"; message: string } | null;
+
   fetchIncidents: (page?: number, filters?: IncidentFilters) => Promise<void>;
   setFilters: (partial: Partial<IncidentFilters>) => Promise<void>;
   resetFilters: () => Promise<void>;
   fetchIncidentDetail: (incidentId: string) => Promise<void>;
+  fetchIncidentActions: (incidentId: string) => Promise<void>;
+  approveIncidentAction: (
+    incidentId: string,
+    actionId: string,
+    decisionReason?: string,
+  ) => Promise<void>;
+  rejectIncidentAction: (
+    incidentId: string,
+    actionId: string,
+    decisionReason?: string,
+  ) => Promise<void>;
+  rollbackIncidentAction: (
+    incidentId: string,
+    actionId: string,
+    reason?: string,
+  ) => Promise<void>;
+  clearActionFeedback: () => void;
   updateIncidentStatus: (
     incidentId: string,
     status: IncidentStatus,
     reason?: string,
   ) => Promise<IncidentDetail | null>;
   clearUpdateFeedback: () => void;
+  applyEvent: (event: SseEvent) => void;
 }
 
 const DEFAULT_PAGE_SIZE = 50;
@@ -97,6 +126,12 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
   updateError: null,
   updateSuccess: null,
 
+  actions: [],
+  executions: [],
+  loadingActions: false,
+  actionPendingId: null,
+  actionFeedback: null,
+
   async fetchIncidents(page, filtersOverride) {
     const target = page ?? get().page;
     const activeFilters = filtersOverride ?? get().filters;
@@ -139,6 +174,7 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
       detailNotFound: false,
       updateError: null,
       updateSuccess: null,
+      actionFeedback: null,
     });
     try {
       const detail = await request<IncidentDetail>(
@@ -158,6 +194,157 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
         detailError: messageOf(error, "Unable to load incident details"),
       });
     }
+  },
+
+  async fetchIncidentActions(incidentId) {
+    set({ loadingActions: true });
+    try {
+      const data = await request<IncidentActionsResponse>(
+        `/incidents/${encodeURIComponent(incidentId)}/actions`,
+      );
+      set({
+        actions: data.actions,
+        executions: data.executions,
+        loadingActions: false,
+      });
+    } catch {
+      set({ loadingActions: false });
+    }
+  },
+
+  async approveIncidentAction(incidentId, actionId, decisionReason) {
+    set({ actionPendingId: actionId, actionFeedback: null });
+    try {
+      const res = await request<ActionDecisionResponse>(
+        `/incidents/${encodeURIComponent(incidentId)}/actions/${encodeURIComponent(actionId)}/approve`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_reason: decisionReason?.trim() ?? "",
+            parameters: {},
+          }),
+        },
+      );
+      set((state) => ({
+        actionPendingId: null,
+        actions: state.actions.map((a) =>
+          a.action_id === res.action.action_id ? res.action : a,
+        ),
+        executions: res.execution
+          ? [
+              res.execution,
+              ...state.executions.filter(
+                (e) => e.execution_id !== res.execution!.execution_id,
+              ),
+            ]
+          : state.executions,
+        actionFeedback: {
+          kind:
+            res.execution?.approval_status === "FAILED" ? "error" : "success",
+          message:
+            res.execution?.summary ||
+            `Action ${res.action.action_id} ${res.action.approval_status.toLowerCase()}.`,
+        },
+      }));
+      void get().fetchIncidentDetail(incidentId);
+    } catch (error) {
+      set({
+        actionPendingId: null,
+        actionFeedback: {
+          kind: "error",
+          message: messageOf(error, "Unable to approve and execute action"),
+        },
+      });
+    }
+  },
+
+  async rejectIncidentAction(incidentId, actionId, decisionReason) {
+    set({ actionPendingId: actionId, actionFeedback: null });
+    try {
+      const res = await request<ActionDecisionResponse>(
+        `/incidents/${encodeURIComponent(incidentId)}/actions/${encodeURIComponent(actionId)}/reject`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            decision_reason: decisionReason?.trim() ?? "",
+            parameters: {},
+          }),
+        },
+      );
+      set((state) => ({
+        actionPendingId: null,
+        actions: state.actions.map((a) =>
+          a.action_id === res.action.action_id ? res.action : a,
+        ),
+        executions: res.execution
+          ? [
+              res.execution,
+              ...state.executions.filter(
+                (e) => e.execution_id !== res.execution!.execution_id,
+              ),
+            ]
+          : state.executions,
+        actionFeedback: {
+          kind: "success",
+          message: `Action ${res.action.action_id} rejected.`,
+        },
+      }));
+      void get().fetchIncidentDetail(incidentId);
+    } catch (error) {
+      set({
+        actionPendingId: null,
+        actionFeedback: {
+          kind: "error",
+          message: messageOf(error, "Unable to reject action"),
+        },
+      });
+    }
+  },
+
+  async rollbackIncidentAction(incidentId, actionId, reason) {
+    set({ actionPendingId: actionId, actionFeedback: null });
+    try {
+      const res = await request<ActionDecisionResponse>(
+        `/incidents/${encodeURIComponent(incidentId)}/actions/${encodeURIComponent(actionId)}/rollback`,
+        {
+          method: "POST",
+          body: JSON.stringify({
+            reason: reason?.trim() ?? "",
+          }),
+        },
+      );
+      set((state) => ({
+        actionPendingId: null,
+        actions: state.actions.map((a) =>
+          a.action_id === res.action.action_id ? res.action : a,
+        ),
+        executions: res.execution
+          ? [
+              res.execution,
+              ...state.executions.filter(
+                (e) => e.execution_id !== res.execution!.execution_id,
+              ),
+            ]
+          : state.executions,
+        actionFeedback: {
+          kind: "success",
+          message: `Action ${res.action.action_id} rolled back.`,
+        },
+      }));
+      void get().fetchIncidentDetail(incidentId);
+    } catch (error) {
+      set({
+        actionPendingId: null,
+        actionFeedback: {
+          kind: "error",
+          message: messageOf(error, "Unable to roll back action"),
+        },
+      });
+    }
+  },
+
+  clearActionFeedback() {
+    set({ actionFeedback: null });
   },
 
   async updateIncidentStatus(incidentId, status, reason) {
@@ -199,5 +386,34 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
 
   clearUpdateFeedback() {
     set({ updateError: null, updateSuccess: null });
+  },
+
+  applyEvent(event) {
+    const { event: name, data } = event;
+    const eventIncidentId =
+      typeof data.incident_id === "string" ? data.incident_id : null;
+
+    if (name === "incident_created" || name === "incident_updated") {
+      void get().fetchIncidents(get().page);
+      if (
+        eventIncidentId &&
+        get().detail?.incident_id === eventIncidentId
+      ) {
+        void get().fetchIncidentDetail(eventIncidentId);
+        void get().fetchIncidentActions(eventIncidentId);
+      }
+      return;
+    }
+
+    if (
+      (name === "action_executed" ||
+        name === "action_failed" ||
+        name === "action_rejected" ||
+        name === "action_rolled_back") &&
+      eventIncidentId &&
+      get().detail?.incident_id === eventIncidentId
+    ) {
+      void get().fetchIncidentActions(eventIncidentId);
+    }
   },
 }));

@@ -26,9 +26,32 @@ def auth_settings(monkeypatch):
     # live Elasticsearch cluster because the developer's .env is configured.
     monkeypatch.setenv("OS_LOG_BACKEND", "mock")
     monkeypatch.setenv("ALERTS_BACKEND", "postgres")
-    # Packet.ai settings in the developer's .env must not leak into tests.
+    # Packet.ai & per-agent LLM settings in the developer's .env must not leak into tests.
     monkeypatch.delenv("PACKET_API_BASE", raising=False)
     monkeypatch.delenv("OS_API_KEY", raising=False)
+    monkeypatch.delenv("OS_LLM_FALLBACK_MODELS", raising=False)
+    for agent_prefix in (
+        "ORCHESTRATOR",
+        "WEB",
+        "NETWORK",
+        "OS",
+        "CORRELATOR",
+        "RESPONSE",
+    ):
+        for suffix in (
+            "LLM_PROVIDER",
+            "LLM_MODEL",
+            "LLM_API_KEY",
+            "LLM_API_BASE",
+            "LLM_TEMPERATURE",
+            "LLM_TIMEOUT",
+            "LLM_MAX_RETRIES",
+            "FALLBACK_LLM_PROVIDER",
+            "FALLBACK_LLM_MODEL",
+            "FALLBACK_LLM_API_KEY",
+            "FALLBACK_LLM_API_BASE",
+        ):
+            monkeypatch.delenv(f"{agent_prefix}_{suffix}", raising=False)
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()

@@ -24,8 +24,9 @@ def capture_chat_litellm(monkeypatch) -> list[dict]:
 
 
 def configure_packet(monkeypatch) -> None:
-    monkeypatch.setenv("PACKET_API_BASE", PACKET_BASE)
-    monkeypatch.setenv("OS_API_KEY", "packet-key")
+    monkeypatch.setenv("OS_LLM_PROVIDER", "openai")
+    monkeypatch.setenv("OS_LLM_API_BASE", PACKET_BASE)
+    monkeypatch.setenv("OS_LLM_API_KEY", "packet-key")
     monkeypatch.setenv("OS_LLM_MODEL", PACKET_MODEL)
     monkeypatch.delenv("OS_LLM_REASONING_EFFORT", raising=False)
     monkeypatch.delenv("OS_LLM_FALLBACK_MODELS", raising=False)
@@ -76,18 +77,18 @@ def test_build_os_llm_chain_has_no_groq_fallbacks_for_packet(
 def test_build_os_llm_requires_os_api_key_for_packet(monkeypatch) -> None:
     capture_chat_litellm(monkeypatch)
     configure_packet(monkeypatch)
-    monkeypatch.delenv("OS_API_KEY", raising=False)
+    monkeypatch.delenv("OS_LLM_API_KEY", raising=False)
 
-    with pytest.raises(ValueError, match="OS_API_KEY is missing"):
+    with pytest.raises(ValueError, match="OS_LLM_API_KEY"):
         llm_module.build_os_llm()
 
 
 def test_build_os_llm_groq_configuration_is_unchanged(monkeypatch) -> None:
     created = capture_chat_litellm(monkeypatch)
-    monkeypatch.delenv("PACKET_API_BASE", raising=False)
-    monkeypatch.delenv("OS_API_KEY", raising=False)
-    monkeypatch.setenv("OS_LLM_MODEL", "groq/openai/gpt-oss-20b")
-    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.delenv("OS_LLM_API_BASE", raising=False)
+    monkeypatch.setenv("OS_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("OS_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("OS_LLM_API_KEY", "os-groq-key")
     monkeypatch.delenv("OS_LLM_REASONING_EFFORT", raising=False)
     monkeypatch.delenv("OS_LLM_FALLBACK_MODELS", raising=False)
 
@@ -96,16 +97,16 @@ def test_build_os_llm_groq_configuration_is_unchanged(monkeypatch) -> None:
     kwargs = created[0]
     assert kwargs["model"] == "groq/openai/gpt-oss-20b"
     assert "api_base" not in kwargs
-    assert "api_key" not in kwargs
+    assert kwargs["api_key"] == "os-groq-key"
     assert kwargs["model_kwargs"] == {"reasoning_effort": "low"}
 
 
 def test_build_os_llm_chain_keeps_groq_fallbacks(monkeypatch) -> None:
     capture_chat_litellm(monkeypatch)
-    monkeypatch.delenv("PACKET_API_BASE", raising=False)
-    monkeypatch.delenv("OS_API_KEY", raising=False)
-    monkeypatch.setenv("OS_LLM_MODEL", "groq/openai/gpt-oss-20b")
-    monkeypatch.setenv("GROQ_API_KEY", "groq-key")
+    monkeypatch.delenv("OS_LLM_API_BASE", raising=False)
+    monkeypatch.setenv("OS_LLM_PROVIDER", "groq")
+    monkeypatch.setenv("OS_LLM_MODEL", "openai/gpt-oss-20b")
+    monkeypatch.setenv("OS_LLM_API_KEY", "os-groq-key")
     monkeypatch.delenv("OS_LLM_FALLBACK_MODELS", raising=False)
 
     chain = llm_module.build_os_llm_chain()

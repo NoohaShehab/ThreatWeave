@@ -36,7 +36,7 @@ class Settings(BaseModel):
     login_max_attempts: int = Field(default=10, ge=1)
     login_window_seconds: int = Field(default=60, ge=1)
     alerts_page_size: int = Field(default=50, ge=1, le=100)
-    alerts_backend: str = ""
+    alerts_backend: str = "postgres"
     es_alerts_indices: str = ".alerts-security.alerts-default"
     app_env: str = "development"
 
@@ -82,7 +82,7 @@ def load_settings() -> Settings:
         login_max_attempts=int(os.getenv("LOGIN_MAX_ATTEMPTS", "10")),
         login_window_seconds=int(os.getenv("LOGIN_WINDOW_SECONDS", "60")),
         alerts_page_size=int(os.getenv("ALERTS_PAGE_SIZE", "50")),
-        alerts_backend=_env("ALERTS_BACKEND").lower(),
+        alerts_backend=_env("ALERTS_BACKEND", "postgres").lower() or "postgres",
         es_alerts_indices=(
             _env("ES_ALERTS_INDICES", ".alerts-security.alerts-default")
             or ".alerts-security.alerts-default"

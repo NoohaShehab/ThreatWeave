@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import math
 from datetime import datetime
 from typing import Any
@@ -32,6 +33,7 @@ from app.schemas.queue import AlertIngestionResponse
 
 
 router = APIRouter(tags=["alerts"])
+logger = logging.getLogger(__name__)
 
 
 def get_investigation_store(
@@ -174,11 +176,22 @@ async def list_alerts(
                     search=effective_search,
                 )
         except ElasticsearchClientError as exc:
-            raise HTTPException(
-                status_code=status.HTTP_502_BAD_GATEWAY,
-                detail=f"Failed to query alerts from Elasticsearch: {exc}",
-            ) from exc
+            if (
+                get_settings().alerts_backend != "elasticsearch"
+                and repository is not None
+            ):
+                logger.warning(
+                    "Elasticsearch alerts query failed (%s); falling back to PostgreSQL alerts",
+                    exc,
+                )
+                es_repository = None
+            else:
+                raise HTTPException(
+                    status_code=status.HTTP_502_BAD_GATEWAY,
+                    detail=f"Failed to query alerts from Elasticsearch: {exc}",
+                ) from exc
 
+    if es_repository is not None:
         if repository is not None:
             if items:
                 enrichments = await repository.get_alert_enrichments(

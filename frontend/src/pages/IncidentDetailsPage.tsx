@@ -6,7 +6,13 @@ import { SeverityBadge } from "../components/SeverityBadge";
 import { StatusBadge } from "../components/StatusBadge";
 import { useAuthStore } from "../stores/auth";
 import { useIncidentsStore } from "../stores/incidents";
-import type { IncidentStatus, InvestigationStatus } from "../types/api";
+import type {
+  ActionExecutionRecord,
+  ApprovalStatus,
+  IncidentActionItem,
+  IncidentStatus,
+  InvestigationStatus,
+} from "../types/api";
 
 const INCIDENT_STATUS_OPTIONS: Array<{ value: IncidentStatus; label: string }> = [
   { value: "OPEN", label: "Open" },
@@ -40,6 +46,313 @@ function renderAny(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+const approvalBadgeStyles: Record<ApprovalStatus, string> = {
+  PENDING_APPROVAL: "border-sev-medium/40 bg-sev-medium/10 text-sev-medium",
+  APPROVED: "border-accent/40 bg-accent/10 text-accent",
+  EXECUTED: "border-sev-low/40 bg-sev-low/10 text-sev-low",
+  REJECTED: "border-line-strong bg-surface-raised text-ink-muted",
+  FAILED: "border-sev-critical/40 bg-sev-critical/10 text-sev-critical",
+  CANCELLED: "border-line-strong bg-surface-raised text-ink-muted",
+};
+
+function IncidentActionsSection({
+  incidentId,
+  actions,
+  executions,
+  fallbackActions,
+  loading,
+  pendingActionId,
+  feedback,
+  canDecide,
+  onApprove,
+  onReject,
+  onRollback,
+  onDismissFeedback,
+}: {
+  incidentId: string;
+  actions: IncidentActionItem[];
+  executions: ActionExecutionRecord[];
+  fallbackActions: Array<Record<string, unknown>>;
+  loading: boolean;
+  pendingActionId: string | null;
+  feedback: { kind: "success" | "error"; message: string } | null;
+  canDecide: boolean;
+  onApprove: (incidentId: string, actionId: string, reason?: string) => Promise<void>;
+  onReject: (incidentId: string, actionId: string, reason?: string) => Promise<void>;
+  onRollback: (incidentId: string, actionId: string, reason?: string) => Promise<void>;
+  onDismissFeedback: () => void;
+}) {
+  const [reasons, setReasons] = useState<Record<string, string>>({});
+  const execByActionId = new Map<string, ActionExecutionRecord>();
+  for (const exec of executions) {
+    if (!execByActionId.has(exec.action_id)) {
+      execByActionId.set(exec.action_id, exec);
+    }
+  }
+
+  const displayActions: IncidentActionItem[] =
+    actions.length > 0
+      ? actions
+      : fallbackActions.map((raw, idx) => ({
+          action_id: String(raw.action_id ?? `ACT-${idx + 1}`),
+          action_type: String(raw.action_type ?? "CONTAINMENT_REVIEW"),
+          name: typeof raw.name === "string" ? raw.name : undefined,
+          description: String(
+            raw.description ?? raw.title ?? raw.action_type ?? "Recommended action",
+          ),
+          target: String(raw.target ?? "—"),
+          reason: String(raw.reason ?? ""),
+          approval_status: (raw.approval_status as ApprovalStatus) ?? "PENDING_APPROVAL",
+          approved_by:
+            typeof raw.approved_by === "string" ? raw.approved_by : null,
+          decision_reason:
+            typeof raw.decision_reason === "string" ? raw.decision_reason : null,
+        }));
+
+  return (
+    <section className="soc-card p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 className="text-sm font-semibold text-ink">
+            Recommended Actions & Response ({displayActions.length})
+          </h2>
+          <p className="text-xs text-ink-muted">
+            Approve to dispatch to the Response Agent, reject, or roll back
+            executed containment actions.
+          </p>
+        </div>
+        {loading && (
+          <span className="text-xs text-ink-muted">Syncing actions…</span>
+        )}
+      </div>
+
+      {feedback && (
+        <div
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={`mb-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+            feedback.kind === "error"
+              ? "border-sev-critical/40 bg-sev-critical/10 text-sev-critical"
+              : "border-sev-low/40 bg-sev-low/10 text-sev-low"
+          }`}
+        >
+          <span>{feedback.message}</span>
+          <button
+            type="button"
+            onClick={onDismissFeedback}
+            className="text-ink-muted hover:text-ink"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {displayActions.length === 0 ? (
+        <p className="text-sm text-ink-muted">No recommended actions.</p>
+      ) : (
+        <div className="space-y-3">
+          {displayActions.map((action) => {
+            const exec = execByActionId.get(action.action_id);
+            const effectiveStatus =
+              exec?.approval_status ?? action.approval_status ?? "PENDING_APPROVAL";
+            const isBusy = pendingActionId === action.action_id;
+            const canApproveOrReject =
+              effectiveStatus === "PENDING_APPROVAL" ||
+              effectiveStatus === "FAILED";
+            const canRollback =
+              effectiveStatus === "EXECUTED" &&
+              Boolean(exec?.rollback?.supported) &&
+              !exec?.rollback?.rolled_back;
+
+            return (
+              <div
+                key={action.action_id}
+                className="rounded-lg border border-line bg-surface p-4 text-xs"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono text-[11px] text-accent">
+                        {action.action_id}
+                      </span>
+                      <span className="rounded bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-muted">
+                        {action.action_type}
+                      </span>
+                      <span className="font-mono text-[11px] text-ink">
+                        target: {action.target}
+                      </span>
+                    </div>
+                    <p className="mt-1.5 text-sm font-medium text-ink">
+                      {action.name || action.description}
+                    </p>
+                    {action.name && action.description !== action.name && (
+                      <p className="mt-0.5 text-ink-muted">
+                        {action.description}
+                      </p>
+                    )}
+                    {action.reason && (
+                      <p className="mt-1 text-ink-muted">
+                        Reason: {action.reason}
+                      </p>
+                    )}
+                  </div>
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                      approvalBadgeStyles[effectiveStatus] ??
+                      "border-line-strong bg-surface-raised text-ink-muted"
+                    }`}
+                  >
+                    {effectiveStatus.replace(/_/g, " ")}
+                  </span>
+                </div>
+
+                {(action.approved_by || action.decision_reason) && (
+                  <p className="mt-2 text-[11px] text-ink-muted">
+                    {action.approved_by ? `By ${action.approved_by}` : ""}
+                    {action.approved_by && action.decision_reason ? " · " : ""}
+                    {action.decision_reason ?? ""}
+                  </p>
+                )}
+
+                {exec && (
+                  <div className="mt-3 rounded-lg border border-line/80 bg-surface-elevated p-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-semibold text-ink">
+                        Execution ({exec.mode})
+                      </span>
+                      <span className="font-mono text-[11px] text-ink-muted">
+                        {exec.execution_id}
+                      </span>
+                    </div>
+                    {exec.summary && (
+                      <p className="mt-1 text-ink">{exec.summary}</p>
+                    )}
+                    {exec.error && (
+                      <p className="mt-1 text-sev-critical">{exec.error}</p>
+                    )}
+                    {exec.tool_calls.length > 0 && (
+                      <ul className="mt-2 space-y-1.5">
+                        {exec.tool_calls.map((tc, idx) => (
+                          <li
+                            key={idx}
+                            className="rounded border border-line bg-surface px-2.5 py-1.5 font-mono text-[11px]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-ink">
+                                {tc.tool_name} ({tc.mode})
+                              </span>
+                              <span
+                                className={
+                                  tc.success ? "text-sev-low" : "text-sev-critical"
+                                }
+                              >
+                                {tc.success ? "OK" : "FAILED"} ·{" "}
+                                {Math.round(tc.duration_ms)}ms
+                              </span>
+                            </div>
+                            {tc.command_preview && (
+                              <p className="mt-1 break-all text-accent">
+                                $ {tc.command_preview}
+                              </p>
+                            )}
+                            {tc.stdout && (
+                              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-ink-muted">
+                                {tc.stdout}
+                              </pre>
+                            )}
+                            {tc.stderr && (
+                              <pre className="mt-1 max-h-24 overflow-auto whitespace-pre-wrap text-sev-critical">
+                                {tc.stderr}
+                              </pre>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {exec.rollback?.rolled_back && (
+                      <p className="mt-2 text-[11px] text-sev-medium">
+                        Rolled back by {exec.rollback.rolled_back_by ?? "analyst"}
+                        {exec.rollback.rollback_reason
+                          ? `: ${exec.rollback.rollback_reason}`
+                          : ""}
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {canDecide && (canApproveOrReject || canRollback) && (
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <input
+                      type="text"
+                      className="soc-input max-w-sm py-1.5 text-xs"
+                      placeholder="Decision / rollback note (optional)…"
+                      value={reasons[action.action_id] ?? ""}
+                      onChange={(e) =>
+                        setReasons((prev) => ({
+                          ...prev,
+                          [action.action_id]: e.target.value,
+                        }))
+                      }
+                      disabled={isBusy}
+                    />
+                    {canApproveOrReject && (
+                      <>
+                        <button
+                          type="button"
+                          className="soc-button soc-button-primary px-3 py-1.5 text-xs"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void onApprove(
+                              incidentId,
+                              action.action_id,
+                              reasons[action.action_id],
+                            )
+                          }
+                        >
+                          {isBusy ? "Executing…" : "Approve & Execute"}
+                        </button>
+                        <button
+                          type="button"
+                          className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
+                          disabled={isBusy}
+                          onClick={() =>
+                            void onReject(
+                              incidentId,
+                              action.action_id,
+                              reasons[action.action_id],
+                            )
+                          }
+                        >
+                          Reject
+                        </button>
+                      </>
+                    )}
+                    {canRollback && (
+                      <button
+                        type="button"
+                        className="soc-button soc-button-ghost border-sev-medium/50 px-3 py-1.5 text-xs text-sev-medium"
+                        disabled={isBusy}
+                        onClick={() =>
+                          void onRollback(
+                            incidentId,
+                            action.action_id,
+                            reasons[action.action_id],
+                          )
+                        }
+                      >
+                        {isBusy ? "Rolling back…" : "Rollback"}
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </section>
+  );
+}
+
 export function IncidentDetailsPage() {
   const { incidentId = "" } = useParams();
   const canUpdateIncidentStatus = useAuthStore(
@@ -62,6 +375,26 @@ export function IncidentDetailsPage() {
   const clearUpdateFeedback = useIncidentsStore(
     (state) => state.clearUpdateFeedback,
   );
+  const actions = useIncidentsStore((state) => state.actions);
+  const executions = useIncidentsStore((state) => state.executions);
+  const loadingActions = useIncidentsStore((state) => state.loadingActions);
+  const actionPendingId = useIncidentsStore((state) => state.actionPendingId);
+  const actionFeedback = useIncidentsStore((state) => state.actionFeedback);
+  const fetchIncidentActions = useIncidentsStore(
+    (state) => state.fetchIncidentActions,
+  );
+  const approveIncidentAction = useIncidentsStore(
+    (state) => state.approveIncidentAction,
+  );
+  const rejectIncidentAction = useIncidentsStore(
+    (state) => state.rejectIncidentAction,
+  );
+  const rollbackIncidentAction = useIncidentsStore(
+    (state) => state.rollbackIncidentAction,
+  );
+  const clearActionFeedback = useIncidentsStore(
+    (state) => state.clearActionFeedback,
+  );
 
   const [selectedStatus, setSelectedStatus] = useState<IncidentStatus>("OPEN");
   const [statusReason, setStatusReason] = useState("");
@@ -69,8 +402,9 @@ export function IncidentDetailsPage() {
   useEffect(() => {
     if (incidentId) {
       void fetchIncidentDetail(incidentId);
+      void fetchIncidentActions(incidentId);
     }
-  }, [incidentId, fetchIncidentDetail]);
+  }, [incidentId, fetchIncidentDetail, fetchIncidentActions]);
 
   useEffect(() => {
     if (detail) {
@@ -577,36 +911,21 @@ export function IncidentDetailsPage() {
         </section>
       )}
 
-      {/* Recommended Actions */}
-      {detail.recommended_actions.length > 0 && (
-        <section className="soc-card p-5">
-          <h2 className="mb-3 text-sm font-semibold text-ink">
-            Recommended Actions ({detail.recommended_actions.length})
-          </h2>
-          <ul className="space-y-2">
-            {detail.recommended_actions.map((action, idx) => (
-              <li
-                key={idx}
-                className="rounded-lg border border-line bg-surface px-3 py-2.5 text-xs"
-              >
-                <p className="font-medium text-ink">
-                  {String(
-                    action.description ??
-                      action.title ??
-                      action.action_type ??
-                      renderAny(action),
-                  )}
-                </p>
-                {typeof action.approval_status === "string" && (
-                  <p className="mt-1 text-ink-muted">
-                    Approval: {action.approval_status}
-                  </p>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
+      {/* Recommended Actions & Response Execution */}
+      <IncidentActionsSection
+        incidentId={detail.incident_id}
+        actions={actions}
+        executions={executions}
+        fallbackActions={detail.recommended_actions}
+        loading={loadingActions}
+        pendingActionId={actionPendingId}
+        feedback={actionFeedback}
+        canDecide={canUpdateIncidentStatus}
+        onApprove={approveIncidentAction}
+        onReject={rejectIncidentAction}
+        onRollback={rollbackIncidentAction}
+        onDismissFeedback={clearActionFeedback}
+      />
 
       {/* Audit History */}
       <section className="soc-card p-5">

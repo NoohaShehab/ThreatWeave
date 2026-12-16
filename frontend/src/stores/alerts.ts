@@ -179,11 +179,51 @@ function describeEvent(
         message: `Worker picked up ${id} (${data.active_workers ?? "?"}/${data.max_jobs ?? "?"} busy).`,
         tone: "info",
       };
-    case "investigation_progress":
+    case "investigation_progress": {
+      const step = String(data.step ?? "");
+      const stepData =
+        typeof data.data === "object" && data.data !== null
+          ? (data.data as Record<string, unknown>)
+          : {};
+      const agent =
+        typeof stepData.agent === "string" && stepData.agent.trim()
+          ? stepData.agent.trim()
+          : null;
+
+      if (step === "agent_started" && agent) {
+        return { message: `${id}: ${agent} started.`, tone: "info" };
+      }
+      if (step === "agent_completed" && agent) {
+        return { message: `${id}: ${agent} finished.`, tone: "success" };
+      }
+      if (step === "agent_failed" && agent) {
+        const failStatus =
+          typeof stepData.status === "string" && stepData.status.trim()
+            ? stepData.status.trim()
+            : "failed";
+        return { message: `${id}: ${agent} ${failStatus}.`, tone: "danger" };
+      }
+      if (
+        step === "routing_completed" &&
+        Array.isArray(stepData.selected_agents) &&
+        stepData.selected_agents.length > 0
+      ) {
+        return {
+          message: `${id}: routing completed (${stepData.selected_agents.map(String).join(", ")}).`,
+          tone: "muted",
+        };
+      }
+      if (step === "pivot_triggered" && typeof stepData.target_agent === "string") {
+        return {
+          message: `${id}: pivot triggered → ${stepData.target_agent}.`,
+          tone: "warning",
+        };
+      }
       return {
-        message: `${id}: ${String(data.step ?? "").replace(/_/g, " ")}.`,
+        message: `${id}: ${step.replace(/_/g, " ")}.`,
         tone: "muted",
       };
+    }
     case "investigation_completed":
       return {
         message: `${id} finished (${String(data.status ?? "completed")}).`,
@@ -193,6 +233,36 @@ function describeEvent(
       return {
         message: `${id} failed: ${String(data.error ?? "unknown error")}.`,
         tone: "danger",
+      };
+    case "incident_created":
+      return {
+        message: `Incident ${String(data.incident_id ?? "")} created${data.title ? `: ${String(data.title)}` : ""}.`,
+        tone: "warning",
+      };
+    case "incident_updated":
+      return {
+        message: `Incident ${String(data.incident_id ?? "")} updated with new findings.`,
+        tone: "info",
+      };
+    case "action_executed":
+      return {
+        message: `Action ${String(data.action_id ?? "")} executed on ${String(data.incident_id ?? "")}.`,
+        tone: "success",
+      };
+    case "action_failed":
+      return {
+        message: `Action ${String(data.action_id ?? "")} failed on ${String(data.incident_id ?? "")}.`,
+        tone: "danger",
+      };
+    case "action_rejected":
+      return {
+        message: `Action ${String(data.action_id ?? "")} rejected on ${String(data.incident_id ?? "")}.`,
+        tone: "muted",
+      };
+    case "action_rolled_back":
+      return {
+        message: `Action ${String(data.action_id ?? "")} rolled back on ${String(data.incident_id ?? "")}.`,
+        tone: "warning",
       };
     default:
       return { message: `${name}${id ? `: ${id}` : ""}`, tone: "muted" };

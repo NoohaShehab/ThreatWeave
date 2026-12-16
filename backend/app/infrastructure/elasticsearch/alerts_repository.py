@@ -424,16 +424,10 @@ class ElasticsearchAlertsRepository:
 
 
 def get_es_alerts_repository() -> ElasticsearchAlertsRepository | None:
-    """Return an ElasticsearchAlertsRepository when Elasticsearch alerts are enabled."""
+    """Return an ElasticsearchAlertsRepository only when explicitly enabled."""
 
-    settings = get_settings()
-    backend = settings.alerts_backend.strip().lower()
-    if backend == "postgres":
-        return None
-
-    es_url = os.getenv("ES_URL", "").strip()
-    es_key = os.getenv("ES_READONLY_API_KEY", "").strip()
-    if backend == "elasticsearch" or (es_url and es_key):
+    backend = get_settings().alerts_backend.strip().lower()
+    if backend == "elasticsearch":
         return ElasticsearchAlertsRepository()
     return None
 

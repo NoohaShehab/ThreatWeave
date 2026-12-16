@@ -169,7 +169,13 @@ export type SseEventName =
   | "worker_started"
   | "investigation_progress"
   | "investigation_completed"
-  | "investigation_failed";
+  | "investigation_failed"
+  | "incident_created"
+  | "incident_updated"
+  | "action_executed"
+  | "action_failed"
+  | "action_rejected"
+  | "action_rolled_back";
 
 export interface SseEvent {
   event: SseEventName;
@@ -244,4 +250,86 @@ export interface IncidentDetail extends IncidentSummary {
 export interface IncidentStatusUpdateRequest {
   status: IncidentStatus;
   reason?: string;
+}
+
+export type ApprovalStatus =
+  | "PENDING_APPROVAL"
+  | "APPROVED"
+  | "REJECTED"
+  | "EXECUTED"
+  | "FAILED"
+  | "CANCELLED";
+
+export type ExecutionMode = "dry_run" | "docker" | "ssh" | "local";
+
+export interface ToolCallRecord {
+  tool_name: string;
+  arguments: Record<string, unknown>;
+  command_preview: string | null;
+  mode: ExecutionMode;
+  success: boolean;
+  verified: boolean;
+  stdout: string;
+  stderr: string;
+  duration_ms: number;
+  executed_at: string;
+}
+
+export interface RollbackSpec {
+  supported: boolean;
+  tool_name: string | null;
+  arguments: Record<string, unknown>;
+  command_preview: string | null;
+  rolled_back: boolean;
+  rolled_back_at: string | null;
+  rolled_back_by: string | null;
+  rollback_reason: string | null;
+}
+
+export interface ActionExecutionRecord {
+  execution_id: string;
+  incident_id: string;
+  action_id: string;
+  action_type: string;
+  target: string;
+  approval_status: ApprovalStatus;
+  approved_by: string | null;
+  decision_reason: string | null;
+  mode: ExecutionMode;
+  tool_calls: ToolCallRecord[];
+  summary: string;
+  error: string | null;
+  rollback: RollbackSpec | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IncidentActionItem {
+  action_id: string;
+  incident_id?: string | null;
+  action_type: string;
+  name?: string;
+  description: string;
+  target: string;
+  reason: string;
+  expected_benefit?: string;
+  risks?: string[];
+  prerequisites?: string[];
+  confidence?: number;
+  approval_status: ApprovalStatus;
+  approved_by?: string | null;
+  decision_reason?: string | null;
+  decided_at?: string | null;
+  [key: string]: unknown;
+}
+
+export interface IncidentActionsResponse {
+  incident_id: string;
+  actions: IncidentActionItem[];
+  executions: ActionExecutionRecord[];
+}
+
+export interface ActionDecisionResponse {
+  action: IncidentActionItem;
+  execution: ActionExecutionRecord | null;
 }

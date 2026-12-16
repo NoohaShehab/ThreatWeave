@@ -26,8 +26,8 @@ DEFAULT_AGENT_IDS: dict[AgentKey, str] = {
 }
 ExecutionStatus = Literal["COMPLETED", "SKIPPED", "FAILED", "TIMED_OUT"]
 OrchestratorStatus = Literal["COMPLETED", "PARTIAL", "FAILED", "PENDING_RETRY"]
-ProviderName = Literal["groq", "gemini"]
-DecisionSource = Literal["groq", "gemini", "system"]
+ProviderName = str
+DecisionSource = str
 StoppedStage = Literal["triage", "dispatch", "review", "completed"]
 ErrorCategory = Literal[
     "validation_error",

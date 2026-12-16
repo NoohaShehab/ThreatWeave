@@ -240,13 +240,11 @@ def test_persistence_repository_incident_sql_queries() -> None:
             "title": "Test incident",
             "summary": "Summary",
             "severity": "HIGH",
-            "status": "OPEN",
             "confidence": 0.9,
             "confidence_rationale": "Strong evidence",
-            "alert_ids": ["ALT-1"],
-            "investigation_ids": ["INV-1"],
-            "finding_ids": ["FND-1"],
-            "agent_sources": ["os_agent"],
+            "alert_ids": '["ALT-1"]',
+            "finding_ids": '["FND-1"]',
+            "agent_sources": '["os_agent"]',
             "confirmed_facts": "[]",
             "hypotheses": "[]",
             "cross_agent_analysis": "",
@@ -255,10 +253,11 @@ def test_persistence_repository_incident_sql_queries() -> None:
             "missing_information": "[]",
             "attack_chain": "[]",
             "timeline": "[]",
-            "evidence": "[]",
+            "relationship_assessments": "[]",
             "recommended_actions": "[]",
             "audit_history": "[]",
-            "details": "{}",
+            "report": '{"analyst_status": "OPEN"}',
+            "merged_into_incident_id": None,
             "first_observed_time": now,
             "last_observed_time": now,
             "created_at": now,
@@ -285,5 +284,5 @@ def test_persistence_repository_incident_sql_queries() -> None:
         for sql, args in connection.statements
         if "UPDATE incidents" in sql
     )
-    assert update_args[1] == "CLOSED"
+    assert '"analyst_status": "CLOSED"' in update_args[1]
     assert "Verified containment" in update_args[3]

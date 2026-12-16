@@ -496,33 +496,38 @@ class PersistenceRepository:
         self,
         incident: dict[str, Any],
     ) -> None:
-        """Persist or update an incident created by the Correlation Agent."""
+        """Persist or update an incident in main's PostgreSQL incidents table."""
 
         now = datetime.now(timezone.utc)
         created_at = incident.get("created_at") or now
         updated_at = incident.get("updated_at") or now
+        report_payload = dict(incident.get("report") or incident.get("details") or {})
+        if incident.get("status"):
+            report_payload.setdefault(
+                "analyst_status", str(incident["status"]).upper()
+            )
         async with self._pool.acquire() as connection:
             await connection.execute(
                 "INSERT INTO incidents ("
-                "incident_id, title, summary, severity, status, confidence, "
-                "confidence_rationale, alert_ids, investigation_ids, finding_ids, "
-                "agent_sources, confirmed_facts, hypotheses, cross_agent_analysis, "
+                "incident_id, title, severity, confidence, confidence_rationale, "
+                "alert_ids, finding_ids, agent_sources, first_observed_time, "
+                "last_observed_time, created_at, updated_at, summary, "
+                "confirmed_facts, hypotheses, cross_agent_analysis, "
                 "impact_assessment, unconfirmed_impact, missing_information, "
-                "attack_chain, timeline, evidence, recommended_actions, "
-                "audit_history, details, first_observed_time, last_observed_time, "
-                "created_at, updated_at"
+                "rejected_candidates, historical_context_used, attack_chain, "
+                "timeline, relationship_assessments, uncertain_relationships, "
+                "recommended_actions, report, audit_history"
                 ") VALUES ("
-                "$1,$2,$3,$4,$5,$6,$7,$8::text[],$9::text[],$10::text[],"
-                "$11::text[],$12::jsonb,$13::jsonb,$14,$15,$16::jsonb,$17::jsonb,"
-                "$18::jsonb,$19::jsonb,$20::jsonb,$21::jsonb,$22::jsonb,$23::jsonb,"
-                "$24,$25,$26,$27"
+                "$1,$2,$3,$4,$5,$6::jsonb,$7::jsonb,$8::jsonb,$9,$10,"
+                "$11,$12,$13,$14::jsonb,$15::jsonb,$16,$17,$18::jsonb,"
+                "$19::jsonb,$20::jsonb,$21,$22::jsonb,$23::jsonb,$24::jsonb,"
+                "$25::jsonb,$26::jsonb,$27::jsonb,$28::jsonb"
                 ") ON CONFLICT (incident_id) DO UPDATE SET "
                 "title = EXCLUDED.title, summary = EXCLUDED.summary, "
-                "severity = EXCLUDED.severity, status = EXCLUDED.status, "
+                "severity = EXCLUDED.severity, "
                 "confidence = EXCLUDED.confidence, "
                 "confidence_rationale = EXCLUDED.confidence_rationale, "
                 "alert_ids = EXCLUDED.alert_ids, "
-                "investigation_ids = EXCLUDED.investigation_ids, "
                 "finding_ids = EXCLUDED.finding_ids, "
                 "agent_sources = EXCLUDED.agent_sources, "
                 "confirmed_facts = EXCLUDED.confirmed_facts, "
@@ -533,40 +538,45 @@ class PersistenceRepository:
                 "missing_information = EXCLUDED.missing_information, "
                 "attack_chain = EXCLUDED.attack_chain, "
                 "timeline = EXCLUDED.timeline, "
-                "evidence = EXCLUDED.evidence, "
+                "relationship_assessments = EXCLUDED.relationship_assessments, "
                 "recommended_actions = EXCLUDED.recommended_actions, "
+                "report = EXCLUDED.report, "
                 "audit_history = EXCLUDED.audit_history, "
-                "details = EXCLUDED.details, "
                 "first_observed_time = EXCLUDED.first_observed_time, "
                 "last_observed_time = EXCLUDED.last_observed_time, "
                 "updated_at = EXCLUDED.updated_at",
                 incident["incident_id"],
                 incident["title"],
-                incident.get("summary", ""),
                 str(incident.get("severity", "MEDIUM")).upper(),
-                str(incident.get("status", "OPEN")).upper(),
                 float(incident.get("confidence", 0.5)),
                 incident.get("confidence_rationale", ""),
-                list(incident.get("alert_ids") or []),
-                list(incident.get("investigation_ids") or []),
-                list(incident.get("finding_ids") or []),
-                list(incident.get("agent_sources") or []),
+                json.dumps(list(incident.get("alert_ids") or [])),
+                json.dumps(list(incident.get("finding_ids") or [])),
+                json.dumps(list(incident.get("agent_sources") or [])),
+                incident.get("first_observed_time"),
+                incident.get("last_observed_time"),
+                created_at,
+                updated_at,
+                incident.get("summary", ""),
                 json.dumps(incident.get("confirmed_facts") or []),
                 json.dumps(incident.get("hypotheses") or []),
                 incident.get("cross_agent_analysis", ""),
                 incident.get("impact_assessment", ""),
                 json.dumps(incident.get("unconfirmed_impact") or []),
                 json.dumps(incident.get("missing_information") or []),
+                json.dumps(incident.get("rejected_candidates") or []),
+                incident.get("historical_context_used", ""),
                 json.dumps(incident.get("attack_chain") or []),
                 json.dumps(incident.get("timeline") or []),
-                json.dumps(incident.get("evidence") or []),
+                json.dumps(
+                    incident.get("relationship_assessments")
+                    or incident.get("evidence")
+                    or []
+                ),
+                json.dumps(incident.get("uncertain_relationships") or []),
                 json.dumps(incident.get("recommended_actions") or []),
+                json.dumps(report_payload),
                 json.dumps(incident.get("audit_history") or []),
-                json.dumps(incident.get("details") or {}),
-                incident.get("first_observed_time"),
-                incident.get("last_observed_time"),
-                created_at,
-                updated_at,
             )
 
     async def list_incidents(
@@ -583,7 +593,11 @@ class PersistenceRepository:
 
         if status and status.strip() and status.strip().lower() != "all":
             params.append(status.strip().upper())
-            where_clauses.append(f"UPPER(inc.status) = ${len(params)}")
+            where_clauses.append(
+                "(CASE WHEN inc.merged_into_incident_id IS NOT NULL THEN 'MERGED' "
+                "ELSE COALESCE(inc.report->>'analyst_status', 'OPEN') END) "
+                f"= ${len(params)}"
+            )
         if severity and severity.strip() and severity.strip().lower() != "all":
             params.append(severity.strip().upper())
             where_clauses.append(f"UPPER(inc.severity) = ${len(params)}")
@@ -594,7 +608,7 @@ class PersistenceRepository:
                 f"(inc.incident_id ILIKE ${idx} "
                 f"OR inc.title ILIKE ${idx} "
                 f"OR inc.summary ILIKE ${idx} "
-                f"OR EXISTS (SELECT 1 FROM unnest(inc.alert_ids) AS aid WHERE aid ILIKE ${idx}))"
+                f"OR inc.alert_ids::text ILIKE ${idx})"
             )
 
         where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
@@ -613,13 +627,15 @@ class PersistenceRepository:
             offset_idx = len(params) + 2
             rows = await connection.fetch(
                 "SELECT inc.incident_id, inc.title, inc.summary, inc.severity, "
-                "inc.status, inc.confidence, inc.alert_ids, inc.investigation_ids, "
-                "inc.finding_ids, inc.agent_sources, inc.first_observed_time, "
+                "inc.confidence, inc.alert_ids, inc.finding_ids, "
+                "inc.agent_sources, inc.first_observed_time, "
                 "inc.last_observed_time, inc.created_at, inc.updated_at, "
+                "inc.report, inc.merged_into_incident_id, "
                 "COALESCE((SELECT array_agg(DISTINCT inv.investigation_id) "
                 "  FROM investigations inv "
-                "  WHERE inv.investigation_id = ANY(inc.investigation_ids) "
-                "     OR inv.alert_id = ANY(inc.alert_ids)), '{}'::text[]) AS resolved_investigation_ids "
+                "  WHERE inv.alert_id = ANY("
+                "    ARRAY(SELECT jsonb_array_elements_text(COALESCE(inc.alert_ids, '[]'::jsonb)))"
+                "  )), '{}'::text[]) AS resolved_investigation_ids "
                 "FROM incidents inc"
                 f"{where_sql} "
                 "ORDER BY inc.updated_at DESC, inc.incident_id DESC "
@@ -640,8 +656,7 @@ class PersistenceRepository:
             if row is None:
                 return None
 
-            alert_ids = list(row["alert_ids"] or [])
-            investigation_ids = list(row["investigation_ids"] or [])
+            alert_ids = [str(item) for item in _json_load(row["alert_ids"], [])]
 
             alert_rows = []
             if alert_ids:
@@ -658,16 +673,14 @@ class PersistenceRepository:
                 )
 
             inv_rows = []
-            if investigation_ids or alert_ids:
+            if alert_ids:
                 inv_rows = await connection.fetch(
                     "SELECT i.investigation_id, i.alert_id, i.status, i.created_at, "
                     "i.completed_at, r.confidence, r.findings, r.recommended_actions "
                     "FROM investigations i "
                     "LEFT JOIN reports r ON r.investigation_id = i.investigation_id "
-                    "WHERE i.investigation_id = ANY($1::text[]) "
-                    "   OR i.alert_id = ANY($2::text[]) "
+                    "WHERE i.alert_id = ANY($1::text[]) "
                     "ORDER BY i.created_at DESC",
-                    investigation_ids,
                     alert_ids,
                 )
 
@@ -705,14 +718,23 @@ class PersistenceRepository:
         async with self._pool.acquire() as connection:
             async with connection.transaction():
                 existing = await connection.fetchrow(
-                    "SELECT status, audit_history FROM incidents "
-                    "WHERE incident_id = $1 FOR UPDATE",
+                    "SELECT report, audit_history, merged_into_incident_id "
+                    "FROM incidents WHERE incident_id = $1 FOR UPDATE",
                     incident_id,
                 )
                 if existing is None:
                     return None
 
-                previous_status = str(existing["status"])
+                report_data = _json_load(existing["report"], {})
+                if not isinstance(report_data, dict):
+                    report_data = {}
+                previous_status = (
+                    "MERGED"
+                    if existing["merged_into_incident_id"] is not None
+                    else str(report_data.get("analyst_status") or "OPEN").upper()
+                )
+                report_data["analyst_status"] = normalized_status
+
                 audit_history = list(_json_load(existing["audit_history"], []))
                 if normalized_status == "CLOSED":
                     action_name = "CLOSED"
@@ -738,11 +760,11 @@ class PersistenceRepository:
 
                 await connection.execute(
                     "UPDATE incidents "
-                    "SET status = $2, updated_at = $3::timestamptz, "
+                    "SET report = $2::jsonb, updated_at = $3::timestamptz, "
                     "audit_history = $4::jsonb "
                     "WHERE incident_id = $1",
                     incident_id,
-                    normalized_status,
+                    json.dumps(report_data),
                     now,
                     json.dumps(audit_history),
                 )
@@ -792,29 +814,47 @@ def _merge_str_lists(*lists: Any) -> list[str]:
     return merged
 
 
+def _incident_status_from_row(row: Any) -> str:
+    merged_into = (
+        row.get("merged_into_incident_id")
+        if hasattr(row, "get")
+        else row["merged_into_incident_id"]
+    )
+    if merged_into is not None:
+        return "MERGED"
+    report_data = _json_load(
+        row.get("report") if hasattr(row, "get") else row["report"], {}
+    )
+    if isinstance(report_data, dict):
+        analyst_status = report_data.get("analyst_status")
+        if isinstance(analyst_status, str) and analyst_status.strip():
+            return analyst_status.strip().upper()
+    return "OPEN"
+
+
 def _row_to_incident_summary(row: Any) -> IncidentSummary:
-    alert_ids = list(row["alert_ids"] or [])
-    stored_inv_ids = list(row["investigation_ids"] or [])
+    alert_ids = [str(item) for item in _json_load(row["alert_ids"], [])]
     resolved_inv_ids = (
         list(row["resolved_investigation_ids"] or [])
         if hasattr(row, "get") and row.get("resolved_investigation_ids") is not None
-        else stored_inv_ids
+        else []
     )
-    investigation_ids = _merge_str_lists(stored_inv_ids, resolved_inv_ids)
-    finding_ids = list(row["finding_ids"] or [])
+    investigation_ids = _merge_str_lists(resolved_inv_ids)
+    finding_ids = [str(item) for item in _json_load(row["finding_ids"], [])]
+    agent_sources = [str(item) for item in _json_load(row["agent_sources"], [])]
     return IncidentSummary(
         incident_id=row["incident_id"],
         title=row["title"],
         summary=row["summary"] or "",
         severity=row["severity"],
-        status=row["status"],
+        status=_incident_status_from_row(row),  # type: ignore[arg-type]
         confidence=float(row["confidence"] if row["confidence"] is not None else 0.5),
         alert_ids=alert_ids,
         investigation_ids=investigation_ids,
         finding_ids=finding_ids,
         linked_alerts_count=len(alert_ids),
         linked_investigations_count=len(investigation_ids) or len(finding_ids),
-        agent_sources=list(row["agent_sources"] or []),
+        agent_sources=agent_sources,
         first_observed_time=row["first_observed_time"],
         last_observed_time=row["last_observed_time"],
         created_at=row["created_at"],
@@ -828,18 +868,21 @@ def _row_to_incident_detail(
     linked_alerts: list[AlertRow],
     linked_investigations: list[LinkedInvestigationSummary],
 ) -> IncidentDetail:
-    alert_ids = list(row["alert_ids"] or [])
+    alert_ids = [str(item) for item in _json_load(row["alert_ids"], [])]
     investigation_ids = _merge_str_lists(
-        list(row["investigation_ids"] or []),
         [inv.investigation_id for inv in linked_investigations],
     )
-    finding_ids = list(row["finding_ids"] or [])
+    finding_ids = [str(item) for item in _json_load(row["finding_ids"], [])]
+    agent_sources = [str(item) for item in _json_load(row["agent_sources"], [])]
+    report_data = _json_load(row["report"], {})
+    if not isinstance(report_data, dict):
+        report_data = {}
     return IncidentDetail(
         incident_id=row["incident_id"],
         title=row["title"],
         summary=row["summary"] or "",
         severity=row["severity"],
-        status=row["status"],
+        status=_incident_status_from_row(row),  # type: ignore[arg-type]
         confidence=float(row["confidence"] if row["confidence"] is not None else 0.5),
         confidence_rationale=row["confidence_rationale"] or "",
         alert_ids=alert_ids,
@@ -847,7 +890,7 @@ def _row_to_incident_detail(
         finding_ids=finding_ids,
         linked_alerts_count=len(alert_ids),
         linked_investigations_count=len(linked_investigations) or len(investigation_ids) or len(finding_ids),
-        agent_sources=list(row["agent_sources"] or []),
+        agent_sources=agent_sources,
         first_observed_time=row["first_observed_time"],
         last_observed_time=row["last_observed_time"],
         created_at=row["created_at"],
@@ -860,10 +903,10 @@ def _row_to_incident_detail(
         missing_information=_json_load(row["missing_information"], []),
         attack_chain=_json_load(row["attack_chain"], []),
         timeline=_json_load(row["timeline"], []),
-        evidence=_json_load(row["evidence"], []),
+        evidence=_json_load(row["relationship_assessments"], []),
         recommended_actions=_json_load(row["recommended_actions"], []),
         audit_history=_json_load(row["audit_history"], []),
-        details=_json_load(row["details"], {}),
+        details=report_data,
         linked_alerts=linked_alerts,
         linked_investigations=linked_investigations,
     )

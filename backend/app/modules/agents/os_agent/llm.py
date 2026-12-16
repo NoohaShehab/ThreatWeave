@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 from langchain_litellm import ChatLiteLLM
 from litellm.exceptions import RateLimitError
 
+from app.core.llm_config import AgentLLMConfig, AgentLLMEndpoint
+
 
 # ThreatWeave/
 PROJECT_ROOT = Path(__file__).resolve().parents[5]
@@ -204,117 +206,111 @@ async def ainvoke_with_rate_limit_cooldown(
     raise RuntimeError("No runnable was invoked")
 
 
+def _build_os_endpoint(
+    endpoint: AgentLLMEndpoint,
+    *,
+    temperature: float,
+    timeout: float,
+    max_retries: int,
+) -> ChatLiteLLM:
+    litellm_model = endpoint.litellm_model()
+    model_kwargs: dict[str, object] = {}
+    reasoning_effort = _reasoning_effort(litellm_model)
+    if reasoning_effort is not None:
+        model_kwargs["reasoning_effort"] = reasoning_effort
+
+    connection_kwargs: dict[str, object] = {"api_key": endpoint.api_key}
+    if endpoint.api_base:
+        connection_kwargs["api_base"] = endpoint.api_base
+
+    return ChatLiteLLM(
+        model=litellm_model,
+        temperature=temperature,
+        request_timeout=timeout,
+        max_retries=max_retries,
+        **connection_kwargs,
+        **({"model_kwargs": model_kwargs} if model_kwargs else {}),
+    )
+
+
 def build_os_llm(
     model_name: str | None = None,
     *,
     max_retries: int | None = None,
 ) -> ChatLiteLLM:
-    """Create one LLM in the Linux OS Agent model chain.
+    """Create one LLM in the Linux OS Agent model chain strictly from OS_LLM_* env vars."""
 
-    Model strings use LiteLLM provider prefixes, for example
-    ``groq/openai/gpt-oss-20b``. Provider credentials are resolved by
-    LiteLLM from the environment; only Groq is checked eagerly so a
-    misconfigured local setup fails with a clear message.
-    """
-
-    model_name = (
-        model_name
-        or os.getenv("OS_LLM_MODEL", "groq/openai/gpt-oss-20b")
-    ).strip()
-
-    if not model_name:
-        raise ValueError("OS_LLM_MODEL cannot be empty")
-
-    api_key = os.getenv("OS_API_KEY", "").strip() or None
-    api_base = (
-        os.getenv("PACKET_API_BASE", "").strip().rstrip("/") or None
+    cfg = AgentLLMConfig.from_env(
+        "OS",
+        default_temperature=0.0,
+        default_timeout=30.0,
+        default_max_retries=3,
+        require_primary=True,
     )
+    assert cfg.primary is not None
 
-    if api_base is not None:
-        if api_key is None:
-            raise ValueError("OS_API_KEY is missing from .env")
+    endpoint = (
+        cfg.primary.model_copy(update={"model": model_name.strip()})
+        if model_name is not None and model_name.strip()
+        else cfg.primary
+    )
+    effective_retries = cfg.max_retries if max_retries is None else max_retries
 
-        # Route through LiteLLM's OpenAI-compatible provider while preserving
-        # the exact model casing (Packet.ai model IDs are case-sensitive).
-        if not model_name.lower().startswith("openai/"):
-            model_name = f"openai/{model_name}"
-
-    if (
-        model_name.lower().startswith("groq/")
-        and not os.getenv("GROQ_API_KEY")
-    ):
-        raise ValueError("GROQ_API_KEY is missing from .env")
-
-    model_kwargs: dict[str, object] = {}
-
-    reasoning_effort = _reasoning_effort(model_name)
-
-    if reasoning_effort is not None:
-        model_kwargs["reasoning_effort"] = reasoning_effort
-
-    connection_kwargs: dict[str, object] = {}
-
-    if api_key is not None:
-        connection_kwargs["api_key"] = api_key
-
-    if api_base is not None:
-        connection_kwargs["api_base"] = api_base
-
-    effective_retries = 3 if max_retries is None else max_retries
-
-    return ChatLiteLLM(
-        model=model_name,
-        temperature=float(
-            os.getenv("OS_LLM_TEMPERATURE", "0")
-        ),
-        request_timeout=float(
-            os.getenv("OS_LLM_TIMEOUT", "30")
-        ),
+    return _build_os_endpoint(
+        endpoint,
+        temperature=cfg.temperature,
+        timeout=cfg.timeout_seconds,
         max_retries=effective_retries,
-        **connection_kwargs,
-        **(
-            {"model_kwargs": model_kwargs}
-            if model_kwargs
-            else {}
-        ),
     )
 
 
 def build_os_llm_chain() -> list[ChatLiteLLM]:
-    """Build the primary model followed by its rate-limit fallbacks.
+    """Build the primary model followed by same-provider and OS_FALLBACK_LLM_* fallbacks."""
 
-    LiteLLM's per-call ``fallbacks`` option leaks ``tool_choice`` into the
-    retried request on Groq (HTTP 400 ``requested_tool_choice`` is
-    unsupported), so the fallback chain is driven by the agent instead.
-    Each model has an independent tokens-per-minute budget.
-    """
-
-    configured_primary = os.getenv(
-        "OS_LLM_MODEL",
-        "groq/openai/gpt-oss-20b",
-    ).strip()
-    api_base = (
-        os.getenv("PACKET_API_BASE", "").strip().rstrip("/") or None
+    cfg = AgentLLMConfig.from_env(
+        "OS",
+        default_temperature=0.0,
+        default_timeout=30.0,
+        default_max_retries=3,
+        require_primary=True,
     )
-    fallbacks = (
-        _fallback_models(
-            configured_primary,
-            api_base_set=api_base is not None,
+    assert cfg.primary is not None
+
+    primary_litellm_model = cfg.primary.litellm_model()
+    same_provider_fallbacks = _fallback_models(
+        primary_litellm_model,
+        api_base_set=cfg.primary.api_base is not None,
+    )
+    has_any_fallback = bool(same_provider_fallbacks) or cfg.fallback is not None
+    chain_retries = 0 if has_any_fallback else cfg.max_retries
+
+    chain: list[ChatLiteLLM] = [
+        _build_os_endpoint(
+            cfg.primary,
+            temperature=cfg.temperature,
+            timeout=cfg.timeout_seconds,
+            max_retries=chain_retries,
         )
-        if configured_primary
-        else []
-    )
-    chain_retries = 0 if fallbacks else None
-
-    primary = build_os_llm(max_retries=chain_retries)
-
-    return [
-        primary,
-        *(
-            build_os_llm(name, max_retries=chain_retries)
-            for name in _fallback_models(
-                primary.model,
-                api_base_set=api_base is not None,
-            )
-        ),
     ]
+
+    for fallback_model in same_provider_fallbacks:
+        chain.append(
+            _build_os_endpoint(
+                cfg.primary.model_copy(update={"model": fallback_model}),
+                temperature=cfg.temperature,
+                timeout=cfg.timeout_seconds,
+                max_retries=chain_retries,
+            )
+        )
+
+    if cfg.fallback is not None:
+        chain.append(
+            _build_os_endpoint(
+                cfg.fallback,
+                temperature=cfg.temperature,
+                timeout=cfg.timeout_seconds,
+                max_retries=chain_retries,
+            )
+        )
+
+    return chain

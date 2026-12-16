@@ -1,11 +1,16 @@
+"""Strict per-agent LLM builder for the Web Agent."""
 
-import os
+from __future__ import annotations
+
 from pathlib import Path
+from typing import Any
 
 from dotenv import load_dotenv
-from litellm import Router
-from langchain_litellm import ChatLiteLLMRouter
 from langchain_core.language_models import BaseChatModel
+from langchain_litellm import ChatLiteLLMRouter
+from litellm import Router
+
+from app.core.llm_config import AgentLLMConfig, AgentLLMEndpoint
 
 PROJECT_ROOT = Path(__file__).resolve().parents[5]
 load_dotenv(PROJECT_ROOT / ".env")
@@ -13,59 +18,67 @@ load_dotenv(PROJECT_ROOT / ".env")
 router = None
 
 
+def _router_entry(
+    deployment_name: str,
+    endpoint: AgentLLMEndpoint,
+    *,
+    timeout: float,
+) -> dict[str, Any]:
+    params: dict[str, Any] = {
+        "model": endpoint.litellm_model(),
+        "api_key": endpoint.api_key,
+        "timeout": timeout,
+    }
+    if endpoint.api_base:
+        params["api_base"] = endpoint.api_base
+    return {
+        "model_name": deployment_name,
+        "litellm_params": params,
+    }
+
+
 def build_web_llm() -> BaseChatModel:
-    """Create Web Agent LLM with Groq primary and Gemini fallback."""
+    """Create Web Agent LLM strictly from WEB_LLM_* and WEB_FALLBACK_LLM_* env vars."""
     global router
 
-    groq_key = os.getenv("GROQ_API_KEY")
-    gemini_key = os.getenv("GEMINI_API_KEY")
+    cfg = AgentLLMConfig.from_env(
+        "WEB",
+        default_temperature=0.0,
+        default_timeout=30.0,
+        default_max_retries=1,
+        require_primary=True,
+    )
+    assert cfg.primary is not None
 
-    temperature = float(os.getenv("WEB_LLM_TEMPERATURE", "0"))
-    timeout = float(os.getenv("WEB_LLM_TIMEOUT", "30"))
-
-    model_list = []
-    fallbacks = []
-
-    if groq_key:
-        model_list.append({
-            "model_name": "web-primary",
-            "litellm_params": {
-                "model": "groq/openai/gpt-oss-20b",
-                "api_key": groq_key,
-                "timeout": timeout,
-            },
-        })
-
-    if gemini_key:
-        model_list.append({
-            "model_name": "web-fallback" if groq_key else "web-primary",
-            "litellm_params": {
-                "model": "gemini/gemini-2.5-flash",
-                "api_key": gemini_key,
-                "timeout": timeout,
-            },
-        })
-
-    if not model_list:
-        raise ValueError(
-            "At least one API key (GROQ_API_KEY or GEMINI_API_KEY) "
-            "must be configured."
+    model_list = [
+        _router_entry(
+            "web-primary",
+            cfg.primary,
+            timeout=cfg.timeout_seconds,
         )
+    ]
+    fallbacks: list[dict[str, list[str]]] = []
 
-    if groq_key and gemini_key:
+    if cfg.fallback is not None:
+        model_list.append(
+            _router_entry(
+                "web-fallback",
+                cfg.fallback,
+                timeout=cfg.timeout_seconds,
+            )
+        )
         fallbacks = [{"web-primary": ["web-fallback"]}]
 
-    if router is None:
-        router = Router(
-            model_list=model_list,
-            fallbacks=fallbacks,
-            num_retries=1,
-        )
+    router = Router(
+        model_list=model_list,
+        fallbacks=fallbacks,
+        num_retries=cfg.max_retries,
+    )
 
     return ChatLiteLLMRouter(
         router=router,
         kwargs={
             "model": "web-primary",
-            "temperature": temperature,
+            "temperature": cfg.temperature,
         },
     )

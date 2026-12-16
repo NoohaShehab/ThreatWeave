@@ -14,6 +14,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import AnyMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import BaseModel, Field, ValidationError
 
+from app.core.llm_config import AgentLLMConfig, AgentLLMEndpoint
 from app.modules.correlation.schemas.reports import CorrelatorLLMProviderEvent
 
 PROJECT_ROOT = Path(__file__).resolve().parents[4]
@@ -76,8 +77,10 @@ def _read_int_env(name: str, default: int) -> int:
 
 
 class CorrelatorLLMConfig(BaseModel):
-    """LLM runtime configuration for the Correlator."""
+    """Strict per-agent LLM runtime configuration for the Correlator."""
 
+    primary: AgentLLMEndpoint | None = None
+    fallback: AgentLLMEndpoint | None = None
     groq_api_key: str | None = None
     groq_model: str | None = None
     gemini_api_key: str | None = None
@@ -85,49 +88,34 @@ class CorrelatorLLMConfig(BaseModel):
     packet_api_key: str | None = None
     packet_model: str | None = None
     packet_api_base: str | None = None
+    temperature: float = Field(default=0.0, ge=0.0)
     timeout_seconds: float = Field(default=30.0, gt=0)
     max_retries: int = Field(default=1, ge=0, le=5)
 
     @classmethod
     def from_env(cls) -> CorrelatorLLMConfig:
-        groq_key = (
-            _clean_opt(os.getenv("GROQ_API_KEY_correlator"))
-            or _clean_opt(os.getenv("CORRELATION_GROQ_API_KEY"))
-            or _clean_opt(os.getenv("GROQ_API_KEY"))
+        cfg = AgentLLMConfig.from_env(
+            "CORRELATOR",
+            default_temperature=0.0,
+            default_timeout=30.0,
+            default_max_retries=1,
         )
-        groq_model = (
-            _clean_opt(os.getenv("correlator_LLM_MODEL"))
-            or _clean_opt(os.getenv("CORRELATION_LLM_MODEL"))
-            or ("openai/gpt-oss-20b" if groq_key else None)
-        )
-        gemini_key = (
-            _clean_opt(os.getenv("LITELLM_API_KEY_correlator"))
-            or _clean_opt(os.getenv("CORRELATION_GEMINI_API_KEY"))
-            or _clean_opt(os.getenv("GEMINI_API_KEY"))
-        )
-        gemini_model = (
-            _clean_opt(os.getenv("correlator_LITELLM_MODEL"))
-            or _clean_opt(os.getenv("CORRELATION_GEMINI_MODEL"))
-            or ("gemini/gemini-2.5-flash" if gemini_key else None)
-        )
-        packet_key = _clean_opt(os.getenv("PACKET_API_KEY_correlator"))
-        packet_model = _clean_opt(os.getenv("PACKET_LLM_MODEL")) or (
-            "DeepSeek-V4.1-Flash-1017" if packet_key else None
-        )
-        packet_base = _clean_opt(os.getenv("PACKET_API_BASE")) or "https://api.packet.ai/v1"
-        timeout = (
-            _read_float_env("correlator_LLM_TIMEOUT", 0.0)
-            if os.getenv("correlator_LLM_TIMEOUT")
-            else _read_float_env("CORRELATION_LLM_TIMEOUT", 30.0)
-        )
-        if timeout <= 0:
-            timeout = 30.0
-        max_retries = (
-            _read_int_env("correlator_LLM_MAX_RETRIES", 1)
-            if os.getenv("correlator_LLM_MAX_RETRIES") is not None
-            else _read_int_env("CORRELATION_LLM_MAX_RETRIES", 1)
-        )
+        groq_key = groq_model = gemini_key = gemini_model = packet_key = packet_model = packet_base = None
+        for ep in cfg.endpoints():
+            prov = ep.normalized_provider()
+            if prov == "groq" and groq_key is None and not ep.api_base:
+                groq_key = ep.api_key
+                groq_model = ep.model
+            elif prov == "gemini" and gemini_key is None:
+                gemini_key = ep.api_key
+                gemini_model = ep.model
+            elif ep.api_base and packet_key is None:
+                packet_key = ep.api_key
+                packet_model = ep.model
+                packet_base = ep.api_base
         return cls(
+            primary=cfg.primary,
+            fallback=cfg.fallback,
             groq_api_key=groq_key,
             groq_model=groq_model,
             gemini_api_key=gemini_key,
@@ -135,8 +123,9 @@ class CorrelatorLLMConfig(BaseModel):
             packet_api_key=packet_key,
             packet_model=packet_model,
             packet_api_base=packet_base,
-            timeout_seconds=timeout,
-            max_retries=max_retries,
+            temperature=cfg.temperature,
+            timeout_seconds=cfg.timeout_seconds,
+            max_retries=min(5, cfg.max_retries),
         )
 
 
@@ -225,6 +214,40 @@ def _parse_schema(raw: Any, schema_cls: type[SchemaT]) -> SchemaT:
             f"LLM JSON response does not contain expected {schema_cls.__name__} fields."
         )
     return schema_cls.model_validate(payload)
+
+
+def _build_endpoint_client(
+    endpoint: AgentLLMEndpoint,
+    *,
+    temperature: float,
+    timeout_seconds: float,
+) -> Any:
+    prov = endpoint.normalized_provider()
+    if prov == "groq" and not endpoint.api_base:
+        from langchain_groq import ChatGroq
+
+        return ChatGroq(
+            api_key=endpoint.api_key,
+            model=endpoint.model,
+            temperature=temperature,
+            timeout=timeout_seconds,
+            max_retries=0,
+        )
+
+    import litellm
+    from langchain_litellm import ChatLiteLLM
+
+    litellm.drop_params = True
+    kwargs: dict[str, Any] = {
+        "model": endpoint.litellm_model(),
+        "api_key": endpoint.api_key,
+        "temperature": temperature,
+        "request_timeout": timeout_seconds,
+        "max_retries": 0,
+    }
+    if endpoint.api_base:
+        kwargs["api_base"] = endpoint.api_base
+    return ChatLiteLLM(**kwargs)
 
 
 def _build_groq_client(config: CorrelatorLLMConfig) -> Any:
@@ -363,9 +386,30 @@ class CorrelatorLLMRouter:
         clients = self.resolve_tool_clients()
         return clients[0][1] if clients else None
 
-    def resolve_tool_clients(self) -> list[tuple[Literal["groq", "gemini", "packet"], Any]]:
-        """Return ordered configured clients (Groq primary, Gemini secondary, Packet AI fallback) for tool binding."""
-        clients: list[tuple[Literal["groq", "gemini", "packet"], Any]] = []
+    def resolve_tool_clients(self) -> list[tuple[str, Any]]:
+        """Return ordered configured clients (primary, then fallback) for tool binding."""
+        if (
+            self._groq_client is None
+            and self._gemini_client is None
+            and self._packet_client is None
+            and (self.config.primary is not None or self.config.fallback is not None)
+        ):
+            clients: list[tuple[str, Any]] = []
+            for ep in (self.config.primary, self.config.fallback):
+                if ep is None:
+                    continue
+                try:
+                    client = _build_endpoint_client(
+                        ep,
+                        temperature=self.config.temperature,
+                        timeout_seconds=self.config.timeout_seconds,
+                    )
+                    clients.append((ep.normalized_provider(), client))
+                except Exception:  # noqa: BLE001
+                    continue
+            return clients
+
+        clients = []
         for provider, resolver in (
             ("groq", self._resolve_groq_safe),
             ("gemini", self._resolve_gemini_safe),
@@ -376,7 +420,7 @@ class CorrelatorLLMRouter:
             except Exception:  # noqa: BLE001
                 client = None
             if client is not None:
-                clients.append((provider, client))  # type: ignore[arg-type]
+                clients.append((provider, client))
         return clients
 
     def _resolve_groq_safe(self) -> Any | None:
@@ -477,6 +521,48 @@ class CorrelatorLLMRouter:
             ),
         ]
         events: list[CorrelatorLLMProviderEvent] = []
+
+        if (
+            self._groq_client is None
+            and self._gemini_client is None
+            and self._packet_client is None
+            and (self.config.primary is not None or self.config.fallback is not None)
+        ):
+            for ep in (self.config.primary, self.config.fallback):
+                if ep is None:
+                    continue
+                prov = ep.normalized_provider()
+                try:
+                    client = _build_endpoint_client(
+                        ep,
+                        temperature=self.config.temperature,
+                        timeout_seconds=self.config.timeout_seconds,
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    events.append(
+                        CorrelatorLLMProviderEvent(
+                            stage=stage,
+                            round_number=round_number,
+                            provider=prov,
+                            outcome="failed",
+                            error_category=_categorize_error(exc),
+                            error_message=_sanitize_error(exc, (ep.api_key,)),
+                        )
+                    )
+                    continue
+
+                result, event = await self._attempt_provider(
+                    provider=prov,  # type: ignore[arg-type]
+                    client=client,
+                    stage=stage,
+                    round_number=round_number,
+                    messages=messages,
+                    schema_cls=schema_cls,
+                )
+                events.append(event)
+                if result is not None:
+                    return result, prov, events  # type: ignore[return-value]
+            return None, None, events
 
         for provider, resolver, secret in (
             ("groq", self._resolve_groq_safe, self.config.groq_api_key),
