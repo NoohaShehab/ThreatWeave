@@ -25,7 +25,6 @@ def auth_settings(monkeypatch):
     # Keep tests hermetic: never let the default repository builder reach a
     # live Elasticsearch cluster because the developer's .env is configured.
     monkeypatch.setenv("OS_LOG_BACKEND", "mock")
-    monkeypatch.setenv("ALERTS_BACKEND", "postgres")
     # Packet.ai & per-agent LLM settings in the developer's .env must not leak into tests.
     monkeypatch.delenv("PACKET_API_BASE", raising=False)
     monkeypatch.delenv("OS_API_KEY", raising=False)

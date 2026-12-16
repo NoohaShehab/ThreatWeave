@@ -414,9 +414,20 @@ def build_correlator_graph(
                     )
                     break
                 except Exception as exc:  # noqa: BLE001
-                    secrets = (
-                        llm_router.config.groq_api_key,
-                        llm_router.config.gemini_api_key,
+                    secrets = tuple(
+                        secret
+                        for secret in (
+                            llm_router.config.groq_api_key,
+                            llm_router.config.gemini_api_key,
+                            llm_router.config.packet_api_key,
+                            llm_router.config.primary.api_key
+                            if llm_router.config.primary
+                            else None,
+                            llm_router.config.fallback.api_key
+                            if llm_router.config.fallback
+                            else None,
+                        )
+                        if secret
                     )
                     llm_events.append(
                         CorrelatorLLMProviderEvent(

@@ -24,14 +24,6 @@ def _build_network_endpoint(
     provider = endpoint.normalized_provider()
     model_name = endpoint.model.strip()
 
-    if (
-        provider == "openai"
-        and endpoint.api_base
-        and endpoint.api_base.rstrip("/") == "https://api.packet.ai/v1"
-        and model_name.casefold() == "deepseek-v4.1-flash-1017"
-    ):
-        model_name = "deepseek-ai-deepseek-v4-1-flash-1017"
-
     kwargs: dict[str, Any] = {
         "temperature": temperature,
         "timeout": timeout,
@@ -41,11 +33,28 @@ def _build_network_endpoint(
     if endpoint.api_base:
         kwargs["base_url"] = endpoint.api_base
 
-    return init_chat_model(
-        model=model_name,
-        model_provider=provider,
-        **kwargs,
-    )
+    try:
+        return init_chat_model(
+            model=model_name,
+            model_provider=provider,
+            **kwargs,
+        )
+    except ImportError:
+        import litellm
+        from langchain_litellm import ChatLiteLLM
+
+        litellm.drop_params = True
+        resolved_ep = endpoint.model_copy(update={"model": model_name})
+        litellm_kwargs: dict[str, Any] = {
+            "model": resolved_ep.litellm_model(),
+            "api_key": resolved_ep.api_key,
+            "temperature": temperature,
+            "request_timeout": timeout,
+            "max_retries": max_retries,
+        }
+        if resolved_ep.api_base:
+            litellm_kwargs["api_base"] = resolved_ep.api_base
+        return ChatLiteLLM(**litellm_kwargs)
 
 
 def build_network_llm():

@@ -284,6 +284,33 @@ function buildActivity(
   };
 }
 
+function extractReportConfidence(report: unknown): number | null {
+  if (typeof report !== "object" || report === null) return null;
+  const obj = report as Record<string, unknown>;
+  if (typeof obj.confidence === "number") return obj.confidence;
+
+  const nested =
+    typeof obj.report === "object" && obj.report !== null
+      ? (obj.report as Record<string, unknown>)
+      : obj;
+  if (typeof nested.confidence === "number") return nested.confidence;
+
+  if (Array.isArray(nested.results)) {
+    const scores = nested.results
+      .filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === "object" &&
+          item !== null &&
+          typeof (item as Record<string, unknown>).confidence === "number",
+      )
+      .map((item) => item.confidence as number);
+    if (scores.length > 0) {
+      return Math.max(...scores);
+    }
+  }
+  return null;
+}
+
 export const useAlertsStore = create<AlertsState>((set, get) => ({
   rows: [],
   totals: null,
@@ -486,10 +513,19 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
             ? ((data.status as InvestigationStatus) ?? "completed")
             : "failed";
 
+      const nextConfidence =
+        name === "investigation_completed"
+          ? extractReportConfidence(data.report)
+          : null;
+
       set((state) => {
         const updatedRows = state.rows.map((row) =>
           row.investigation_id === investigationId
-            ? { ...row, status: nextStatus }
+            ? {
+                ...row,
+                status: nextStatus,
+                ...(nextConfidence !== null ? { confidence: nextConfidence } : {}),
+              }
             : row,
         );
         const previous = state.rows.find(
@@ -516,6 +552,12 @@ export const useAlertsStore = create<AlertsState>((set, get) => ({
           : state.totals;
         return { rows: updatedRows, totals };
       });
+      if (
+        name === "investigation_completed" ||
+        name === "investigation_failed"
+      ) {
+        void get().fetchPage(get().page);
+      }
     }
   },
 

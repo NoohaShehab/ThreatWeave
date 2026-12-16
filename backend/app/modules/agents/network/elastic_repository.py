@@ -1,7 +1,7 @@
 
 from datetime import datetime
 from ipaddress import ip_address
-from typing import Any
+from typing import Any, Callable
 
 from app.modules.agents.network.exceptions import (
     NetworkRepositoryError,
@@ -166,9 +166,20 @@ class ElasticNetworkRepository(BaseNetworkRepository):
     def __init__(
         self,
         client: ElasticsearchClient,
+        *,
+        owns_client: bool = False,
     ) -> None:
         super().__init__()
         self.client = client
+        self._owns_client = owns_client
+
+    def close(self) -> None:
+        """Close the underlying Elasticsearch client when owned by this repository."""
+        if not self._owns_client:
+            return
+        close_fn = getattr(self.client, "close", None)
+        if callable(close_fn):
+            close_fn()
 
     def _validated_matches(
         self,
@@ -276,3 +287,27 @@ class ElasticNetworkRepository(BaseNetworkRepository):
                 matched.append(event)
 
         return matched
+
+
+def create_elasticsearch_network_repository_factory(
+    client: Any | None = None,
+    client_factory: Callable[[], Any] | None = None,
+) -> Callable[[Any], ElasticNetworkRepository]:
+    """Return a ``network_repository_factory`` backed by ElasticsearchClient.
+
+    A fresh ElasticsearchClient is constructed per investigation call (never at
+    import/startup time). Setup errors propagate as ``NetworkRepositoryError`` so
+    callers never fall back to dummy fixture files.
+    """
+    factory = client_factory or ElasticsearchClient
+
+    def _build(_alert: Any) -> ElasticNetworkRepository:
+        if client is not None:
+            return ElasticNetworkRepository(client, owns_client=False)
+        try:
+            resolved = factory()
+        except ElasticsearchClientError as exc:
+            raise NetworkRepositoryError(str(exc)) from exc
+        return ElasticNetworkRepository(resolved, owns_client=True)
+
+    return _build

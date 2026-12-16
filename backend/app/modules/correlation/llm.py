@@ -141,7 +141,7 @@ class CorrelatorLLMRouterProtocol(Protocol):
         system_prompt: str,
         user_payload: dict[str, Any],
         schema_cls: type[SchemaT],
-    ) -> tuple[SchemaT | None, Literal["groq", "gemini", "packet"] | None, list[CorrelatorLLMProviderEvent]]:
+    ) -> tuple[SchemaT | None, str | None, list[CorrelatorLLMProviderEvent]]:
         ...
 
 
@@ -151,6 +151,26 @@ def _sanitize_error(exc: Exception, secrets: tuple[str | None, ...] = ()) -> str
         if secret:
             text = text.replace(secret, "[REDACTED]")
     return text[:297] + "..." if len(text) > 300 else text
+
+
+def _is_auth_error(exc: Exception) -> bool:
+    if type(exc).__name__ in {"AuthenticationError", "PermissionDeniedError"}:
+        return True
+    lowered = str(exc).lower()
+    return any(
+        token in lowered
+        for token in (
+            "invalid_api_key",
+            "invalid api key",
+            "incorrect api key",
+            "authentication",
+            "unauthorized",
+            "permission denied",
+            "forbidden",
+            "401",
+            "403",
+        )
+    )
 
 
 def _is_permanent_error(exc: Exception) -> bool:
@@ -315,30 +335,54 @@ async def _invoke_structured_client(
     schema_cls: type[SchemaT],
     timeout_seconds: float,
 ) -> SchemaT:
-    runnable = client
+    structured_runnable = None
     if isinstance(client, BaseChatModel):
         try:
-            runnable = client.with_structured_output(schema_cls)
+            structured_runnable = client.with_structured_output(schema_cls)
         except (NotImplementedError, TypeError):
-            runnable = client
+            structured_runnable = None
 
-    ainvoke_attr = getattr(runnable, "ainvoke", None)
-    use_async = isinstance(runnable, BaseChatModel) or inspect.iscoroutinefunction(
-        ainvoke_attr
-    )
-
-    async def _call():
+    async def _call_runnable(target: Any) -> Any:
+        ainvoke_attr = getattr(target, "ainvoke", None)
+        use_async = isinstance(target, BaseChatModel) or inspect.iscoroutinefunction(
+            ainvoke_attr
+        )
         if use_async and callable(ainvoke_attr):
             return await ainvoke_attr(messages)
-        if hasattr(runnable, "invoke"):
-            result = await asyncio.to_thread(runnable.invoke, messages)
+        if hasattr(target, "invoke"):
+            result = await asyncio.to_thread(target.invoke, messages)
             if inspect.isawaitable(result):
                 return await result
             return result
         raise TypeError("LLM client must implement invoke or ainvoke.")
 
-    raw = await asyncio.wait_for(_call(), timeout=timeout_seconds)
-    return _parse_schema(raw, schema_cls)
+    async def _call() -> SchemaT:
+        if structured_runnable is not None:
+            try:
+                raw = await asyncio.wait_for(
+                    _call_runnable(structured_runnable),
+                    timeout=timeout_seconds,
+                )
+                return _parse_schema(raw, schema_cls)
+            except Exception as exc:  # noqa: BLE001
+                if (
+                    _is_auth_error(exc)
+                    or isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+                    or "timeout" in type(exc).__name__.lower()
+                ):
+                    raise
+                raw = await asyncio.wait_for(
+                    _call_runnable(client),
+                    timeout=timeout_seconds,
+                )
+                return _parse_schema(raw, schema_cls)
+        raw = await asyncio.wait_for(
+            _call_runnable(client),
+            timeout=timeout_seconds,
+        )
+        return _parse_schema(raw, schema_cls)
+
+    return await _call()
 
 
 async def _invoke_raw_client(
@@ -447,7 +491,7 @@ class CorrelatorLLMRouter:
     async def _attempt_provider(
         self,
         *,
-        provider: Literal["groq", "gemini"],
+        provider: str,
         client: Any | None,
         stage: Literal["investigate", "correlate"],
         round_number: int,
@@ -464,7 +508,17 @@ class CorrelatorLLMRouter:
                 error_message=f"{provider} provider is not configured.",
             )
 
-        secrets = (self.config.groq_api_key, self.config.gemini_api_key, self.config.packet_api_key)
+        secrets = tuple(
+            secret
+            for secret in (
+                self.config.groq_api_key,
+                self.config.gemini_api_key,
+                self.config.packet_api_key,
+                self.config.primary.api_key if self.config.primary else None,
+                self.config.fallback.api_key if self.config.fallback else None,
+            )
+            if secret
+        )
         max_attempts = 1 + self.config.max_retries
         last_exc: Exception | None = None
 
@@ -507,7 +561,7 @@ class CorrelatorLLMRouter:
         schema_cls: type[SchemaT],
     ) -> tuple[
         SchemaT | None,
-        Literal["groq", "gemini", "packet"] | None,
+        str | None,
         list[CorrelatorLLMProviderEvent],
     ]:
         messages: list[AnyMessage] = [

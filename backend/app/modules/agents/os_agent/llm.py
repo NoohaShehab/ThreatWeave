@@ -213,6 +213,9 @@ def _build_os_endpoint(
     timeout: float,
     max_retries: int,
 ) -> ChatLiteLLM:
+    import litellm
+
+    litellm.drop_params = True
     litellm_model = endpoint.litellm_model()
     model_kwargs: dict[str, object] = {}
     reasoning_effort = _reasoning_effort(litellm_model)
