@@ -37,6 +37,35 @@ _DEFAULT_PROTECTED_USERS = frozenset(
     }
 )
 
+PROTECTED_PROCESS_NAMES = frozenset(
+    {
+        "init",
+        "systemd",
+        "sshd",
+        "tailscaled",
+        "postgres",
+        "redis-server",
+        "dockerd",
+        "containerd",
+        "apache2",
+        "nginx",
+    }
+)
+
+_PROTECTED_PROCESS_OWNERS = frozenset(
+    {
+        "root",
+        "daemon",
+        "bin",
+        "sys",
+        "sync",
+        "postgres",
+        "redis",
+        "systemd-network",
+        "systemd-resolve",
+    }
+)
+
 ALLOWED_SHELL_BINARIES = frozenset(
     {
         "iptables",
@@ -133,6 +162,21 @@ def validate_pid(pid: int) -> int:
             f"Invalid or protected PID {pid!r}; must be an integer between 2 and 4194304."
         )
     return pid
+
+
+def validate_process_target(comm: str, user: str) -> None:
+    """Block termination of critical system/management processes or protected owners."""
+
+    proc_name = comm.strip().rsplit("/", maxsplit=1)[-1].lower()
+    owner = user.strip().lower()
+    if proc_name in PROTECTED_PROCESS_NAMES:
+        raise GuardrailViolation(
+            f"Process {comm!r} is a protected system/management service and cannot be terminated."
+        )
+    if owner in _PROTECTED_PROCESS_OWNERS:
+        raise GuardrailViolation(
+            f"Process {comm!r} owned by protected user {user!r} cannot be terminated."
+        )
 
 
 def validate_protocol(protocol: str) -> str:

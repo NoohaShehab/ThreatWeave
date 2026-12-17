@@ -12,10 +12,14 @@ from app.modules.tool_management.tools import (
     block_ip,
     collect_telemetry,
     create_monitor_watch,
+    disable_account,
+    enable_account,
+    isolate_host,
     kill_process,
     manage_firewall_rule,
     restricted_shell,
     unblock_ip,
+    unisolate_host,
 )
 
 
@@ -117,6 +121,38 @@ def build_default_tool_registry() -> ToolRegistry:
             description="Inspect a process by PID (>=2) and terminate it with SIGTERM or SIGKILL.",
             supports_rollback=False,
             handler=kill_process,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="disable_account",
+            description="Lock a compromised local user account via usermod -L.",
+            supports_rollback=True,
+            handler=disable_account,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="enable_account",
+            description="Unlock a previously disabled local user account via usermod -U.",
+            supports_rollback=False,
+            handler=enable_account,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="isolate_host",
+            description="Isolate a host by dropping new inbound traffic while keeping SSH port 22.",
+            supports_rollback=True,
+            handler=isolate_host,
+        )
+    )
+    registry.register(
+        ToolSpec(
+            name="unisolate_host",
+            description="Remove host isolation DROP rule from INPUT chain.",
+            supports_rollback=False,
+            handler=unisolate_host,
         )
     )
     return registry
