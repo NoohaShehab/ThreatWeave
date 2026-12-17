@@ -40,7 +40,7 @@ async def main() -> None:
                 )
             ],
         )
-        repo.create_incident(incident)
+        await repo.create_incident(incident)
 
         adapter = create_execution_adapter()
         service = ApprovalService(

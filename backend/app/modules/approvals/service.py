@@ -157,8 +157,8 @@ class ApprovalService:
         self._exec_repo = execution_repository or get_action_execution_repository()
         self._runner = runner or get_response_agent_runner()
 
-    def _require_incident(self, incident_id: str) -> IncidentRecord:
-        incident = self._findings_repo.get_incident(incident_id)
+    async def _require_incident(self, incident_id: str) -> IncidentRecord:
+        incident = await self._findings_repo.get_incident(incident_id)
         if incident is None:
             raise ApprovalNotFoundError(f"Incident {incident_id!r} not found.")
         return incident
@@ -166,11 +166,11 @@ class ApprovalService:
     async def list_incident_actions(
         self, incident_id: str
     ) -> tuple[list[RecommendedAction], list[ActionExecutionRecord]]:
-        incident = self._require_incident(incident_id)
+        incident = await self._require_incident(incident_id)
         executions = await self._exec_repo.list_for_incident(incident_id)
         return list(incident.recommended_actions), executions
 
-    def _transition_approval(
+    async def _transition_approval(
         self,
         *,
         incident_id: str,
@@ -180,7 +180,7 @@ class ApprovalService:
         decision_reason: str,
     ) -> RecommendedAction:
         try:
-            return self._incident_service.set_recommendation_approval(
+            return await self._incident_service.set_recommendation_approval(
                 incident_id=incident_id,
                 action_id=action_id,
                 approval_status=approval_status,  # type: ignore[arg-type]
@@ -203,8 +203,8 @@ class ApprovalService:
     ) -> tuple[RecommendedAction, ActionExecutionRecord]:
         """Approve a recommended action and dispatch it to the Response Agent."""
 
-        incident = self._require_incident(incident_id)
-        approved_action = self._transition_approval(
+        incident = await self._require_incident(incident_id)
+        approved_action = await self._transition_approval(
             incident_id=incident_id,
             action_id=action_id,
             approval_status="APPROVED",
@@ -252,7 +252,7 @@ class ApprovalService:
             )
 
         final_status = "EXECUTED" if result.success else "FAILED"
-        final_action = self._transition_approval(
+        final_action = await self._transition_approval(
             incident_id=incident_id,
             action_id=action_id,
             approval_status=final_status,
@@ -283,8 +283,8 @@ class ApprovalService:
     ) -> tuple[RecommendedAction, ActionExecutionRecord]:
         """Reject a recommended action without invoking the Response Agent."""
 
-        self._require_incident(incident_id)
-        rejected_action = self._transition_approval(
+        await self._require_incident(incident_id)
+        rejected_action = await self._transition_approval(
             incident_id=incident_id,
             action_id=action_id,
             approval_status="REJECTED",
@@ -323,7 +323,7 @@ class ApprovalService:
     ) -> tuple[RecommendedAction, ActionExecutionRecord]:
         """Execute the rollback for a previously executed containment action."""
 
-        incident = self._require_incident(incident_id)
+        incident = await self._require_incident(incident_id)
         action = next(
             (a for a in incident.recommended_actions if a.action_id == action_id),
             None,
