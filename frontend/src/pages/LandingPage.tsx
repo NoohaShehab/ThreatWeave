@@ -140,17 +140,38 @@ const STRENGTHS = [
 function SectionNodeConnector({ accent = "cyan" }: { accent?: "cyan" | "blue" | "red" }) {
   const dotColor =
     accent === "red"
-      ? "bg-sev-critical shadow-[0_0_12px_rgba(239,83,101,0.65)]"
+      ? "bg-sev-critical shadow-[0_0_14px_rgba(239,83,101,0.75)]"
       : accent === "blue"
-        ? "bg-secondary shadow-[0_0_12px_rgba(52,120,246,0.65)]"
-        : "bg-accent shadow-[0_0_12px_rgba(32,201,232,0.65)]";
+        ? "bg-secondary shadow-[0_0_14px_rgba(52,120,246,0.75)]"
+        : "bg-accent shadow-[0_0_14px_rgba(32,201,232,0.75)]";
+
+  const ringColor =
+    accent === "red"
+      ? "border-sev-critical/45"
+      : accent === "blue"
+        ? "border-secondary/45"
+        : "border-accent/45";
+
+  const strandGradient =
+    accent === "red"
+      ? "from-transparent via-sev-critical/50 to-transparent"
+      : accent === "blue"
+        ? "from-transparent via-secondary/50 to-transparent"
+        : "from-transparent via-accent/50 to-transparent";
 
   return (
     <div
-      className="pointer-events-none absolute left-1/2 top-0 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
+      className="pointer-events-none absolute left-1/2 top-0 z-10 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center"
       aria-hidden="true"
     >
-      <span className={`network-seam-node h-2.5 w-2.5 rounded-full ${dotColor}`} />
+      <span
+        className={`network-seam-strand h-10 w-px origin-center bg-gradient-to-b ${strandGradient}`}
+      />
+      <span
+        className={`network-seam-node relative -mt-6 flex h-3 w-3 items-center justify-center rounded-full ${dotColor}`}
+      >
+        <span className={`absolute -inset-1.5 rounded-full border ${ringColor}`} />
+      </span>
     </div>
   );
 }
@@ -238,16 +259,17 @@ export function LandingPage() {
           },
         );
 
-        gsap.utils.toArray<HTMLElement>(".reveal-section").forEach((section) => {
-          gsap.from(section, {
-            y: 22,
+        // Inter-section vertical silk strand & seam node activation
+        gsap.utils.toArray<HTMLElement>(".network-seam-strand").forEach((strand) => {
+          gsap.from(strand, {
+            scaleY: 0,
             opacity: 0,
-            duration: 0.65,
+            duration: 0.5,
             ease: "power2.out",
             clearProps: "transform,opacity",
             scrollTrigger: {
-              trigger: section,
-              start: "top 84%",
+              trigger: strand,
+              start: "top 90%",
               once: true,
             },
           });
@@ -255,31 +277,212 @@ export function LandingPage() {
 
         gsap.utils.toArray<HTMLElement>(".network-seam-node").forEach((node) => {
           gsap.from(node, {
-            scale: 0.4,
-            opacity: 0.2,
-            duration: 0.45,
-            ease: "power2.out",
+            scale: 0.35,
+            opacity: 0.15,
+            duration: 0.5,
+            ease: "back.out(1.8)",
             clearProps: "transform,opacity",
             scrollTrigger: {
               trigger: node,
-              start: "top 88%",
+              start: "top 89%",
               once: true,
             },
           });
         });
 
-        gsap.from(".pipeline-node", {
-          y: 18,
-          opacity: 0,
-          duration: 0.5,
-          stagger: 0.07,
-          ease: "power2.out",
-          clearProps: "transform,opacity",
+        // Section 2: Challenge — opposing horizontal entrance + sequential connected card choreography
+        const challengeTl = gsap.timeline({
           scrollTrigger: {
-            trigger: "#how-it-works",
-            start: "top 78%",
+            trigger: "#challenge",
+            start: "top 80%",
             once: true,
           },
+        });
+        challengeTl
+          .from(".challenge-intro", {
+            x: -24,
+            opacity: 0,
+            duration: 0.6,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          })
+          .from(
+            ".challenge-web-trace",
+            {
+              scaleX: 0,
+              opacity: 0,
+              duration: 0.55,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.32",
+          )
+          .from(
+            ".challenge-card",
+            {
+              x: 20,
+              y: 12,
+              opacity: 0,
+              duration: 0.52,
+              stagger: 0.1,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.38",
+          );
+
+        // Section 3: How ThreatWeave Works — header -> macro flow -> 6-stage web pipeline
+        const workflowTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: "#how-it-works",
+            start: "top 80%",
+            once: true,
+          },
+        });
+        workflowTl
+          .from(".workflow-intro", {
+            y: 20,
+            opacity: 0,
+            duration: 0.55,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          })
+          .from(
+            ".workflow-macro-bar",
+            {
+              y: 16,
+              opacity: 0,
+              duration: 0.5,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.25",
+          )
+          .from(
+            ".pipeline-web-thread",
+            {
+              scaleX: 0,
+              opacity: 0,
+              duration: 0.7,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.25",
+          )
+          .from(
+            ".pipeline-node",
+            {
+              y: 20,
+              scale: 0.98,
+              opacity: 0,
+              duration: 0.48,
+              stagger: 0.08,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.48",
+          );
+
+        // Section 4: Multi-Agent Intelligence — right-to-left coordinated reveal
+        const intelTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: "#intelligence",
+            start: "top 80%",
+            once: true,
+          },
+        });
+        intelTl
+          .from(".intel-intro", {
+            x: 24,
+            opacity: 0,
+            duration: 0.58,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          })
+          .from(
+            ".intel-stage",
+            {
+              y: 22,
+              opacity: 0,
+              duration: 0.62,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.3",
+          );
+
+        // Section 5: Platform Preview — left-to-right intro + workspace stage
+        const platformTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: "#platform",
+            start: "top 80%",
+            once: true,
+          },
+        });
+        platformTl
+          .from(".platform-intro", {
+            x: -24,
+            opacity: 0,
+            duration: 0.58,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          })
+          .from(
+            ".platform-stage",
+            {
+              y: 22,
+              opacity: 0,
+              duration: 0.62,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.3",
+          );
+
+        // Section 6: Why ThreatWeave — progressive 1 -> 2 -> 3 connected card wave
+        const whyTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: "#why-threatweave",
+            start: "top 80%",
+            once: true,
+          },
+        });
+        whyTl
+          .from(".why-intro", {
+            y: 18,
+            opacity: 0,
+            duration: 0.52,
+            ease: "power2.out",
+            clearProps: "transform,opacity",
+          })
+          .from(
+            ".why-card",
+            {
+              y: 20,
+              opacity: 0,
+              duration: 0.5,
+              stagger: 0.08,
+              ease: "power2.out",
+              clearProps: "transform,opacity",
+            },
+            "-=0.22",
+          );
+
+        // Section 7: Final CTA — coordinated focal entrance
+        const ctaTl = gsap.timeline({
+          scrollTrigger: {
+            trigger: "#final-cta",
+            start: "top 82%",
+            once: true,
+          },
+        });
+        ctaTl.from(".cta-stagger", {
+          y: 18,
+          opacity: 0,
+          duration: 0.55,
+          stagger: 0.08,
+          ease: "power2.out",
+          clearProps: "transform,opacity",
         });
 
         // Light pulse traveling along Detection -> Investigation -> Response workflow track
@@ -477,12 +680,12 @@ export function LandingPage() {
         {/* Section 2 — The Challenge */}
         <section
           id="challenge"
-          className="reveal-section relative scroll-mt-20 border-b border-line/60 py-20 sm:py-24"
+          className="relative scroll-mt-20 border-b border-line/60 py-20 sm:py-24"
         >
           <SectionNodeConnector accent="red" />
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-              <div className="lg:col-span-5">
+              <div className="challenge-intro lg:col-span-5">
                 <p className="text-xs font-semibold tracking-wide text-sev-critical">
                   The Challenge
                 </p>
@@ -499,11 +702,17 @@ export function LandingPage() {
                 </p>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2 lg:col-span-7">
-                {CHALLENGES.map((item) => (
+              <div className="relative grid gap-4 sm:grid-cols-2 lg:col-span-7">
+                <div
+                  aria-hidden="true"
+                  className="challenge-web-trace pointer-events-none absolute inset-x-10 top-1/2 hidden h-px origin-left -translate-y-1/2 bg-gradient-to-r from-sev-critical/35 via-accent/35 to-secondary/35 sm:block"
+                />
+                {CHALLENGES.map((item, idx) => (
                   <article
                     key={item.title}
-                    className="relative rounded-xl border border-line bg-[#080f1e]/90 p-5 transition-colors duration-200 hover:border-line-strong"
+                    data-web-card
+                    data-web-tone={idx === 0 ? "threat" : idx === 2 ? "blue" : "cyan"}
+                    className="challenge-card soc-card-interactive relative rounded-xl border border-line bg-[#080f1e]/92 p-5"
                   >
                     <span
                       className={`mb-3 inline-block h-2 w-2 rounded-full bg-current ${item.accent}`}
@@ -527,7 +736,7 @@ export function LandingPage() {
         >
           <SectionNodeConnector accent="cyan" />
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
+            <div className="workflow-intro max-w-2xl">
               <p className="text-xs font-semibold tracking-wide text-accent">
                 How ThreatWeave Works
               </p>
@@ -544,7 +753,7 @@ export function LandingPage() {
             </div>
 
             {/* Interactive Macro Flow: Detection -> Investigation -> Response */}
-            <div className="relative mt-10 rounded-xl border border-line bg-[#080f1e]/90 p-4 sm:px-6 sm:py-5">
+            <div className="workflow-macro-bar relative mt-10 rounded-xl border border-line bg-[#080f1e]/90 p-4 sm:px-6 sm:py-5">
               <div
                 aria-hidden="true"
                 className="pointer-events-none absolute left-10 right-10 top-1/2 hidden h-px -translate-y-1/2 bg-line-strong md:block"
@@ -587,7 +796,7 @@ export function LandingPage() {
             <div className="relative mt-6">
               {/* Subtle connecting web thread behind desktop pipeline grid */}
               <div
-                className="pointer-events-none absolute left-8 right-8 top-1/2 hidden h-px -translate-y-1/2 bg-gradient-to-r from-accent/10 via-accent/40 to-sev-critical/30 lg:block"
+                className="pipeline-web-thread pointer-events-none absolute left-8 right-8 top-1/2 hidden h-px origin-left -translate-y-1/2 bg-gradient-to-r from-accent/15 via-accent/45 to-sev-critical/35 lg:block"
                 aria-hidden="true"
               />
 
@@ -608,10 +817,12 @@ export function LandingPage() {
                     <li
                       key={stage.step}
                       tabIndex={0}
+                      data-web-card
+                      data-web-tone={isResponse ? "threat" : "cyan"}
                       onMouseEnter={() => setHoveredStage(stage.step)}
                       onFocus={() => setHoveredStage(stage.step)}
                       onBlur={() => setHoveredStage(null)}
-                      className={`pipeline-node flex flex-col justify-between rounded-xl border p-5 transition-[border-color,background-color,box-shadow,transform] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${cardHighlight}`}
+                      className={`pipeline-node soc-card-interactive flex flex-col justify-between rounded-xl border p-5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${cardHighlight}`}
                     >
                       <div>
                         <div className="flex items-center justify-between gap-2">
@@ -648,11 +859,11 @@ export function LandingPage() {
         {/* Section 4 — Multi-Agent Intelligence */}
         <section
           id="intelligence"
-          className="reveal-section relative scroll-mt-20 border-b border-line/60 py-20 sm:py-24"
+          className="relative scroll-mt-20 border-b border-line/60 py-20 sm:py-24"
         >
           <SectionNodeConnector accent="blue" />
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-10 max-w-2xl">
+            <div className="intel-intro mb-10 max-w-2xl">
               <p className="text-xs font-semibold tracking-wide text-blue-400">
                 Multi-Agent Intelligence
               </p>
@@ -668,18 +879,20 @@ export function LandingPage() {
               </p>
             </div>
 
-            <MultiAgentWebDiagram reducedMotion={reducedMotion} />
+            <div className="intel-stage">
+              <MultiAgentWebDiagram reducedMotion={reducedMotion} />
+            </div>
           </div>
         </section>
 
         {/* Section 5 — Platform Preview */}
         <section
           id="platform"
-          className="reveal-section relative scroll-mt-20 border-b border-line/60 bg-[#060b17] py-20 sm:py-24"
+          className="relative scroll-mt-20 border-b border-line/60 bg-[#060b17] py-20 sm:py-24"
         >
           <SectionNodeConnector accent="cyan" />
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-10 max-w-2xl">
+            <div className="platform-intro mb-10 max-w-2xl">
               <p className="text-xs font-semibold tracking-wide text-accent">
                 Platform Preview
               </p>
@@ -695,15 +908,20 @@ export function LandingPage() {
               </p>
             </div>
 
-            <PlatformPreviewShowcase reducedMotion={reducedMotion} />
+            <div className="platform-stage">
+              <PlatformPreviewShowcase reducedMotion={reducedMotion} />
+            </div>
           </div>
         </section>
 
         {/* Section 6 — Why ThreatWeave */}
-        <section className="reveal-section relative border-b border-line/60 py-20 sm:py-24">
+        <section
+          id="why-threatweave"
+          className="relative border-b border-line/60 py-20 sm:py-24"
+        >
           <SectionNodeConnector accent="blue" />
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl">
+            <div className="why-intro max-w-2xl">
               <p className="text-xs font-semibold tracking-wide text-accent">
                 Why ThreatWeave
               </p>
@@ -716,10 +934,12 @@ export function LandingPage() {
             </div>
 
             <div className="mt-10 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {STRENGTHS.map((strength) => (
+              {STRENGTHS.map((strength, idx) => (
                 <article
                   key={strength.title}
-                  className="rounded-xl border border-line bg-[#080f1e]/90 p-5 transition-colors duration-200 hover:border-line-strong"
+                  data-web-card
+                  data-web-tone={idx % 3 === 1 ? "blue" : "cyan"}
+                  className="why-card soc-card-interactive rounded-xl border border-line bg-[#080f1e]/92 p-5"
                 >
                   <h3 className="text-base font-semibold text-white">
                     {strength.title}
@@ -735,9 +955,10 @@ export function LandingPage() {
 
         {/* Section 7 — Final CTA */}
         <section
+          id="final-cta"
           onPointerMove={handleCtaPointerMove}
           onPointerLeave={handleCtaPointerLeave}
-          className="reveal-section relative isolate overflow-hidden py-24 sm:py-28"
+          className="relative isolate overflow-hidden py-24 sm:py-28"
         >
           <SectionNodeConnector accent="cyan" />
           <FinalCtaWebCanvas
@@ -745,18 +966,20 @@ export function LandingPage() {
             pointerRef={ctaPointerRef}
           />
           <div className="mx-auto max-w-3xl px-4 text-center sm:px-6 lg:px-8">
-            <ThreatWeaveLogo className="mx-auto h-11 w-11" />
+            <div className="cta-stagger inline-block" data-web-icon>
+              <ThreatWeaveLogo className="mx-auto h-11 w-11" />
+            </div>
             <h2
-              className="mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
+              className="cta-stagger mt-5 text-3xl font-semibold tracking-tight text-white sm:text-4xl lg:text-5xl"
               style={{ textWrap: "balance" }}
             >
               See the Bigger Picture. Secure What Matters.
             </h2>
-            <p className="mx-auto mt-4 max-w-[50ch] text-sm leading-relaxed text-ink-muted sm:text-base">
+            <p className="cta-stagger mx-auto mt-4 max-w-[50ch] text-sm leading-relaxed text-ink-muted sm:text-base">
               Enter your ThreatWeave workspace to monitor live alerts, inspect AI-assisted
               investigations, and govern incident response.
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+            <div className="cta-stagger mt-8 flex flex-wrap items-center justify-center gap-3.5">
               <Link
                 to="/login"
                 className="soc-button soc-button-primary px-6 py-3 text-sm transition-[transform,background-color,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_0_26px_rgba(34,211,238,0.3)]"

@@ -24,7 +24,11 @@ export function StreamBadge() {
     >
       <span
         className={`h-1.5 w-1.5 rounded-full bg-current ${
-          status === "connecting" ? "motion-safe:animate-pulse" : ""
+          status === "open"
+            ? "soc-status-node"
+            : status === "connecting"
+              ? "motion-safe:animate-pulse"
+              : ""
         }`}
         aria-hidden="true"
       />

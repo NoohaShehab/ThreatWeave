@@ -26,10 +26,10 @@ export function WorkerPool() {
           return (
             <div
               key={index}
-              className={`rounded-xl border p-3 transition-colors duration-150 ${
+              className={`rounded-xl border p-3 transition-[border-color,background-color,box-shadow] duration-200 ${
                 busy
-                  ? "border-accent/45 bg-accent/10"
-                  : "border-line bg-surface"
+                  ? "border-accent/45 bg-accent/10 shadow-[0_0_20px_-10px_rgba(32,201,232,0.4)]"
+                  : "border-line bg-surface hover:border-line-strong"
               }`}
             >
               <div className="flex items-center justify-between gap-2">
@@ -44,7 +44,7 @@ export function WorkerPool() {
                   <span
                     className={`h-2 w-2 rounded-full ${
                       busy
-                        ? "bg-accent motion-safe:animate-pulse"
+                        ? "soc-status-node bg-accent text-accent"
                         : "bg-ink-muted/40"
                     }`}
                     aria-hidden="true"
