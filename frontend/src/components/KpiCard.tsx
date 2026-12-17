@@ -5,11 +5,30 @@ interface KpiCardProps {
   accent?: "default" | "critical" | "success" | "warning";
 }
 
-const accentClasses: Record<string, string> = {
-  default: "text-ink",
-  critical: "text-sev-critical",
-  success: "text-sev-low",
-  warning: "text-sev-medium",
+const accentStyles: Record<
+  NonNullable<KpiCardProps["accent"]>,
+  { value: string; dot: string; border: string }
+> = {
+  default: {
+    value: "text-white",
+    dot: "bg-accent",
+    border: "border-t-accent/45",
+  },
+  critical: {
+    value: "text-sev-critical",
+    dot: "bg-sev-critical",
+    border: "border-t-sev-critical/60",
+  },
+  success: {
+    value: "text-sev-low",
+    dot: "bg-sev-low",
+    border: "border-t-sev-low/60",
+  },
+  warning: {
+    value: "text-sev-medium",
+    dot: "bg-sev-medium",
+    border: "border-t-sev-medium/60",
+  },
 };
 
 export function KpiCard({
@@ -18,17 +37,22 @@ export function KpiCard({
   hint,
   accent = "default",
 }: KpiCardProps) {
+  const palette = accentStyles[accent];
+
   return (
-    <div className="soc-card p-4 md:p-5">
-      <p className="text-xs font-medium uppercase tracking-wide text-ink-muted">
-        {label}
-      </p>
+    <div
+      className={`soc-card soc-card-interactive border-t-2 ${palette.border} p-4 md:p-5`}
+    >
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-medium text-ink-muted">{label}</p>
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${palette.dot}`} aria-hidden="true" />
+      </div>
       <p
-        className={`mt-2 text-3xl font-semibold tabular-nums ${accentClasses[accent]}`}
+        className={`mt-2.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${palette.value}`}
       >
         {value}
       </p>
-      {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
+      {hint && <p className="mt-1 text-[11px] text-ink-muted">{hint}</p>}
     </div>
   );
 }

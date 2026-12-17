@@ -8,13 +8,17 @@ export function WorkerPool() {
   const activeIds = stats?.active_investigation_ids ?? [];
 
   return (
-    <section className="soc-card p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-sm font-semibold text-ink">Investigation workers</h2>
-        <span className="text-xs text-ink-muted">
+    <section className="soc-card p-4 md:p-5">
+      <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <span className="h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+          <h2 className="text-sm font-semibold text-white">Investigation workers</h2>
+        </div>
+        <span className="rounded-full border border-line bg-surface px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-ink-muted">
           {active} of {maxWorkers} busy · {queued} waiting
         </span>
       </div>
+
       <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
         {Array.from({ length: maxWorkers }).map((_, index) => {
           const investigationId = activeIds[index] ?? null;
@@ -22,24 +26,34 @@ export function WorkerPool() {
           return (
             <div
               key={index}
-              className={`rounded-lg border p-3 ${
+              className={`rounded-xl border p-3 transition-colors duration-150 ${
                 busy
-                  ? "border-accent/40 bg-accent/10"
+                  ? "border-accent/45 bg-accent/10"
                   : "border-line bg-surface"
               }`}
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-medium text-ink">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-ink">
                   Worker {index + 1}
                 </span>
                 <span
-                  className={`h-2 w-2 rounded-full ${
-                    busy ? "animate-pulse bg-accent" : "bg-ink-muted/40"
+                  className={`inline-flex items-center gap-1.5 text-[11px] font-medium ${
+                    busy ? "text-accent" : "text-ink-muted"
                   }`}
-                />
+                >
+                  <span
+                    className={`h-2 w-2 rounded-full ${
+                      busy
+                        ? "bg-accent motion-safe:animate-pulse"
+                        : "bg-ink-muted/40"
+                    }`}
+                    aria-hidden="true"
+                  />
+                  {busy ? "Active" : "Idle"}
+                </span>
               </div>
               <p
-                className={`mt-1 truncate text-xs ${
+                className={`mt-1.5 truncate text-xs ${
                   busy ? "font-mono text-accent" : "text-ink-muted"
                 }`}
               >

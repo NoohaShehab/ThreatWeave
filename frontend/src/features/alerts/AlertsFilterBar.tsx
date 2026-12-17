@@ -82,20 +82,32 @@ export function AlertsFilterBar({
   return (
     <form
       onSubmit={handleSubmit}
-      className="soc-card p-4"
+      className="soc-card p-4 md:p-5"
       aria-label="Search and filter alerts"
     >
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold text-white">Filter &amp; Search</p>
+        {active && (
+          <span className="rounded-full border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent">
+            Filters active
+          </span>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-12">
         <div className="lg:col-span-4">
           <label
             htmlFor="alerts-search"
-            className="mb-1 block text-xs font-medium text-ink-muted"
+            className="mb-1.5 block text-xs font-medium text-ink-muted"
           >
             Keyword / IP search
           </label>
           <input
             id="alerts-search"
+            name="search"
             type="search"
+            autoComplete="off"
+            spellCheck={false}
             className="soc-input"
             placeholder="Search alert ID, IP, host, rule…"
             value={draft.search}
@@ -110,12 +122,13 @@ export function AlertsFilterBar({
         <div className="lg:col-span-2">
           <label
             htmlFor="alerts-severity"
-            className="mb-1 block text-xs font-medium text-ink-muted"
+            className="mb-1.5 block text-xs font-medium text-ink-muted"
           >
             Severity
           </label>
           <select
             id="alerts-severity"
+            name="severity"
             className="soc-input"
             value={draft.severity}
             onChange={(event) => {
@@ -135,16 +148,19 @@ export function AlertsFilterBar({
         <div className="lg:col-span-2">
           <label
             htmlFor="alerts-type"
-            className="mb-1 block text-xs font-medium text-ink-muted"
+            className="mb-1.5 block text-xs font-medium text-ink-muted"
           >
             Alert type
           </label>
           <input
             id="alerts-type"
+            name="alert_type"
             type="text"
+            autoComplete="off"
+            spellCheck={false}
             list="alerts-type-options"
             className="soc-input"
-            placeholder="e.g. ssh_bruteforce"
+            placeholder="e.g. ssh_bruteforce…"
             value={draft.alert_type}
             onChange={(event) => {
               const next = { ...draft, alert_type: event.target.value };
@@ -162,12 +178,13 @@ export function AlertsFilterBar({
         <div className="lg:col-span-2">
           <label
             htmlFor="alerts-start-time"
-            className="mb-1 block text-xs font-medium text-ink-muted"
+            className="mb-1.5 block text-xs font-medium text-ink-muted"
           >
             Start time
           </label>
           <input
             id="alerts-start-time"
+            name="start_time"
             type="datetime-local"
             className="soc-input"
             value={draft.start_time}
@@ -182,12 +199,13 @@ export function AlertsFilterBar({
         <div className="lg:col-span-2">
           <label
             htmlFor="alerts-end-time"
-            className="mb-1 block text-xs font-medium text-ink-muted"
+            className="mb-1.5 block text-xs font-medium text-ink-muted"
           >
             End time
           </label>
           <input
             id="alerts-end-time"
+            name="end_time"
             type="datetime-local"
             className="soc-input"
             value={draft.end_time}
@@ -200,11 +218,11 @@ export function AlertsFilterBar({
         </div>
       </div>
 
-      <div className="mt-3 flex flex-wrap items-center justify-end gap-2">
+      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2">
         {active && (
           <button
             type="button"
-            className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
+            className="soc-button soc-button-ghost px-3.5 py-1.5 text-xs"
             onClick={handleReset}
             disabled={loading}
           >
@@ -213,7 +231,7 @@ export function AlertsFilterBar({
         )}
         <button
           type="submit"
-          className="soc-button soc-button-primary px-3 py-1.5 text-xs"
+          className="soc-button soc-button-primary px-3.5 py-1.5 text-xs"
           disabled={loading}
         >
           Apply filters

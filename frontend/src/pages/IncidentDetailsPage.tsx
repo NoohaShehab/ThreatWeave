@@ -28,13 +28,13 @@ function formatTimestamp(value: string | null | undefined): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString(undefined, {
+  return new Intl.DateTimeFormat(undefined, {
     year: "numeric",
     month: "short",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(parsed);
 }
 
 function renderAny(value: unknown): string {
@@ -111,12 +111,12 @@ function IncidentActionsSection({
 
   return (
     <section className="soc-card p-5">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-ink">
-            Recommended Actions & Response ({displayActions.length})
+          <h2 className="text-sm font-semibold text-white">
+            Recommended Actions &amp; Response ({displayActions.length})
           </h2>
-          <p className="text-xs text-ink-muted">
+          <p className="mt-0.5 text-xs text-ink-muted">
             Approve to dispatch to the Response Agent, reject, or roll back
             executed containment actions.
           </p>
@@ -129,17 +129,18 @@ function IncidentActionsSection({
       {feedback && (
         <div
           role={feedback.kind === "error" ? "alert" : "status"}
-          className={`mb-3 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+          aria-live="polite"
+          className={`mb-4 flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs ${
             feedback.kind === "error"
-              ? "border-sev-critical/40 bg-sev-critical/10 text-sev-critical"
-              : "border-sev-low/40 bg-sev-low/10 text-sev-low"
+              ? "border-sev-critical/45 bg-sev-critical/10 text-sev-critical"
+              : "border-sev-low/45 bg-sev-low/10 text-sev-low"
           }`}
         >
           <span>{feedback.message}</span>
           <button
             type="button"
             onClick={onDismissFeedback}
-            className="text-ink-muted hover:text-ink"
+            className="rounded px-1.5 py-0.5 text-ink-muted transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent"
           >
             Dismiss
           </button>
@@ -166,26 +167,26 @@ function IncidentActionsSection({
             return (
               <div
                 key={action.action_id}
-                className="rounded-lg border border-line bg-surface p-4 text-xs"
+                className="rounded-xl border border-line bg-surface p-4 text-xs transition-colors hover:border-line-strong"
               >
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-[11px] text-accent">
+                      <span className="font-mono text-[11px] font-semibold text-accent">
                         {action.action_id}
                       </span>
-                      <span className="rounded bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-muted">
+                      <span className="rounded-md border border-line bg-surface-raised px-2 py-0.5 font-mono text-[11px] text-ink-muted">
                         {action.action_type}
                       </span>
                       <span className="font-mono text-[11px] text-ink">
                         target: {action.target}
                       </span>
                     </div>
-                    <p className="mt-1.5 text-sm font-medium text-ink">
+                    <p className="mt-2 text-sm font-semibold text-white">
                       {action.name || action.description}
                     </p>
                     {action.name && action.description !== action.name && (
-                      <p className="mt-0.5 text-ink-muted">
+                      <p className="mt-1 text-ink-muted">
                         {action.description}
                       </p>
                     )}
@@ -196,7 +197,7 @@ function IncidentActionsSection({
                     )}
                   </div>
                   <span
-                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                       approvalBadgeStyles[effectiveStatus] ??
                       "border-line-strong bg-surface-raised text-ink-muted"
                     }`}
@@ -206,7 +207,7 @@ function IncidentActionsSection({
                 </div>
 
                 {(action.approved_by || action.decision_reason) && (
-                  <p className="mt-2 text-[11px] text-ink-muted">
+                  <p className="mt-2.5 text-[11px] text-ink-muted">
                     {action.approved_by ? `By ${action.approved_by}` : ""}
                     {action.approved_by && action.decision_reason ? " · " : ""}
                     {action.decision_reason ?? ""}
@@ -214,9 +215,9 @@ function IncidentActionsSection({
                 )}
 
                 {exec && (
-                  <div className="mt-3 rounded-lg border border-line/80 bg-surface-elevated p-3">
+                  <div className="mt-3 rounded-xl border border-line/80 bg-surface-elevated p-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-semibold text-ink">
+                      <span className="font-semibold text-white">
                         Execution ({exec.mode})
                       </span>
                       <span className="font-mono text-[11px] text-ink-muted">
@@ -224,26 +225,26 @@ function IncidentActionsSection({
                       </span>
                     </div>
                     {exec.summary && (
-                      <p className="mt-1 text-ink">{exec.summary}</p>
+                      <p className="mt-1.5 text-ink">{exec.summary}</p>
                     )}
                     {exec.error && (
-                      <p className="mt-1 text-sev-critical">{exec.error}</p>
+                      <p className="mt-1.5 text-sev-critical">{exec.error}</p>
                     )}
                     {exec.tool_calls.length > 0 && (
-                      <ul className="mt-2 space-y-1.5">
+                      <ul className="mt-2.5 space-y-2">
                         {exec.tool_calls.map((tc, idx) => (
                           <li
                             key={idx}
-                            className="rounded border border-line bg-surface px-2.5 py-1.5 font-mono text-[11px]"
+                            className="rounded-lg border border-line bg-surface px-3 py-2 font-mono text-[11px]"
                           >
                             <div className="flex items-center justify-between gap-2">
                               <span className="text-ink">
                                 {tc.tool_name} ({tc.mode})
                               </span>
                               <span
-                                className={
+                                className={`tabular-nums ${
                                   tc.success ? "text-sev-low" : "text-sev-critical"
-                                }
+                                }`}
                               >
                                 {tc.success ? "OK" : "FAILED"} ·{" "}
                                 {Math.round(tc.duration_ms)}ms
@@ -280,9 +281,14 @@ function IncidentActionsSection({
                 )}
 
                 {canDecide && (canApproveOrReject || canRollback) && (
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
+                    <label htmlFor={`action-note-${action.action_id}`} className="sr-only">
+                      Decision or rollback note for {action.action_id}
+                    </label>
                     <input
+                      id={`action-note-${action.action_id}`}
                       type="text"
+                      autoComplete="off"
                       className="soc-input max-w-sm py-1.5 text-xs"
                       placeholder="Decision / rollback note (optional)…"
                       value={reasons[action.action_id] ?? ""}
@@ -427,10 +433,10 @@ export function IncidentDetailsPage() {
 
   if (loadingDetail) {
     return (
-      <div className="mx-auto w-full max-w-5xl space-y-4">
-        <div className="h-8 w-56 animate-pulse rounded bg-surface-raised" />
-        <div className="h-44 animate-pulse rounded-xl bg-surface-raised" />
-        <div className="h-44 animate-pulse rounded-xl bg-surface-raised" />
+      <div className="mx-auto w-full max-w-6xl space-y-4">
+        <div className="h-8 w-56 rounded bg-surface-raised motion-safe:animate-pulse" />
+        <div className="h-44 rounded-xl bg-surface-raised motion-safe:animate-pulse" />
+        <div className="h-44 rounded-xl bg-surface-raised motion-safe:animate-pulse" />
       </div>
     );
   }
@@ -438,7 +444,7 @@ export function IncidentDetailsPage() {
   if (detailError || !detail) {
     return (
       <div className="mx-auto w-full max-w-2xl">
-        <div className="soc-card border-sev-critical/40 bg-sev-critical/10 p-6 text-center">
+        <div className="soc-card border-sev-critical/45 bg-sev-critical/10 p-6 text-center">
           <p className="text-base font-semibold text-sev-critical">
             {detailNotFound
               ? `Incident ${incidentId} was not found`
@@ -469,49 +475,48 @@ export function IncidentDetailsPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <Link
-            to="/incidents"
-            className="text-xs text-ink-muted hover:text-ink"
-          >
-            ← Back to incidents
-          </Link>
-          <div className="mt-1 flex flex-wrap items-center gap-2.5">
-            <span className="font-mono text-sm font-semibold text-accent">
-              {detail.incident_id}
-            </span>
-            <SeverityBadge severity={detail.severity} />
-            <IncidentStatusBadge status={detail.status} />
-            <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent">
-              Confidence {Math.round(detail.confidence * 100)}%
-            </span>
-          </div>
-          <h1 className="mt-2 text-2xl font-semibold text-ink">
-            {detail.title}
-          </h1>
-          <p className="mt-1 text-xs text-ink-muted">
-            Created {formatTimestamp(detail.created_at)} · Updated{" "}
-            {formatTimestamp(detail.updated_at)}
-            {detail.first_observed_time &&
-              ` · Observed ${formatTimestamp(detail.first_observed_time)} → ${formatTimestamp(detail.last_observed_time)}`}
-          </p>
+    <div className="mx-auto w-full max-w-6xl space-y-5">
+      {/* Header Summary Card */}
+      <div className="soc-card border-t-2 border-t-accent/50 p-5">
+        <Link
+          to="/incidents"
+          className="inline-flex items-center text-xs text-ink-muted transition-colors hover:text-ink"
+        >
+          ← Back to incidents
+        </Link>
+        <div className="mt-2.5 flex flex-wrap items-center gap-2.5">
+          <span className="font-mono text-sm font-semibold text-accent">
+            {detail.incident_id}
+          </span>
+          <SeverityBadge severity={detail.severity} />
+          <IncidentStatusBadge status={detail.status} />
+          <span className="rounded-full border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-accent">
+            Confidence {Math.round(detail.confidence * 100)}%
+          </span>
         </div>
+        <h1 className="mt-2.5 text-2xl font-semibold tracking-tight text-white">
+          {detail.title}
+        </h1>
+        <p className="mt-1.5 text-xs tabular-nums text-ink-muted">
+          Created {formatTimestamp(detail.created_at)} · Updated{" "}
+          {formatTimestamp(detail.updated_at)}
+          {detail.first_observed_time &&
+            ` · Observed ${formatTimestamp(detail.first_observed_time)} → ${formatTimestamp(detail.last_observed_time)}`}
+        </p>
       </div>
 
-      {/* Stage 5: Update Incident Status control (RBAC-gated) */}
+      {/* Update Incident Status control (RBAC-gated) */}
       {canUpdateIncidentStatus && (
         <section
           className="soc-card p-5"
           aria-label="Update Incident Status"
         >
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-sm font-semibold text-ink">
+              <h2 className="text-sm font-semibold text-white">
                 Update Incident Status
               </h2>
-              <p className="text-xs text-ink-muted">
+              <p className="mt-0.5 text-xs text-ink-muted">
                 Changes are persisted in PostgreSQL and recorded in the incident
                 audit history.
               </p>
@@ -521,7 +526,8 @@ export function IncidentDetailsPage() {
           {updateSuccess && (
             <div
               role="status"
-              className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-sev-low/40 bg-sev-low/10 px-3 py-2 text-xs text-sev-low"
+              aria-live="polite"
+              className="mb-3.5 flex items-center justify-between gap-2 rounded-xl border border-sev-low/45 bg-sev-low/10 px-3.5 py-2.5 text-xs text-sev-low"
             >
               <span>{updateSuccess}</span>
               <button
@@ -537,7 +543,7 @@ export function IncidentDetailsPage() {
           {updateError && (
             <div
               role="alert"
-              className="mb-3 flex items-center justify-between gap-2 rounded-lg border border-sev-critical/40 bg-sev-critical/10 px-3 py-2 text-xs text-sev-critical"
+              className="mb-3.5 flex items-center justify-between gap-2 rounded-xl border border-sev-critical/45 bg-sev-critical/10 px-3.5 py-2.5 text-xs text-sev-critical"
             >
               <span>{updateError}</span>
               <button
@@ -557,7 +563,7 @@ export function IncidentDetailsPage() {
             <div className="md:col-span-3">
               <label
                 htmlFor="incident-status-select"
-                className="mb-1 block text-xs font-medium text-ink-muted"
+                className="mb-1.5 block text-xs font-medium text-ink-muted"
               >
                 Status
               </label>
@@ -580,13 +586,14 @@ export function IncidentDetailsPage() {
             <div className="md:col-span-7">
               <label
                 htmlFor="incident-status-reason"
-                className="mb-1 block text-xs font-medium text-ink-muted"
+                className="mb-1.5 block text-xs font-medium text-ink-muted"
               >
                 Status note (optional)
               </label>
               <input
                 id="incident-status-reason"
                 type="text"
+                autoComplete="off"
                 className="soc-input"
                 placeholder="Reason for status change (e.g. Contained host, verified false positive)…"
                 value={statusReason}
@@ -610,63 +617,65 @@ export function IncidentDetailsPage() {
 
       {/* Overview & Assessment */}
       <section className="soc-card space-y-4 p-5">
-        <h2 className="text-sm font-semibold text-ink">Incident Overview</h2>
-        <p className="whitespace-pre-wrap text-sm text-ink">
+        <h2 className="text-sm font-semibold text-white">Incident Overview</h2>
+        <p className="whitespace-pre-wrap text-sm leading-relaxed text-ink">
           {detail.summary || "No summary recorded."}
         </p>
 
         <dl className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <dt className="text-[11px] font-medium text-ink-muted">
               Linked Alerts
             </dt>
-            <dd className="mt-1 text-lg font-semibold text-ink">
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-white">
               {detail.linked_alerts_count}
             </dd>
           </div>
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <dt className="text-[11px] font-medium text-ink-muted">
               Linked Investigations
             </dt>
-            <dd className="mt-1 text-lg font-semibold text-ink">
+            <dd className="mt-1 text-lg font-semibold tabular-nums text-white">
               {detail.linked_investigations_count}
             </dd>
           </div>
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <dt className="text-[11px] font-medium text-ink-muted">
               Agent Sources
             </dt>
-            <dd className="mt-1 text-sm text-ink">
+            <dd className="mt-1 text-sm font-medium text-ink">
               {detail.agent_sources.length > 0
                 ? detail.agent_sources.join(", ")
                 : "—"}
             </dd>
           </div>
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <dt className="text-[11px] font-medium text-ink-muted">
               Confidence Rationale
             </dt>
-            <dd className="mt-1 text-xs text-ink">
+            <dd className="mt-1 text-xs leading-relaxed text-ink">
               {detail.confidence_rationale || "—"}
             </dd>
           </div>
         </dl>
 
         {detail.impact_assessment && (
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <p className="text-[11px] font-medium text-ink-muted">
               Impact Assessment
             </p>
-            <p className="mt-1 text-sm text-ink">{detail.impact_assessment}</p>
+            <p className="mt-1 text-sm leading-relaxed text-ink">
+              {detail.impact_assessment}
+            </p>
           </div>
         )}
 
         {detail.cross_agent_analysis && (
-          <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-            <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+          <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+            <p className="text-[11px] font-medium text-ink-muted">
               Cross-Agent Analysis
             </p>
-            <p className="mt-1 text-sm text-ink">
+            <p className="mt-1 text-sm leading-relaxed text-ink">
               {detail.cross_agent_analysis}
             </p>
           </div>
@@ -674,7 +683,7 @@ export function IncidentDetailsPage() {
 
         {detail.confirmed_facts.length > 0 && (
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <p className="mb-1.5 text-xs font-semibold text-white">
               Confirmed Facts
             </p>
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
@@ -687,7 +696,7 @@ export function IncidentDetailsPage() {
 
         {detail.hypotheses.length > 0 && (
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <p className="mb-1.5 text-xs font-semibold text-white">
               Hypotheses
             </p>
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
@@ -700,7 +709,7 @@ export function IncidentDetailsPage() {
 
         {detail.missing_information.length > 0 && (
           <div>
-            <p className="mb-1.5 text-xs font-semibold uppercase tracking-wide text-ink-muted">
+            <p className="mb-1.5 text-xs font-semibold text-white">
               Missing Information
             </p>
             <ul className="list-disc space-y-1 pl-5 text-sm text-ink-muted">
@@ -714,46 +723,46 @@ export function IncidentDetailsPage() {
 
       {/* Linked Alerts */}
       <section className="soc-card overflow-hidden">
-        <div className="border-b border-line px-5 py-3">
-          <h2 className="text-sm font-semibold text-ink">
+        <div className="border-b border-line bg-surface-sidebar/50 px-5 py-3.5">
+          <h2 className="text-sm font-semibold text-white">
             Linked Alerts ({detail.linked_alerts.length || detail.alert_ids.length})
           </h2>
         </div>
         {detail.linked_alerts.length > 0 ? (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[42rem] border-collapse text-left">
+            <table className="w-full min-w-[44rem] border-collapse text-left">
               <thead>
-                <tr className="border-b border-line text-[11px] uppercase tracking-wide text-ink-muted">
-                  <th className="px-4 py-2.5 font-medium">Alert ID</th>
-                  <th className="px-4 py-2.5 font-medium">Severity</th>
-                  <th className="px-4 py-2.5 font-medium">Type</th>
-                  <th className="px-4 py-2.5 font-medium">Source → Target</th>
-                  <th className="px-4 py-2.5 font-medium">Timestamp</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Report</th>
+                <tr className="border-b border-line bg-surface/60 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                  <th className="px-4 py-3">Alert ID</th>
+                  <th className="px-4 py-3">Severity</th>
+                  <th className="px-4 py-3">Type</th>
+                  <th className="px-4 py-3">Source → Target</th>
+                  <th className="px-4 py-3">Timestamp</th>
+                  <th className="px-4 py-3 text-right">Report</th>
                 </tr>
               </thead>
               <tbody>
                 {detail.linked_alerts.map((alert) => (
                   <tr
                     key={alert.alert_id}
-                    className="border-b border-line/60 last:border-0"
+                    className="border-b border-line/60 transition-colors last:border-0 hover:bg-surface-raised/45"
                   >
-                    <td className="px-4 py-2.5 font-mono text-xs text-ink">
+                    <td className="px-4 py-3 font-mono text-xs font-medium text-accent">
                       {alert.alert_id}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-4 py-3">
                       <SeverityBadge severity={alert.severity} />
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-ink">
+                    <td className="px-4 py-3 text-xs text-ink">
                       {alert.alert_type}
                     </td>
-                    <td className="px-4 py-2.5 font-mono text-xs text-ink">
+                    <td className="px-4 py-3 font-mono text-xs text-ink">
                       {alert.source_ip} → {alert.target ?? "unknown"}
                     </td>
-                    <td className="px-4 py-2.5 text-xs text-ink-muted">
+                    <td className="px-4 py-3 text-xs tabular-nums text-ink-muted">
                       {formatTimestamp(alert.event_timestamp)}
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-4 py-3 text-right">
                       {alert.investigation_id ? (
                         <Link
                           to={`/investigations/${alert.investigation_id}`}
@@ -775,7 +784,7 @@ export function IncidentDetailsPage() {
             {detail.alert_ids.map((aid) => (
               <span
                 key={aid}
-                className="rounded-md border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink"
+                className="rounded-lg border border-line bg-surface px-2.5 py-1 font-mono text-xs text-ink"
               >
                 {aid}
               </span>
@@ -788,8 +797,8 @@ export function IncidentDetailsPage() {
 
       {/* Linked Investigations & Findings */}
       <section className="soc-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-ink">
-          Linked Investigations & Findings (
+        <h2 className="mb-3.5 text-sm font-semibold text-white">
+          Linked Investigations &amp; Findings (
           {detail.linked_investigations.length || detail.investigation_ids.length})
         </h2>
         {detail.linked_investigations.length > 0 ? (
@@ -797,11 +806,11 @@ export function IncidentDetailsPage() {
             {detail.linked_investigations.map((inv) => (
               <div
                 key={inv.investigation_id}
-                className="rounded-lg border border-line bg-surface p-3.5"
+                className="rounded-xl border border-line bg-surface p-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-2.5">
-                    <span className="font-mono text-xs font-semibold text-ink">
+                    <span className="font-mono text-xs font-semibold text-white">
                       {inv.investigation_id}
                     </span>
                     <StatusBadge status={inv.status as InvestigationStatus} />
@@ -809,7 +818,7 @@ export function IncidentDetailsPage() {
                       Alert {inv.alert_id}
                     </span>
                     {inv.confidence !== null && (
-                      <span className="text-xs text-accent">
+                      <span className="text-xs tabular-nums text-accent">
                         {Math.round(inv.confidence * 100)}% confidence
                       </span>
                     )}
@@ -854,7 +863,7 @@ export function IncidentDetailsPage() {
       {(detail.attack_chain.length > 0 || detail.timeline.length > 0) && (
         <section className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <div className="soc-card p-5">
-            <h2 className="mb-3 text-sm font-semibold text-ink">
+            <h2 className="mb-3.5 text-sm font-semibold text-white">
               Attack Chain ({detail.attack_chain.length})
             </h2>
             {detail.attack_chain.length === 0 ? (
@@ -864,9 +873,9 @@ export function IncidentDetailsPage() {
                 {detail.attack_chain.map((step, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg border border-line bg-surface px-3 py-2 text-xs"
+                    className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs"
                   >
-                    <p className="font-semibold text-ink">
+                    <p className="font-semibold text-white">
                       Step {String(step.order ?? idx + 1)} ·{" "}
                       {String(step.agent_source ?? "agent")}
                     </p>
@@ -880,7 +889,7 @@ export function IncidentDetailsPage() {
           </div>
 
           <div className="soc-card p-5">
-            <h2 className="mb-3 text-sm font-semibold text-ink">
+            <h2 className="mb-3.5 text-sm font-semibold text-white">
               Timeline ({detail.timeline.length})
             </h2>
             {detail.timeline.length === 0 ? (
@@ -890,9 +899,9 @@ export function IncidentDetailsPage() {
                 {detail.timeline.map((entry, idx) => (
                   <li
                     key={idx}
-                    className="rounded-lg border border-line bg-surface px-3 py-2 text-xs"
+                    className="rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs"
                   >
-                    <p className="font-mono text-[11px] text-accent">
+                    <p className="font-mono text-[11px] tabular-nums text-accent">
                       {formatTimestamp(
                         (entry.event_time ?? entry.ingestion_time) as
                           | string
@@ -929,7 +938,7 @@ export function IncidentDetailsPage() {
 
       {/* Audit History */}
       <section className="soc-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-ink">
+        <h2 className="mb-3.5 text-sm font-semibold text-white">
           Audit History ({detail.audit_history.length})
         </h2>
         {detail.audit_history.length === 0 ? (
@@ -939,14 +948,14 @@ export function IncidentDetailsPage() {
             {detail.audit_history.map((entry, idx) => (
               <li
                 key={idx}
-                className="flex flex-wrap items-start justify-between gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-xs"
+                className="flex flex-wrap items-start justify-between gap-2 rounded-xl border border-line bg-surface px-3.5 py-2.5 text-xs"
               >
                 <div>
-                  <span className="font-semibold text-ink">{entry.action}</span>
+                  <span className="font-semibold text-white">{entry.action}</span>
                   <span className="mx-1.5 text-ink-muted">·</span>
                   <span className="text-ink-muted">{entry.reason}</span>
                 </div>
-                <span className="font-mono text-[11px] text-ink-muted">
+                <span className="font-mono text-[11px] tabular-nums text-ink-muted">
                   {formatTimestamp(entry.timestamp)}
                 </span>
               </li>

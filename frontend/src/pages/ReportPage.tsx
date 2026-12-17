@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { StatusBadge } from "../components/StatusBadge";
 import { ApiError, request } from "../services/api";
 import { useActionsStore } from "../stores/actions";
 import type { RecommendedAction, ReportPayload } from "../types/api";
@@ -33,12 +34,12 @@ function formatTimestamp(value: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString(undefined, {
+  return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(parsed);
 }
 
 function formatTimeWindow(start: unknown, end: unknown): string {
@@ -109,23 +110,25 @@ function SummaryOverview({
         {overview.map((item) => (
           <div
             key={item.label}
-            className="rounded-lg border border-line bg-surface px-3 py-2.5"
+            className="rounded-xl border border-line bg-surface px-3.5 py-3"
           >
-            <dt className="text-[11px] uppercase tracking-wide text-ink-muted">
+            <dt className="text-[11px] font-medium text-ink-muted">
               {item.label}
             </dt>
-            <dd className="mt-1 break-words text-sm text-ink">{item.value}</dd>
+            <dd className="mt-1 break-words text-sm font-medium text-ink">
+              {item.value}
+            </dd>
           </div>
         ))}
       </dl>
-      <div className="rounded-lg border border-line bg-surface px-3 py-2.5">
-        <p className="text-[11px] uppercase tracking-wide text-ink-muted">
+      <div className="rounded-xl border border-line bg-surface px-3.5 py-3">
+        <p className="text-[11px] font-medium text-ink-muted">
           Missing Evidence
         </p>
         {missingEvidence.length === 0 ? (
           <p className="mt-1 text-sm text-ink-muted">None recorded.</p>
         ) : (
-          <ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink">
+          <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm text-ink">
             {missingEvidence.map((item, index) => (
               <li key={index}>{item}</li>
             ))}
@@ -142,10 +145,10 @@ function DetailList({ data }: { data: Record<string, unknown> }) {
     return <p className="text-sm text-ink-muted">No details recorded.</p>;
   }
   return (
-    <dl className="space-y-2">
+    <dl className="space-y-2.5">
       {entries.map(([key, value]) => (
-        <div key={key} className="grid gap-1 sm:grid-cols-[10rem_1fr]">
-          <dt className="text-xs font-medium uppercase tracking-wide text-ink-muted">
+        <div key={key} className="grid gap-1 sm:grid-cols-[11rem_1fr]">
+          <dt className="text-xs font-medium text-ink-muted">
             {formatLabel(key)}
           </dt>
           <dd className="whitespace-pre-wrap break-words font-mono text-xs text-ink">
@@ -175,17 +178,21 @@ function CollapsibleSection({
         type="button"
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between px-4 py-3 text-left"
+        className="flex w-full items-center justify-between px-5 py-3.5 text-left transition-colors hover:bg-surface-raised/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
       >
-        <span className="text-sm font-semibold text-ink">
-          {title}
-          <span className="ml-2 rounded-full bg-surface-raised px-2 py-0.5 text-[11px] font-medium text-ink-muted">
+        <span className="flex items-center gap-2 text-sm font-semibold text-white">
+          <span>{title}</span>
+          <span className="rounded-full border border-line-strong bg-surface px-2 py-0.5 font-mono text-[11px] font-medium tabular-nums text-ink-muted">
             {count}
           </span>
         </span>
-        <span className="text-xs text-ink-muted">{open ? "Collapse" : "Expand"}</span>
+        <span className="text-xs font-medium text-accent">
+          {open ? "Collapse" : "Expand"}
+        </span>
       </button>
-      {open && <div className="space-y-3 border-t border-line px-4 py-3">{children}</div>}
+      {open && (
+        <div className="space-y-3 border-t border-line px-5 py-4">{children}</div>
+      )}
     </section>
   );
 }
@@ -215,33 +222,35 @@ function ActionCard({
       : null;
 
   return (
-    <div className="rounded-lg border border-line bg-surface px-3 py-3">
-      <p className="text-sm font-medium text-ink">{title}</p>
+    <div className="rounded-xl border border-line bg-surface p-4 transition-colors hover:border-line-strong">
+      <p className="text-sm font-semibold text-white">{title}</p>
       {rationale && (
-        <p className="mt-1 text-xs text-ink-muted">{rationale}</p>
+        <p className="mt-1.5 text-xs leading-relaxed text-ink-muted">{rationale}</p>
       )}
       {decision && (
         <p
-          className={`mt-2 inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+          className={`mt-2.5 inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
             decision === "approved"
-              ? "border-sev-low/30 bg-sev-low/10 text-sev-low"
+              ? "border-sev-low/35 bg-sev-low/10 text-sev-low"
               : "border-line-strong bg-surface-raised text-ink-muted"
           }`}
         >
-          {decision === "approved" ? "Approved (this session)" : "Dismissed (this session)"}
+          {decision === "approved"
+            ? "Approved (this session)"
+            : "Dismissed (this session)"}
         </p>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         <button
           type="button"
-          className="soc-button soc-button-primary px-3 py-1 text-xs"
+          className="soc-button soc-button-primary px-3 py-1.5 text-xs"
           onClick={() => decide(investigationId, index, "approved")}
         >
           Approve
         </button>
         <button
           type="button"
-          className="soc-button soc-button-ghost px-3 py-1 text-xs"
+          className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
           onClick={() => decide(investigationId, index, "dismissed")}
         >
           Dismiss
@@ -249,7 +258,7 @@ function ActionCard({
         {decision && (
           <button
             type="button"
-            className="soc-button soc-button-ghost px-3 py-1 text-xs"
+            className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
             onClick={() => clear(investigationId, index)}
           >
             Undo
@@ -294,10 +303,10 @@ export function ReportPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto w-full max-w-4xl space-y-3">
-        <div className="h-8 w-56 animate-pulse rounded bg-surface-raised" />
-        <div className="h-40 animate-pulse rounded-xl bg-surface-raised" />
-        <div className="h-40 animate-pulse rounded-xl bg-surface-raised" />
+      <div className="mx-auto w-full max-w-5xl space-y-4">
+        <div className="h-8 w-56 rounded bg-surface-raised motion-safe:animate-pulse" />
+        <div className="h-40 rounded-xl bg-surface-raised motion-safe:animate-pulse" />
+        <div className="h-40 rounded-xl bg-surface-raised motion-safe:animate-pulse" />
       </div>
     );
   }
@@ -305,13 +314,18 @@ export function ReportPage() {
   if (error || !report) {
     return (
       <div className="mx-auto w-full max-w-2xl">
-        <div className="soc-card border-sev-critical/40 bg-sev-critical/10 p-6 text-center">
-          <p className="text-sm font-medium text-sev-critical">
+        <div className="soc-card border-sev-critical/45 bg-sev-critical/10 p-6 text-center">
+          <p className="text-sm font-semibold text-sev-critical">
             {error ?? "Report unavailable"}
           </p>
-          <Link to="/alerts" className="soc-button soc-button-ghost mt-4">
-            Back to alerts
-          </Link>
+          <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+            <Link to="/investigations" className="soc-button soc-button-ghost text-xs">
+              Back to investigations
+            </Link>
+            <Link to="/alerts" className="soc-button soc-button-ghost text-xs">
+              Back to alerts
+            </Link>
+          </div>
         </div>
       </div>
     );
@@ -329,16 +343,29 @@ export function ReportPage() {
       : [];
 
   return (
-    <div className="mx-auto w-full max-w-4xl space-y-4">
+    <div className="mx-auto w-full max-w-5xl space-y-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <Link to="/alerts" className="text-xs text-ink-muted hover:text-ink">
-            ← Back to alerts
-          </Link>
-          <h1 className="mt-1 text-2xl font-semibold text-ink">Investigation report</h1>
-          <p className="mt-1 font-mono text-xs text-ink-muted">
-            {report.investigation_id} · alert {report.alert_id} · status{" "}
-            {report.status}
+          <div className="flex flex-wrap items-center gap-3 text-xs text-ink-muted">
+            <Link to="/alerts" className="transition-colors hover:text-ink">
+              ← Back to alerts
+            </Link>
+            <span aria-hidden="true">·</span>
+            <Link to="/investigations" className="transition-colors hover:text-ink">
+              All investigations
+            </Link>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-semibold tracking-tight text-white">
+              Investigation report
+            </h1>
+            <StatusBadge status={report.status} />
+            <span className="rounded-full border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-accent">
+              Confidence {confidence}
+            </span>
+          </div>
+          <p className="mt-1.5 font-mono text-xs text-ink-muted">
+            {report.investigation_id} · alert {report.alert_id}
           </p>
         </div>
         <button
@@ -350,17 +377,18 @@ export function ReportPage() {
         </button>
       </div>
 
-      <section className="soc-card border-accent/30 bg-surface-raised/40 p-5">
+      {/* Executive Synthesis */}
+      <section className="soc-card border-accent/35 bg-surface-raised/35 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm font-semibold text-ink">
+          <p className="text-sm font-semibold text-white">
             Executive Synthesis
           </p>
-          <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-[11px] text-ink-muted">
+          <span className="rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-[11px] tabular-nums text-ink-muted">
             {report.findings.length} finding{report.findings.length === 1 ? "" : "s"} ·{" "}
             {report.evidence.length} evidence item{report.evidence.length === 1 ? "" : "s"}
           </span>
         </div>
-        <p className="mt-2 text-sm text-ink">
+        <p className="mt-2.5 text-sm leading-relaxed text-ink">
           {(() => {
             const first = summaryResults[0];
             const details = first && isRecord(first.details) ? first.details : {};
@@ -380,10 +408,11 @@ export function ReportPage() {
         </p>
       </section>
 
+      {/* Summary */}
       <section className="soc-card p-5">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-ink">Summary</h2>
-          <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent">
+        <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold text-white">Summary</h2>
+          <span className="rounded-full border border-accent/30 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium tabular-nums text-accent">
             Confidence {confidence}
           </span>
         </div>
@@ -402,8 +431,14 @@ export function ReportPage() {
         )}
       </section>
 
+      {/* Findings */}
       <section className="soc-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Findings</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">Findings</h2>
+          <span className="font-mono text-xs tabular-nums text-ink-muted">
+            {report.findings.length}
+          </span>
+        </div>
         {report.findings.length === 0 ? (
           <p className="text-sm text-ink-muted">No findings were recorded.</p>
         ) : (
@@ -411,7 +446,7 @@ export function ReportPage() {
             {report.findings.map((finding, index) => (
               <li
                 key={index}
-                className="rounded-lg border border-line bg-surface px-3 py-2.5"
+                className="rounded-xl border border-line bg-surface px-4 py-3"
               >
                 {isRecord(finding) ? (
                   <DetailList data={finding} />
@@ -424,8 +459,14 @@ export function ReportPage() {
         )}
       </section>
 
+      {/* Evidence */}
       <section className="soc-card p-5">
-        <h2 className="mb-3 text-sm font-semibold text-ink">Evidence</h2>
+        <div className="mb-3 flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-white">Evidence</h2>
+          <span className="font-mono text-xs tabular-nums text-ink-muted">
+            {report.evidence.length}
+          </span>
+        </div>
         {report.evidence.length === 0 ? (
           <p className="text-sm text-ink-muted">No evidence was recorded.</p>
         ) : (
@@ -438,7 +479,7 @@ export function ReportPage() {
               return (
                 <li
                   key={index}
-                  className="rounded-lg border border-line bg-surface px-3 py-2.5"
+                  className="rounded-xl border border-line bg-surface px-4 py-3"
                 >
                   {eventId && (
                     <p className="mb-2 font-mono text-[11px] text-accent">
@@ -457,9 +498,12 @@ export function ReportPage() {
         )}
       </section>
 
+      {/* Recommended Actions */}
       <section className="soc-card p-5">
-        <h2 className="mb-1 text-sm font-semibold text-ink">Recommended actions</h2>
-        <p className="mb-3 text-xs text-ink-muted">
+        <h2 className="mb-1 text-sm font-semibold text-white">
+          Recommended actions
+        </h2>
+        <p className="mb-3.5 text-xs text-ink-muted">
           Approve or dismiss to record a decision for this session only. Nothing
           is executed, persisted, or sent to the backend.
         </p>
@@ -487,7 +531,7 @@ export function ReportPage() {
             {report.outcomes.map((outcome, index) => (
               <li
                 key={index}
-                className="rounded-lg border border-line bg-surface px-3 py-2.5"
+                className="rounded-xl border border-line bg-surface px-4 py-3"
               >
                 {isRecord(outcome) ? (
                   <DetailList data={outcome} />
@@ -508,7 +552,7 @@ export function ReportPage() {
             {report.llm_events.map((event, index) => (
               <li
                 key={index}
-                className="rounded-lg border border-line bg-surface px-3 py-2.5"
+                className="rounded-xl border border-line bg-surface px-4 py-3"
               >
                 {isRecord(event) ? (
                   <DetailList data={event} />
@@ -522,10 +566,10 @@ export function ReportPage() {
       </CollapsibleSection>
 
       <details className="soc-card overflow-hidden">
-        <summary className="cursor-pointer px-4 py-3 text-sm font-semibold text-ink">
+        <summary className="cursor-pointer px-5 py-3.5 text-sm font-semibold text-white transition-colors hover:bg-surface-raised/50">
           Raw Telemetry
         </summary>
-        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-line px-4 py-3 font-mono text-[11px] text-ink-muted">
+        <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-all border-t border-line px-5 py-4 font-mono text-[11px] text-ink-muted">
           {JSON.stringify(report.results, null, 2)}
         </pre>
       </details>
