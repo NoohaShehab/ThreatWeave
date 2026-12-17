@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -68,7 +69,7 @@ def _seed_incident(tmp_path: Path) -> MockFindingsRepository:
             ),
         ],
     )
-    repo.create_incident(incident)
+    asyncio.run(repo.create_incident(incident))
     return repo
 
 
