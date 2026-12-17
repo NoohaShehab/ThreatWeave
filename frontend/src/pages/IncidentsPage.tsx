@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { IncidentStatusBadge } from "../components/IncidentStatusBadge";
 import { SeverityBadge } from "../components/SeverityBadge";
+import { RefreshIcon } from "../components/SocIcons";
 import {
   EMPTY_INCIDENT_FILTERS,
   useIncidentsStore,
@@ -13,12 +14,12 @@ function formatTimestamp(value: string): string {
   if (Number.isNaN(parsed.getTime())) {
     return value;
   }
-  return parsed.toLocaleString(undefined, {
+  return new Intl.DateTimeFormat(undefined, {
     month: "short",
     day: "2-digit",
     hour: "2-digit",
     minute: "2-digit",
-  });
+  }).format(parsed);
 }
 
 export function IncidentsPage() {
@@ -60,10 +61,12 @@ export function IncidentsPage() {
   const isEmpty = items.length === 0 && !loading && !error;
 
   return (
-    <div className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-7xl space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-semibold text-ink">Incidents</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-white">
+            Incidents
+          </h1>
           <p className="mt-1 text-sm text-ink-muted">
             Correlated security incidents synthesized automatically after alert
             investigations.
@@ -75,22 +78,38 @@ export function IncidentsPage() {
           onClick={() => void fetchIncidents(page)}
           disabled={loading}
         >
-          {loading ? "Refreshing…" : "Refresh"}
+          <RefreshIcon
+            className={`h-4 w-4 ${loading ? "motion-safe:animate-spin" : ""}`}
+          />
+          <span>{loading ? "Refreshing…" : "Refresh"}</span>
         </button>
       </div>
 
-      <section className="soc-card p-4" aria-label="Filter incidents">
+      {/* Filter Incidents */}
+      <section className="soc-card p-4 md:p-5" aria-label="Filter incidents">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-semibold text-white">Filter &amp; Search</p>
+          {hasFilters && (
+            <span className="rounded-full border border-accent/35 bg-accent/10 px-2.5 py-0.5 text-[11px] font-medium text-accent">
+              Filters active
+            </span>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="md:col-span-6">
             <label
               htmlFor="incidents-search"
-              className="mb-1 block text-xs font-medium text-ink-muted"
+              className="mb-1.5 block text-xs font-medium text-ink-muted"
             >
               Search incidents
             </label>
             <input
               id="incidents-search"
+              name="search"
               type="search"
+              autoComplete="off"
+              spellCheck={false}
               className="soc-input"
               placeholder="Search incident ID, title, summary, or alert ID…"
               value={searchDraft}
@@ -110,15 +129,18 @@ export function IncidentsPage() {
           <div className="md:col-span-3">
             <label
               htmlFor="incidents-status"
-              className="mb-1 block text-xs font-medium text-ink-muted"
+              className="mb-1.5 block text-xs font-medium text-ink-muted"
             >
               Status
             </label>
             <select
               id="incidents-status"
+              name="status"
               className="soc-input"
               value={filters.status}
-              onChange={(event) => void setFilters({ status: event.target.value })}
+              onChange={(event) =>
+                void setFilters({ status: event.target.value })
+              }
             >
               <option value="all">All statuses</option>
               <option value="OPEN">Open</option>
@@ -132,12 +154,13 @@ export function IncidentsPage() {
           <div className="md:col-span-3">
             <label
               htmlFor="incidents-severity"
-              className="mb-1 block text-xs font-medium text-ink-muted"
+              className="mb-1.5 block text-xs font-medium text-ink-muted"
             >
               Severity
             </label>
             <select
               id="incidents-severity"
+              name="severity"
               className="soc-input"
               value={filters.severity}
               onChange={(event) =>
@@ -155,10 +178,10 @@ export function IncidentsPage() {
         </div>
 
         {hasFilters && (
-          <div className="mt-3 flex justify-end">
+          <div className="mt-3.5 flex justify-end">
             <button
               type="button"
-              className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
+              className="soc-button soc-button-ghost px-3.5 py-1.5 text-xs"
               onClick={() => {
                 setSearchDraft(EMPTY_INCIDENT_FILTERS.search);
                 void resetFilters();
@@ -174,7 +197,7 @@ export function IncidentsPage() {
       {error && (
         <div
           role="alert"
-          className="soc-card flex flex-wrap items-center justify-between gap-3 border-sev-critical/40 bg-sev-critical/10 px-4 py-3 text-sm text-sev-critical"
+          className="soc-card flex flex-wrap items-center justify-between gap-3 border-sev-critical/45 bg-sev-critical/10 px-4 py-3 text-sm text-sev-critical"
         >
           <span>{error}</span>
           <button
@@ -187,12 +210,13 @@ export function IncidentsPage() {
         </div>
       )}
 
+      {/* Incidents Table */}
       <section className="soc-card overflow-hidden">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
-          <h2 className="text-sm font-semibold text-ink">
-            {hasFilters ? "Filtered incidents" : "Incidents"}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-sidebar/50 px-4 py-3.5 md:px-5">
+          <h2 className="text-sm font-semibold text-white">
+            {hasFilters ? "Filtered incidents" : "Correlated incidents"}
           </h2>
-          <p className="text-xs text-ink-muted">
+          <p className="text-xs tabular-nums text-ink-muted">
             {totalItems > 0
               ? `Page ${page} of ${Math.max(totalPages, 1)} · ${totalItems} total`
               : hasFilters
@@ -202,20 +226,20 @@ export function IncidentsPage() {
         </div>
 
         {loading && items.length === 0 ? (
-          <div className="space-y-2 p-4">
+          <div className="space-y-2.5 p-4 md:p-5">
             {Array.from({ length: 5 }).map((_, index) => (
               <div
                 key={index}
-                className="h-12 animate-pulse rounded-lg bg-surface-raised/70"
+                className="h-14 rounded-lg bg-surface-raised/60 motion-safe:animate-pulse"
               />
             ))}
           </div>
         ) : isEmpty ? (
           <div className="p-10 text-center">
-            <p className="text-sm font-medium text-ink">
+            <p className="text-sm font-medium text-white">
               {hasFilters ? "No incidents match your filters" : "No incidents yet"}
             </p>
-            <p className="mt-1 text-sm text-ink-muted">
+            <p className="mx-auto mt-1 max-w-md text-sm text-ink-muted">
               {hasFilters
                 ? "Adjust the status, severity, or search filters to view other incidents."
                 : "Incidents are generated automatically by the Correlation Agent after alert investigations."}
@@ -223,7 +247,7 @@ export function IncidentsPage() {
             {hasFilters && (
               <button
                 type="button"
-                className="soc-button soc-button-ghost mt-4 px-3 py-1.5 text-xs"
+                className="soc-button soc-button-ghost mt-4 px-3.5 py-1.5 text-xs"
                 onClick={() => {
                   setSearchDraft(EMPTY_INCIDENT_FILTERS.search);
                   void resetFilters();
@@ -237,14 +261,14 @@ export function IncidentsPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[56rem] border-collapse text-left">
               <thead>
-                <tr className="border-b border-line text-[11px] uppercase tracking-wide text-ink-muted">
-                  <th className="px-4 py-2.5 font-medium">Incident ID</th>
-                  <th className="px-4 py-2.5 font-medium">Title & Summary</th>
-                  <th className="px-4 py-2.5 font-medium">Severity</th>
-                  <th className="px-4 py-2.5 font-medium">Status</th>
-                  <th className="px-4 py-2.5 font-medium">Linked</th>
-                  <th className="px-4 py-2.5 font-medium">Created / Updated</th>
-                  <th className="px-4 py-2.5 text-right font-medium">Details</th>
+                <tr className="border-b border-line bg-surface/60 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+                  <th className="px-4 py-3">Incident ID</th>
+                  <th className="px-4 py-3">Title &amp; Summary</th>
+                  <th className="px-4 py-3">Severity</th>
+                  <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Correlated</th>
+                  <th className="px-4 py-3">Created / Updated</th>
+                  <th className="px-4 py-3 text-right">Details</th>
                 </tr>
               </thead>
               <tbody>
@@ -254,13 +278,17 @@ export function IncidentsPage() {
                     onClick={() =>
                       navigate(`/incidents/${encodeURIComponent(incident.incident_id)}`)
                     }
-                    className="cursor-pointer border-b border-line/60 last:border-0 hover:bg-surface-raised/40"
+                    className={`cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-surface-raised/45 ${
+                      incident.severity.toUpperCase() === "CRITICAL"
+                        ? "border-l-2 border-l-sev-critical/75"
+                        : ""
+                    }`}
                   >
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-accent">
                       {incident.incident_id}
                     </td>
                     <td className="max-w-md px-4 py-3">
-                      <p className="truncate text-sm font-medium text-ink">
+                      <p className="truncate text-sm font-medium text-white">
                         {incident.title}
                       </p>
                       {incident.summary && (
@@ -275,8 +303,8 @@ export function IncidentsPage() {
                     <td className="px-4 py-3">
                       <IncidentStatusBadge status={incident.status} />
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-muted">
-                      <p>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
+                      <p className="font-medium text-ink">
                         {incident.linked_alerts_count} alert
                         {incident.linked_alerts_count === 1 ? "" : "s"}
                       </p>
@@ -285,7 +313,7 @@ export function IncidentsPage() {
                         {incident.linked_investigations_count === 1 ? "" : "s"}
                       </p>
                     </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs text-ink-muted">
+                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
                       <p>Created {formatTimestamp(incident.created_at)}</p>
                       <p className="mt-0.5">
                         Updated {formatTimestamp(incident.updated_at)}
@@ -297,7 +325,7 @@ export function IncidentsPage() {
                     >
                       <Link
                         to={`/incidents/${encodeURIComponent(incident.incident_id)}`}
-                        className="soc-button soc-button-ghost whitespace-nowrap px-3 py-1 text-xs"
+                        className="soc-button soc-button-primary whitespace-nowrap px-3 py-1 text-xs"
                       >
                         Open Details
                       </Link>
@@ -309,7 +337,7 @@ export function IncidentsPage() {
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t border-line px-4 py-3">
+        <div className="flex items-center justify-between border-t border-line bg-surface-sidebar/40 px-4 py-3 md:px-5">
           <button
             type="button"
             className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
@@ -318,7 +346,7 @@ export function IncidentsPage() {
           >
             Previous
           </button>
-          <span className="text-xs text-ink-muted">
+          <span className="text-xs tabular-nums text-ink-muted">
             Showing {items.length} of {totalItems}
           </span>
           <button

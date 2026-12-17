@@ -230,12 +230,15 @@ frontend/coverage/
 
 .vscode/
 .zed/
+.agent/
 .agents/
 .opencode/
 .specify/
 specs/
 hidden/
 AGENTS.md
+skills-lock.json
+skill-lock.json
 backend/reports/
 frontend/.vite/
 

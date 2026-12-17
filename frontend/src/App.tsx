@@ -1,13 +1,15 @@
 import { useEffect } from "react";
-import { Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 
 import { Layout } from "./components/Layout";
 import { AdminRoute, ProtectedRoute } from "./components/ProtectedRoute";
+import { SpiderCursor } from "./components/SpiderCursor";
 import { Toasts } from "./components/Toasts";
 import { DashboardPage } from "./pages/DashboardPage";
 import { IncidentDetailsPage } from "./pages/IncidentDetailsPage";
 import { IncidentsPage } from "./pages/IncidentsPage";
 import { InvestigationsPage } from "./pages/InvestigationsPage";
+import { LandingPage } from "./pages/LandingPage";
 import { LoginPage } from "./pages/LoginPage";
 import { ReportPage } from "./pages/ReportPage";
 import { TeamPage } from "./pages/TeamPage";
@@ -52,20 +54,22 @@ export default function App() {
   const token = useAuthStore((state) => state.token);
   useEventStream();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     hydrate();
   }, [hydrate]);
 
   useEffect(() => {
-    if (!token) {
+    if (!token && location.pathname !== "/" && location.pathname !== "/login") {
       navigate("/login", { replace: true });
     }
-  }, [token, navigate]);
+  }, [token, location.pathname, navigate]);
 
   return (
     <>
       <Routes>
+        <Route path="/" element={<LandingPage />} />
         <Route path="/login" element={<LoginPage />} />
         <Route
           element={
@@ -74,7 +78,6 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route index element={<Navigate to="/alerts" replace />} />
           <Route path="/alerts" element={<DashboardPage />} />
           <Route path="/investigations" element={<InvestigationsPage />} />
           <Route path="/investigations/:id" element={<ReportPage />} />
@@ -95,6 +98,7 @@ export default function App() {
         <Route path="*" element={<Navigate to="/alerts" replace />} />
       </Routes>
 
+      <SpiderCursor />
       <Toasts />
     </>
   );

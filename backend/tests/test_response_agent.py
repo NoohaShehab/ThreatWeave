@@ -62,7 +62,7 @@ def test_response_agent_executes_and_rolls_back_ip_block(tmp_path: Path) -> None
         reason="Brute force",
         confidence=0.9,
     )
-    repo.create_incident(_make_incident(action))
+    asyncio.run(repo.create_incident(_make_incident(action)))
 
     adapter = DryRunExecutionAdapter()
     agent = ResponseAgent(adapter=adapter)
@@ -120,7 +120,7 @@ def test_response_agent_blocks_protected_ip_via_guardrails(tmp_path: Path) -> No
         reason="Noisy log",
         confidence=0.4,
     )
-    repo.create_incident(_make_incident(action))
+    asyncio.run(repo.create_incident(_make_incident(action)))
 
     adapter = DryRunExecutionAdapter()
     service = ApprovalService(
