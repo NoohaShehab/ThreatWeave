@@ -217,8 +217,8 @@ export function Layout() {
 
           <div className="flex shrink-0 items-center gap-2.5 sm:gap-3">
             <StreamBadge />
-            <div className="hidden items-center gap-2 rounded-full border border-line bg-surface-elevated px-2.5 py-1 lg:flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
+            <div className="hidden items-center gap-2 rounded-full border border-line bg-surface-elevated px-2.5 py-1 transition-colors duration-150 hover:border-line-strong lg:flex">
+              <span className="soc-status-node h-1.5 w-1.5 rounded-full bg-accent text-accent" aria-hidden="true" />
               <span className="max-w-[9rem] truncate text-[11px] font-medium text-ink">
                 {user?.username ?? "analyst"}
               </span>

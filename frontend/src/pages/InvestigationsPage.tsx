@@ -267,7 +267,7 @@ export function InvestigationsPage() {
                 {filteredRecords.map((record) => (
                   <tr
                     key={record.investigation_id}
-                    className="border-b border-line/60 transition-colors last:border-0 hover:bg-surface-raised/45"
+                    className="soc-table-row border-b border-line/60 last:border-0"
                   >
                     <td className="px-4 py-3">
                       <p className="font-mono text-xs font-semibold text-accent">

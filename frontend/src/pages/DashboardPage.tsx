@@ -228,12 +228,12 @@ export function DashboardPage() {
                   return (
                     <Fragment key={row.alert_id}>
                       <tr
-                        className={`border-b border-line/60 transition-colors last:border-0 ${
+                        className={`soc-table-row border-b border-line/60 last:border-0 ${
                           isCriticalRow ? "border-l-2 border-l-sev-critical/75" : ""
                         } ${
                           isExpanded
                             ? "bg-surface-raised/65"
-                            : "hover:bg-surface-raised/45"
+                            : ""
                         }`}
                       >
                         <td className="px-4 py-3 font-mono text-xs font-medium text-accent">
@@ -311,7 +311,7 @@ export function DashboardPage() {
                         </td>
                       </tr>
                       {isExpanded && (
-                        <tr className="border-b border-line/70 bg-surface/80">
+                        <tr className="soc-panel-enter border-b border-line/70 bg-surface/80">
                           <td colSpan={8} className="px-4 py-4 text-xs">
                             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                               <div className="rounded-lg border border-line bg-surface-elevated px-3 py-2.5">

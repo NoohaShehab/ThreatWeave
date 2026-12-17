@@ -191,7 +191,7 @@ function CollapsibleSection({
         </span>
       </button>
       {open && (
-        <div className="space-y-3 border-t border-line px-5 py-4">{children}</div>
+        <div className="soc-panel-enter space-y-3 border-t border-line px-5 py-4">{children}</div>
       )}
     </section>
   );

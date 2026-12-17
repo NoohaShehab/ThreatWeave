@@ -278,7 +278,7 @@ export function IncidentsPage() {
                     onClick={() =>
                       navigate(`/incidents/${encodeURIComponent(incident.incident_id)}`)
                     }
-                    className={`cursor-pointer border-b border-line/60 transition-colors last:border-0 hover:bg-surface-raised/45 ${
+                    className={`soc-table-row cursor-pointer border-b border-line/60 last:border-0 ${
                       incident.severity.toUpperCase() === "CRITICAL"
                         ? "border-l-2 border-l-sev-critical/75"
                         : ""

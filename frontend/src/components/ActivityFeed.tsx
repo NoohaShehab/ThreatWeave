@@ -30,7 +30,12 @@ export function ActivityFeed() {
     <section className="soc-card p-4 md:p-5">
       <div className="mb-3.5 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="h-2 w-2 rounded-full bg-secondary" aria-hidden="true" />
+          <span
+            className={`h-2 w-2 rounded-full bg-secondary text-secondary ${
+              activity.length > 0 ? "soc-status-node" : ""
+            }`}
+            aria-hidden="true"
+          />
           <h2 className="text-sm font-semibold text-white">Live activity</h2>
         </div>
 
@@ -68,7 +73,7 @@ export function ActivityFeed() {
             return (
               <div
                 key={item.id}
-                className="rounded-lg border border-line/80 bg-surface px-3 py-2 transition-colors hover:border-line-strong"
+                className="soc-panel-enter rounded-lg border border-line/80 bg-surface px-3 py-2 transition-[border-color,background-color] duration-150 hover:border-line-strong hover:bg-surface-elevated/90"
               >
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex min-w-0 items-center gap-2">
