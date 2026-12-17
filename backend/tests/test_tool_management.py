@@ -249,3 +249,50 @@ def test_kill_process_and_pid_guardrail() -> None:
         ["ps", "-p", "4321", "-o", "pid=,comm=,user="],
         ["kill", "-KILL", "4321"],
     ]
+
+
+def test_disable_account_and_isolate_host_with_rollback() -> None:
+    adapter = DryRunExecutionAdapter()
+    registry = build_default_tool_registry()
+
+    with pytest.raises(GuardrailViolation):
+        asyncio.run(registry.invoke("disable_account", adapter, username="root"))
+
+    dis = asyncio.run(registry.invoke("disable_account", adapter, username="jdoe"))
+    assert dis.success is True
+    assert dis.rollback is not None and dis.rollback.tool_name == "enable_account"
+    en = asyncio.run(
+        registry.invoke("enable_account", adapter, **dis.rollback.arguments)
+    )
+    assert en.success is True
+
+    iso = asyncio.run(registry.invoke("isolate_host", adapter, target="web-server"))
+    assert iso.success is True
+    assert iso.rollback is not None and iso.rollback.tool_name == "unisolate_host"
+    assert adapter.executed_commands[-1] == ["iptables", "-A", "INPUT", "-j", "DROP"]
+    uniso = asyncio.run(
+        registry.invoke("unisolate_host", adapter, **iso.rollback.arguments)
+    )
+    assert uniso.success is True
+    assert len(uniso.records) == 3
+    assert [r.tool_name for r in uniso.records] == [
+        "remove_isolate_drop",
+        "remove_allow_ssh",
+        "remove_allow_established",
+    ]
+
+
+def test_kill_process_blocks_protected_services_and_allows_www_data_shell() -> None:
+    registry = build_default_tool_registry()
+
+    sshd_adapter = DryRunExecutionAdapter(
+        simulated_stdout={"ps -p 555 -o pid=,comm=,user=": "555 sshd root"}
+    )
+    with pytest.raises(GuardrailViolation):
+        asyncio.run(registry.invoke("kill_process", sshd_adapter, pid=555))
+
+    shell_adapter = DryRunExecutionAdapter(
+        simulated_stdout={"ps -p 4321 -o pid=,comm=,user=": "4321 nc www-data"}
+    )
+    ok = asyncio.run(registry.invoke("kill_process", shell_adapter, pid=4321))
+    assert ok.success is True

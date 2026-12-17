@@ -66,6 +66,7 @@ SYNTHESIS & RECOMMENDATIONS RULES:
 4. Generate case-specific `recommended_actions` using ONLY allowed `action_type` values:
    {list(ALLOWED_ACTION_TYPES)}
    - Never recommend autonomous IP blocking or destructive execution. All actions are proposals awaiting SOC Analyst approval.
+   - Use active response actions (`TEMPORARY_IP_BLOCK`, `BLOCK_PORT`, `KILL_PROCESS`, `DISABLE_ACCOUNT`, `ISOLATE_HOST`) only when supporting evidence justifies containment.
    - For unconfirmed/ambiguous activity or benign-looking telemetry, recommend telemetry collection, verification, or monitoring — NOT disruptive containment.
 5. Return ONLY valid JSON matching the `CorrelationDecisionDraft` schema. Do not include hidden chain-of-thought.
 """
