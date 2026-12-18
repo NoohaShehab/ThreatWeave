@@ -67,6 +67,11 @@ export function DashboardPage() {
     return Array.from(types).sort();
   }, [rows]);
 
+  const partialCount = useMemo(
+    () => rows.filter((row) => row.status === "partial").length,
+    [rows],
+  );
+
   const isFiltered = hasActiveAlertFilters(filters);
   const isEmpty = rows.length === 0 && !loading && !error;
 
@@ -95,9 +100,9 @@ export function DashboardPage() {
         </button>
       </div>
 
-      {/* 5 KPI Cards */}
+      {/* 6 KPI Cards */}
       <section
-        className="grid grid-cols-2 gap-3 lg:grid-cols-5"
+        className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6"
         aria-label="Alert totals"
       >
         <KpiCard
@@ -121,6 +126,12 @@ export function DashboardPage() {
           value={totals?.completed ?? 0}
           hint="All history"
           accent="success"
+        />
+        <KpiCard
+          label="Partial (page)"
+          value={partialCount}
+          hint={`Of ${rows.length} loaded`}
+          accent="warning"
         />
         <KpiCard
           label="Failed"

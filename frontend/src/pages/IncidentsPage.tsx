@@ -8,19 +8,7 @@ import {
   EMPTY_INCIDENT_FILTERS,
   useIncidentsStore,
 } from "../stores/incidents";
-
-function formatTimestamp(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) {
-    return value;
-  }
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(parsed);
-}
+import { formatConfidence, formatTimestamp } from "../utils/socLabels";
 
 export function IncidentsPage() {
   const navigate = useNavigate();
@@ -68,8 +56,7 @@ export function IncidentsPage() {
             Incidents
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Correlated security incidents synthesized automatically after alert
-            investigations.
+            Correlated security incidents, impact assessments, and response approvals.
           </p>
         </div>
         <button
@@ -259,15 +246,16 @@ export function IncidentsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[56rem] border-collapse text-left">
+            <table className="w-full min-w-[60rem] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line bg-surface/60 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
                   <th className="px-4 py-3">Incident ID</th>
-                  <th className="px-4 py-3">Title &amp; Summary</th>
+                  <th className="px-4 py-3">Title &amp; Executive Takeaway</th>
                   <th className="px-4 py-3">Severity</th>
                   <th className="px-4 py-3">Status</th>
+                  <th className="px-4 py-3">Confidence</th>
                   <th className="px-4 py-3">Correlated</th>
-                  <th className="px-4 py-3">Created / Updated</th>
+                  <th className="px-4 py-3">Updated</th>
                   <th className="px-4 py-3 text-right">Details</th>
                 </tr>
               </thead>
@@ -303,6 +291,9 @@ export function IncidentsPage() {
                     <td className="px-4 py-3">
                       <IncidentStatusBadge status={incident.status} />
                     </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-xs font-medium tabular-nums text-accent">
+                      {formatConfidence(incident.confidence)}
+                    </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
                       <p className="font-medium text-ink">
                         {incident.linked_alerts_count} alert
@@ -314,10 +305,7 @@ export function IncidentsPage() {
                       </p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
-                      <p>Created {formatTimestamp(incident.created_at)}</p>
-                      <p className="mt-0.5">
-                        Updated {formatTimestamp(incident.updated_at)}
-                      </p>
+                      {formatTimestamp(incident.updated_at)}
                     </td>
                     <td
                       className="whitespace-nowrap px-4 py-3 text-right"

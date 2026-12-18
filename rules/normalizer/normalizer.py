@@ -23,6 +23,60 @@ ASSET_IP_INVENTORY = {
 
 SSH_IP_RE = re.compile(r"\bfrom\s+([0-9]{1,3}(?:\.[0-9]{1,3}){3}|[0-9a-fA-F:]+)\s+port\s+\d+")
 
+# Map catalog rule prefixes/IDs to semantic alert_types recognized by the Orchestrator & Agents.
+_SEMANTIC_RULE_PREFIX_MAP: tuple[tuple[str, str], ...] = (
+    ("W-01", "sqli_attempt"),
+    ("SIG-W-01", "sqli_attempt"),
+    ("W-02", "web_rce"),
+    ("SIG-W-02", "xss_attempt"),
+    ("W-03", "path_traversal_attempt"),
+    ("SIG-W-03", "path_traversal_attempt"),
+    ("W-05", "suspicious_http_behavior"),
+    ("W-06", "suspicious_http_behavior"),
+    ("W-07", "suspicious_http_behavior"),
+    ("SIG-W-04", "suspicious_http_behavior"),
+    ("SIG-W-05", "suspicious_http_behavior"),
+    ("SIG-W-06", "suspicious_http_behavior"),
+    ("N-01", "port_scan"),
+    ("N-02", "port_scan"),
+    ("N-03", "port_scan"),
+    ("N-04", "host_scan"),
+    ("N-05", "port_scan"),
+    ("SIG-N-", "suspicious_connections"),
+    ("H-01", "ssh_brute_force"),
+    ("H-02", "ssh_login"),
+    ("SIG-A-", "ssh_login"),
+    ("H-03", "privilege_escalation"),
+    ("H-05", "privilege_escalation"),
+    ("H-08", "privilege_escalation"),
+    ("H-04", "persistence"),
+    ("H-07", "persistence"),
+    ("SIG-H-01", "persistence"),
+    ("SIG-H-02", "persistence"),
+    ("SIG-H-03", "persistence"),
+    ("SIG-H-04", "persistence"),
+    ("SIG-H-05", "privilege_escalation"),
+    ("H-06", "process_execution"),
+    ("H-09", "defense_evasion"),
+)
+
+
+def resolve_semantic_alert_type(rule_id: str, raw_alert_type: str, tags: list[str] | None = None) -> str:
+    """Resolve an opaque rule ID/tag into a semantic alert_type while keeping special classifications."""
+    raw_norm = raw_alert_type.strip().lower()
+    if raw_norm in {"confirmed_ssrf_correlated", "unconfirmed_ssrf_attempt"}:
+        return raw_norm
+    candidates = [rule_id.upper()] + [
+        str(t).split(":", 1)[1].upper()
+        for t in (tags or [])
+        if str(t).lower().startswith("catalog:")
+    ]
+    for cand in candidates:
+        for prefix, semantic in _SEMANTIC_RULE_PREFIX_MAP:
+            if cand.startswith(prefix):
+                return semantic
+    return raw_alert_type
+
 
 class MissingSourceIPError(ValueError):
     """Raised when a detection lacks a genuine originating IP without fabrication."""
@@ -124,12 +178,13 @@ def normalize_event_detection(
     refs = [str(h.get("_id", "")) for h in hits]
     tag_list = tags or []
     mitre = [t.upper().replace("ATTACK.", "") for t in tag_list if str(t).lower().startswith("attack.t")]
+    semantic_type = resolve_semantic_alert_type(rule_id, alert_type, tag_list)
 
     return AlertSchema(
         alert_id=build_alert_id(rule_type, rule_id, data_stream, src_ip, bucket, refs),
         rule_id=rule_id,
         rule_type=rule_type,
-        alert_type=alert_type,
+        alert_type=semantic_type,
         severity=SEVERITY_MAP.get(severity.lower(), "medium"),
         timestamp=ts,
         source=Source(ip=src_ip),
@@ -141,6 +196,7 @@ def normalize_event_detection(
             "tags": tag_list,
             "mitre_techniques": mitre,
             "data_stream": data_stream,
+            "raw_alert_type": alert_type,
             "matched_fields": matched_fields or {},
         },
     )
@@ -171,12 +227,13 @@ def normalize_aggregate_detection(
     refs = [str(e.get("doc_id") or e.get("zeek_uid") or "") for e in evidence]
     tag_list = tags or []
     mitre = [t.upper().replace("ATTACK.", "") for t in tag_list if str(t).lower().startswith("attack.t")]
+    semantic_type = resolve_semantic_alert_type(rule_id, alert_type, tag_list)
 
     return AlertSchema(
         alert_id=build_alert_id("custom", rule_id, data_stream, valid_src, bucket, refs),
         rule_id=rule_id,
         rule_type="custom",
-        alert_type=alert_type,
+        alert_type=semantic_type,
         severity=SEVERITY_MAP.get(severity.lower(), "medium"),
         timestamp=ts,
         source=Source(ip=valid_src),
