@@ -37,11 +37,13 @@ class AlertScope:
             )
 
         normalized = str(ip_address(source_ip))
+        allowed_ips = {
+            str(ip_address(ip))
+            for ip in (self.source_ip, self.dest_ip)
+            if ip is not None
+        }
 
-        if (
-            self.source_ip is not None
-            and normalized != str(ip_address(self.source_ip))
-        ):
+        if allowed_ips and normalized not in allowed_ips:
             raise ValueError(
                 "Requested source IP is outside the alert scope"
             )

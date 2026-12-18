@@ -196,7 +196,7 @@ class LocalExecutionAdapter:
         )
 
 
-_PRIVILEGED_BINARIES = frozenset({"iptables", "ufw", "kill", "ss"})
+_PRIVILEGED_BINARIES = frozenset({"iptables", "ufw", "kill", "ss", "usermod", "pkill"})
 
 
 class SSHTargetConfig(BaseModel):

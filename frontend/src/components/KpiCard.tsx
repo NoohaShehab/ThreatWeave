@@ -39,13 +39,22 @@ export function KpiCard({
 }: KpiCardProps) {
   const palette = accentStyles[accent];
 
+  const showPulse = accent === "critical" && Number(value) > 0;
+
   return (
     <div
+      data-web-card
+      data-web-tone={accent === "critical" ? "threat" : "cyan"}
       className={`soc-card soc-card-interactive border-t-2 ${palette.border} p-4 md:p-5`}
     >
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs font-medium text-ink-muted">{label}</p>
-        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${palette.dot}`} aria-hidden="true" />
+        <span
+          className={`h-1.5 w-1.5 shrink-0 rounded-full ${palette.dot} ${
+            showPulse ? "soc-status-node text-sev-critical" : ""
+          }`}
+          aria-hidden="true"
+        />
       </div>
       <p
         className={`mt-2.5 text-2xl font-semibold tracking-tight tabular-nums sm:text-3xl ${palette.value}`}

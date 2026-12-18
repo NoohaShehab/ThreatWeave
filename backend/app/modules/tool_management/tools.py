@@ -16,6 +16,7 @@ from app.modules.tool_management.guardrails import (
     validate_ip_target,
     validate_pid,
     validate_port,
+    validate_process_target,
     validate_protocol,
     validate_shell_command,
     validate_username,
@@ -329,6 +330,10 @@ async def kill_process(
             records=records,
         )
 
+    ps_tokens = inspect_res.stdout.strip().split()
+    if len(ps_tokens) >= 3 and ps_tokens[0].isdigit():
+        validate_process_target(ps_tokens[1], ps_tokens[2])
+
     kill_res = await adapter.run_command(["kill", f"-{normalized_sig}", str(valid_pid)])
     records.append(
         _to_record("kill_process", args, kill_res, verified=kill_res.success)
@@ -346,4 +351,152 @@ async def kill_process(
         summary=f"Terminated PID {valid_pid} with SIG{normalized_sig}.",
         records=records,
         rollback=RollbackSpec(supported=False),
+    )
+
+
+async def disable_account(
+    adapter: ExecutionAdapter,
+    *,
+    username: str,
+) -> ToolExecutionOutput:
+    """Lock a compromised local user account via usermod -L (reversible via enable_account)."""
+
+    valid_user = validate_username(username)
+    argv = ["usermod", "-L", valid_user]
+    args = {"username": valid_user}
+    res = await adapter.run_command(argv)
+    record = _to_record("disable_account", args, res, verified=res.success)
+    if not res.success:
+        return ToolExecutionOutput(
+            success=False,
+            summary=f"Failed to lock account {valid_user}.",
+            error=res.stderr or f"Exit code {res.returncode}",
+            records=[record],
+        )
+    return ToolExecutionOutput(
+        success=True,
+        summary=f"Locked account {valid_user} via usermod -L.",
+        records=[record],
+        rollback=RollbackSpec(
+            supported=True,
+            tool_name="enable_account",
+            arguments={"username": valid_user},
+            command_preview=format_command(["usermod", "-U", valid_user]),
+        ),
+    )
+
+
+async def enable_account(
+    adapter: ExecutionAdapter,
+    *,
+    username: str,
+) -> ToolExecutionOutput:
+    """Unlock a previously disabled local user account via usermod -U."""
+
+    valid_user = validate_username(username)
+    argv = ["usermod", "-U", valid_user]
+    args = {"username": valid_user}
+    res = await adapter.run_command(argv)
+    record = _to_record("enable_account", args, res, verified=res.success)
+    if not res.success:
+        return ToolExecutionOutput(
+            success=False,
+            summary=f"Failed to unlock account {valid_user}.",
+            error=res.stderr or f"Exit code {res.returncode}",
+            records=[record],
+        )
+    return ToolExecutionOutput(
+        success=True,
+        summary=f"Unlocked account {valid_user} via usermod -U.",
+        records=[record],
+    )
+
+
+_ISOLATION_RULES: tuple[tuple[str, list[str], list[str]], ...] = (
+    (
+        "allow_established",
+        ["iptables", "-I", "INPUT", "1", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+        ["iptables", "-C", "INPUT", "-m", "conntrack", "--ctstate", "ESTABLISHED,RELATED", "-j", "ACCEPT"],
+    ),
+    (
+        "allow_ssh",
+        ["iptables", "-I", "INPUT", "2", "-p", "tcp", "--dport", "22", "-j", "ACCEPT"],
+        ["iptables", "-C", "INPUT", "-p", "tcp", "--dport", "22", "-j", "ACCEPT"],
+    ),
+    (
+        "isolate_drop",
+        ["iptables", "-A", "INPUT", "-j", "DROP"],
+        ["iptables", "-C", "INPUT", "-j", "DROP"],
+    ),
+)
+
+
+async def isolate_host(
+    adapter: ExecutionAdapter,
+    *,
+    target: str,
+) -> ToolExecutionOutput:
+    """Isolate a host idempotently while preserving SSH and established sessions."""
+
+    valid_target = validate_asset_name(target)
+    args = {"target": valid_target}
+    records: list[ToolCallRecord] = []
+    for step_name, apply_argv, check_argv in _ISOLATION_RULES:
+        if adapter.mode != "dry_run":
+            existing = await adapter.run_command(check_argv)
+            if existing.success:
+                continue
+        res = await adapter.run_command(apply_argv)
+        records.append(_to_record(step_name, args, res, verified=res.success))
+        if not res.success:
+            return ToolExecutionOutput(
+                success=False,
+                summary=f"Host isolation failed at {step_name} on {valid_target}.",
+                error=res.stderr or f"Exit code {res.returncode}",
+                records=records,
+            )
+
+    return ToolExecutionOutput(
+        success=True,
+        summary=f"Isolated host {valid_target} (preserving SSH port 22 and established sessions).",
+        records=records,
+        rollback=RollbackSpec(
+            supported=True,
+            tool_name="unisolate_host",
+            arguments={"target": valid_target},
+            command_preview=format_command(["iptables", "-D", "INPUT", "-j", "DROP"]),
+        ),
+    )
+
+
+async def unisolate_host(
+    adapter: ExecutionAdapter,
+    *,
+    target: str,
+) -> ToolExecutionOutput:
+    """Remove all isolation rules added by isolate_host from the INPUT chain."""
+
+    valid_target = validate_asset_name(target)
+    args = {"target": valid_target}
+    records: list[ToolCallRecord] = []
+    for step_name, _apply_argv, check_argv in reversed(_ISOLATION_RULES):
+        if adapter.mode != "dry_run":
+            existing = await adapter.run_command(check_argv)
+            if not existing.success:
+                continue
+        delete_argv = ["iptables", "-D", *check_argv[2:]]
+        res = await adapter.run_command(delete_argv)
+        records.append(_to_record(f"remove_{step_name}", args, res, verified=res.success))
+        if not res.success:
+            return ToolExecutionOutput(
+                success=False,
+                summary=f"Failed to remove {step_name} on {valid_target}.",
+                error=res.stderr or f"Exit code {res.returncode}",
+                records=records,
+            )
+
+    return ToolExecutionOutput(
+        success=True,
+        summary=f"Removed all host isolation rules on {valid_target}.",
+        records=records,
     )
