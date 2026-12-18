@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { KpiCard } from "../components/KpiCard";
+import { SeverityBadge } from "../components/SeverityBadge";
 import { RefreshIcon } from "../components/SocIcons";
 import { StatusBadge } from "../components/StatusBadge";
 import { ApiError, request } from "../services/api";
@@ -11,6 +12,11 @@ import type {
   InvestigationStatus,
   QueueStats,
 } from "../types/api";
+import {
+  extractPrimaryAlertMeta,
+  formatAlertType,
+  formatTimestamp,
+} from "../utils/socLabels";
 
 const terminal = new Set(["completed", "partial", "failed"]);
 
@@ -22,17 +28,6 @@ const STATUS_FILTERS: Array<{ value: "all" | InvestigationStatus; label: string 
   { value: "partial", label: "Partial" },
   { value: "failed", label: "Failed" },
 ];
-
-function formatTimestamp(value: string): string {
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return value;
-  return new Intl.DateTimeFormat(undefined, {
-    month: "short",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(parsed);
-}
 
 export function InvestigationsPage() {
   const [records, setRecords] = useState<InvestigationRecord[]>([]);
@@ -68,12 +63,14 @@ export function InvestigationsPage() {
 
   const counts = useMemo(() => {
     let completed = 0;
+    let partial = 0;
     let failed = 0;
     for (const r of records) {
       if (r.status === "completed") completed += 1;
+      if (r.status === "partial") partial += 1;
       if (r.status === "failed") failed += 1;
     }
-    return { completed, failed };
+    return { completed, partial, failed };
   }, [records]);
 
   const filteredRecords = useMemo(() => {
@@ -83,10 +80,15 @@ export function InvestigationsPage() {
         return false;
       }
       if (!q) return true;
+      const pa = extractPrimaryAlertMeta(record.primary_alert);
       return (
         record.investigation_id.toLowerCase().includes(q) ||
         record.dedup_key.toLowerCase().includes(q) ||
-        record.alert_ids.some((id) => id.toLowerCase().includes(q))
+        record.alert_ids.some((id) => id.toLowerCase().includes(q)) ||
+        (pa?.ruleId?.toLowerCase().includes(q) ?? false) ||
+        (pa?.alertType?.toLowerCase().includes(q) ?? false) ||
+        (pa?.sourceIp?.toLowerCase().includes(q) ?? false) ||
+        (pa?.targetAsset?.toLowerCase().includes(q) ?? false)
       );
     });
   }, [records, search, statusFilter]);
@@ -101,7 +103,7 @@ export function InvestigationsPage() {
             Investigations
           </h1>
           <p className="mt-1 text-sm text-ink-muted">
-            Durable investigation history, newest first.
+            Multi-agent alert investigations, evidence collection, and analysis reports.
           </p>
         </div>
         <button
@@ -117,7 +119,7 @@ export function InvestigationsPage() {
         </button>
       </div>
 
-      {/* Summary KPIs from real InvestigationsPage payload */}
+      {/* Summary KPIs */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Investigation overview">
         <KpiCard
           label="Total recorded"
@@ -130,8 +132,8 @@ export function InvestigationsPage() {
           hint={stats ? `${stats.queued_jobs} queued` : "Queue status"}
         />
         <KpiCard
-          label="Completed (page)"
-          value={counts.completed}
+          label="Completed / Partial"
+          value={`${counts.completed} / ${counts.partial}`}
           hint={`Of ${records.length} loaded`}
           accent="success"
         />
@@ -143,7 +145,7 @@ export function InvestigationsPage() {
         />
       </section>
 
-      {/* Client-side filter over loaded investigations */}
+      {/* Filter */}
       <section className="soc-card p-4 md:p-5" aria-label="Filter investigations">
         <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
           <div className="md:col-span-8">
@@ -160,7 +162,7 @@ export function InvestigationsPage() {
               autoComplete="off"
               spellCheck={false}
               className="soc-input"
-              placeholder="Search investigation ID, dedup key, or alert ID…"
+              placeholder="Search investigation ID, rule, source IP, target host, or alert ID…"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />
@@ -211,7 +213,7 @@ export function InvestigationsPage() {
       <section className="soc-card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-sidebar/50 px-4 py-3.5 md:px-5">
           <h2 className="text-sm font-semibold text-white">
-            {hasFilters ? "Filtered investigations" : "Investigation queue"}
+            {hasFilters ? "Filtered investigations" : "Investigation history"}
           </h2>
           <p className="text-xs tabular-nums text-ink-muted">
             Showing {filteredRecords.length} of {records.length} loaded
@@ -252,61 +254,86 @@ export function InvestigationsPage() {
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[46rem] border-collapse text-left">
+            <table className="w-full min-w-[54rem] border-collapse text-left">
               <thead>
                 <tr className="border-b border-line bg-surface/60 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-                  <th className="px-4 py-3">Investigation ID</th>
+                  <th className="px-4 py-3">Investigation</th>
+                  <th className="px-4 py-3">Alert &amp; Rule</th>
+                  <th className="px-4 py-3">Severity</th>
+                  <th className="px-4 py-3">Source → Target</th>
                   <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Linked Alerts</th>
-                  <th className="px-4 py-3">Created</th>
+                  <th className="px-4 py-3">Alerts</th>
                   <th className="px-4 py-3">Updated</th>
                   <th className="px-4 py-3 text-right">Report</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.map((record) => (
-                  <tr
-                    key={record.investigation_id}
-                    className="soc-table-row border-b border-line/60 last:border-0"
-                  >
-                    <td className="px-4 py-3">
-                      <p className="font-mono text-xs font-semibold text-accent">
-                        {record.investigation_id}
-                      </p>
-                      {record.dedup_key && (
-                        <p className="mt-0.5 max-w-xs truncate font-mono text-[11px] text-ink-muted">
-                          {record.dedup_key}
+                {filteredRecords.map((record) => {
+                  const pa = extractPrimaryAlertMeta(record.primary_alert);
+                  const ruleTitle =
+                    pa?.ruleTitle ??
+                    (pa?.alertType ? formatAlertType(pa.alertType) : "Alert investigation");
+                  const targetLabel =
+                    pa?.targetAsset ?? pa?.targetIp ?? "—";
+
+                  return (
+                    <tr
+                      key={record.investigation_id}
+                      className="soc-table-row border-b border-line/60 last:border-0"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3">
+                        <p className="font-mono text-xs font-semibold text-accent">
+                          {record.investigation_id}
                         </p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={record.status} />
-                    </td>
-                    <td className="px-4 py-3 text-xs tabular-nums text-ink">
-                      {record.alert_ids.length} alert
-                      {record.alert_ids.length === 1 ? "" : "s"}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
-                      {formatTimestamp(record.created_at)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
-                      {formatTimestamp(record.updated_at)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-3 text-right">
-                      <Link
-                        to={`/investigations/${record.investigation_id}`}
-                        className="soc-button soc-button-ghost whitespace-nowrap px-3 py-1 text-xs"
-                        title={
-                          terminal.has(record.status)
-                            ? "Open the finished investigation report"
-                            : "The report is still pending; open for live status"
-                        }
-                      >
-                        Open report
-                      </Link>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td className="max-w-xs px-4 py-3">
+                        <p className="truncate text-xs font-medium text-white">
+                          {ruleTitle}
+                        </p>
+                        {pa?.ruleId && (
+                          <p className="mt-0.5 font-mono text-[11px] text-ink-muted">
+                            {pa.ruleId}
+                          </p>
+                        )}
+                      </td>
+                      <td className="px-4 py-3">
+                        {pa?.severity ? (
+                          <SeverityBadge severity={pa.severity} />
+                        ) : (
+                          <span className="text-xs text-ink-muted">—</span>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-ink">
+                        {pa?.sourceIp
+                          ? `${pa.sourceIp} → ${targetLabel}`
+                          : "—"}
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={record.status} />
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink">
+                        {record.alert_ids.length} alert
+                        {record.alert_ids.length === 1 ? "" : "s"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs tabular-nums text-ink-muted">
+                        {formatTimestamp(record.updated_at)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right">
+                        <Link
+                          to={`/investigations/${record.investigation_id}`}
+                          className="soc-button soc-button-ghost whitespace-nowrap px-3 py-1 text-xs"
+                          title={
+                            terminal.has(record.status)
+                              ? "Open the finished investigation report"
+                              : "The report is still pending; open for live status"
+                          }
+                        >
+                          Open report
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

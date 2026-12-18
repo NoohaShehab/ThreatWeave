@@ -961,6 +961,12 @@ async def run_orchestrator_and_correlate(
         payload["investigation_id"] = resolved_investigation_id
     if orch_result.stop_reason:
         payload["error"] = orch_result.stop_reason
+    elif (
+        corr_result is not None
+        and corr_result.status == "FAILED"
+        and corr_result.errors
+    ):
+        payload["error"] = corr_result.errors[0]
     return payload
 
 
