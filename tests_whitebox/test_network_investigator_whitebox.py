@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -63,53 +64,24 @@ def _make_conn_event(
     }
 
 
-class FakeNetworkRepository:
-    def __init__(self, pair_events=None, source_events=None, raise_on_search=None):
-        self.pair_events = pair_events if pair_events is not None else []
-        self.source_events = source_events if source_events is not None else []
-        self.raise_on_search = raise_on_search
-        self.pair_calls = []
-        self.source_calls = []
-        self.reset_called = False
-
-    def reset_data_quality(self):
-        self.reset_called = True
-
-    def get_data_quality(self):
-        return {"missing_bytes_count": 0}
-
-    def search_connections(self, *, source_ip, destination_ip, start_time, end_time):
-        self.pair_calls.append((source_ip, destination_ip, start_time, end_time))
-        if self.raise_on_search is not None:
-            raise self.raise_on_search
-        return list(self.pair_events)
-
-    def search_source_connections(self, *, source_ip, start_time, end_time):
-        self.source_calls.append((source_ip, start_time, end_time))
-        if self.raise_on_search is not None:
-            raise self.raise_on_search
-        return list(self.source_events)
+def _make_repository(pair_events=None, source_events=None, raise_on_search=None):
+    repo = Mock(spec=[
+        "search_connections", "search_source_connections",
+        "reset_data_quality", "get_data_quality",
+    ])
+    repo.search_connections.return_value = list(pair_events or [])
+    repo.search_source_connections.return_value = list(source_events or [])
+    repo.get_data_quality.return_value = {"missing_bytes_count": 0}
+    if raise_on_search is not None:
+        repo.search_connections.side_effect = raise_on_search
+        repo.search_source_connections.side_effect = raise_on_search
+    return repo
 
 
-class FakeLLM:
-    def __init__(self, responses):
-        self._responses = list(responses)
-        self.bound_tools_history = []
-
-    def bind_tools(self, tools, tool_choice="auto"):
-        self.bound_tools_history.append(([t.name for t in tools], tool_choice))
-        outer = self
-
-        class _Bound:
-            def invoke(self, _messages):
-                if not outer._responses:
-                    raise RuntimeError("No more fake LLM responses")
-                nxt = outer._responses.pop(0)
-                if isinstance(nxt, Exception):
-                    raise nxt
-                return nxt
-
-        return _Bound()
+def _make_llm(responses):
+    llm = Mock(spec=["bind_tools"])
+    llm.bind_tools.return_value.invoke.side_effect = responses
+    return llm
 
 
 def _ai_msg(tool_calls=None, content="done"):
@@ -133,186 +105,211 @@ def _patch_report(monkeypatch):
             },
         )
 
-    monkeypatch.setattr(network_agent, "build_network_report", _fake_report)
+    report = Mock(side_effect=_fake_report)
+    monkeypatch.setattr(network_agent, "build_network_report", report)
+    return report
 
 
-# ---------------------------------------------------------------------------
+def _tool_call(name, call_id="c1", args=None):
+    return {"name": name, "args": {} if args is None else args, "id": call_id}
+
+
+@pytest.fixture(autouse=True)
+def network_test_env(monkeypatch):
+    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "4")
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_CALLS", "12")
+
+
 # Test 3: investigate_network()
-# ---------------------------------------------------------------------------
 
 
 def test_investigate_network_missing_target_ip():
+    # Arrange
     alert = _make_network_alert(target=Target(ip=None, asset="srv-01"))
+    # Act & Assert
     with pytest.raises(ValueError, match="target IP"):
-        investigate_network(alert, FakeNetworkRepository(), llm=FakeLLM([]))
+        investigate_network(alert, _make_repository(), llm=_make_llm([]))
 
 
 def test_investigate_network_naive_timestamp():
+    # Arrange
     alert = _make_network_alert(timestamp=datetime(2026, 12, 17, 12, 0))
+    # Act & Assert
     with pytest.raises(ValueError, match="timezone"):
-        investigate_network(alert, FakeNetworkRepository(), llm=FakeLLM([]))
+        investigate_network(alert, _make_repository(), llm=_make_llm([]))
 
 
 def test_investigate_network_invalid_env_budgets(monkeypatch):
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository()
+    repo = _make_repository()
 
     monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "0")
+    # Act & Assert
     with pytest.raises(ValueError, match="NETWORK_LLM_MAX_TOOL_ROUNDS"):
-        investigate_network(alert, repo, llm=FakeLLM([]))
+        investigate_network(alert, repo, llm=_make_llm([]))
 
     monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "2")
     monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_CALLS", "0")
     with pytest.raises(ValueError, match="NETWORK_LLM_MAX_TOOL_CALLS"):
-        investigate_network(alert, repo, llm=FakeLLM([]))
+        investigate_network(alert, repo, llm=_make_llm([]))
 
 
 def test_investigate_network_llm_failure_raises_network_llm_error():
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository()
-    llm = FakeLLM([RuntimeError("provider timeout")])
+    repo = _make_repository()
+    llm = _make_llm([RuntimeError("provider timeout")])
 
+    # Act & Assert
     with pytest.raises(NetworkLLMError, match="LLM request failed"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_unapproved_tool_raises_value_error():
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository()
-    llm = FakeLLM([
-        _ai_msg([{"name": "evil_shell_tool", "args": {}, "id": "c1"}]),
-    ])
+    repo = _make_repository()
+    llm = _make_llm([_ai_msg([_tool_call("evil_shell_tool")])])
 
+    # Act & Assert
     with pytest.raises(ValueError, match="Unapproved network tool"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_tool_limit_exceeded(monkeypatch):
+    # Arrange
     monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_CALLS", "1")
     alert = _make_network_alert()
-    repo = FakeNetworkRepository(pair_events=[_make_conn_event()])
-    llm = FakeLLM([
+    repo = _make_repository(pair_events=[_make_conn_event()])
+    llm = _make_llm([
         _ai_msg([
-            {"name": "search_network_connections", "args": {}, "id": "c1"},
-            {"name": "get_port_statistics", "args": {}, "id": "c2"},
+            _tool_call("search_network_connections"),
+            _tool_call("get_port_statistics", "c2"),
         ]),
     ])
 
+    # Act & Assert
     with pytest.raises(NetworkToolLimitError, match="Maximum network tool calls"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_invalid_tool_args_raises_argument_error():
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository()
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": "bad", "id": "c1"}]),
-    ])
+    repo = _make_repository()
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections", args="bad")])])
 
+    # Act & Assert
     with pytest.raises(NetworkToolArgumentError, match="Invalid arguments"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_repository_error_raises_tool_execution_error():
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository(raise_on_search=NetworkRepositoryError("es down"))
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-    ])
+    repo = _make_repository(raise_on_search=NetworkRepositoryError("es down"))
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")])])
 
+    # Act & Assert
     with pytest.raises(NetworkToolExecutionError, match="failed safely"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_unexpected_tool_error_raises_tool_execution_error():
+    # Arrange
     alert = _make_network_alert()
-    repo = FakeNetworkRepository(raise_on_search=RuntimeError("boom"))
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-    ])
+    repo = _make_repository(raise_on_search=RuntimeError("boom"))
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")])])
 
+    # Act & Assert
     with pytest.raises(NetworkToolExecutionError, match="failed unexpectedly"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_budget_exhausted_final_llm_still_calls_tools(monkeypatch):
+    # Arrange
     monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "1")
     alert = _make_network_alert()
-    repo = FakeNetworkRepository(pair_events=[_make_conn_event()])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([{"name": "get_port_statistics", "args": {}, "id": "c2"}]),
-    ])
+    repo = _make_repository(pair_events=[_make_conn_event()])
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")]),
+                   _ai_msg([_tool_call("get_port_statistics", "c2")])])
 
+    # Act & Assert
     with pytest.raises(NetworkToolLimitError, match="Maximum LLM tool rounds"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_port_scan_filters_source_wide_and_caches_tool(monkeypatch):
+    # Arrange
     _patch_report(monkeypatch)
     alert = _make_network_alert(alert_type="port_scan")
     t = alert.timestamp
     pair_evt = _make_conn_event("evt-pair", source_ip="192.168.1.50", destination_ip="10.0.0.20")
     other_evt = _make_conn_event("evt-other", source_ip="192.168.1.50", destination_ip="10.0.0.99")
-    repo = FakeNetworkRepository(
+    repo = _make_repository(
         pair_events=[pair_evt],
         source_events=[pair_evt, other_evt],
     )
-    llm = FakeLLM([
+    llm = _make_llm([
         _ai_msg([
-            {"name": "search_network_connections", "args": {}, "id": "c1"},
-            {"name": "search_network_connections", "args": {}, "id": "c2"},
-            {"name": "search_source_connections", "args": {}, "id": "c3"},
+            _tool_call("search_network_connections"),
+            _tool_call("search_network_connections", "c2"),
+            _tool_call("search_source_connections", "c3"),
         ]),
         _ai_msg([], content="Port scan summary."),
     ])
 
+    # Act
     result = investigate_network(alert, repo, llm=llm)
 
+    # Assert
     assert result.status == "COMPLETED"
-    assert len(repo.pair_calls) == 1  # second call served from tool_cache
+    repo.search_connections.assert_called_once()  # second call served from tool_cache
     # port_scan uses [T-5m, T+5m] window
-    assert repo.pair_calls[0][2] == t - timedelta(minutes=5)
-    assert repo.pair_calls[0][3] == t + timedelta(minutes=5)
+    assert repo.search_connections.call_args.kwargs["start_time"] == t - timedelta(minutes=5)
+    assert repo.search_connections.call_args.kwargs["end_time"] == t + timedelta(minutes=5)
     assert [e["event_id"] for e in result.evidence] == ["evt-pair"]
     assert result.details["statistics"]["source_wide_context_excluded_count"] == 1
 
 
 def test_investigate_network_stats_only_triggers_fallback_events(monkeypatch):
+    # Arrange
     _patch_report(monkeypatch)
     alert = _make_network_alert(alert_type="unusual_traffic")
     t = alert.timestamp
     evt = _make_conn_event("evt-u1")
-    repo = FakeNetworkRepository(source_events=[evt])
-    llm = FakeLLM([
-        _ai_msg([{"name": "get_traffic_rate_statistics", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Rate spike observed."),
-    ])
+    repo = _make_repository(source_events=[evt])
+    llm = _make_llm([_ai_msg([_tool_call("get_traffic_rate_statistics")]),
+                   _ai_msg([], content="Rate spike observed.")])
 
+    # Act
     result = investigate_network(alert, repo, llm=llm)
 
+    # Assert
     assert result.status == "COMPLETED"
     assert len(result.evidence) == 1
     # unusual_traffic fallback uses [T-5m, T) window
-    assert repo.source_calls[-1][1] == t - timedelta(minutes=5)
-    assert repo.source_calls[-1][2] == t
+    assert repo.search_source_connections.call_args.kwargs["start_time"] == t - timedelta(minutes=5)
+    assert repo.search_source_connections.call_args.kwargs["end_time"] == t
 
 
 def test_investigate_network_possible_exfiltration_missing_byte_stats_raises():
+    # Arrange
     alert = _make_network_alert(alert_type="possible_exfiltration")
-    repo = FakeNetworkRepository(source_events=[_make_conn_event("evt-e1")])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_source_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Done"),
-    ])
+    repo = _make_repository(source_events=[_make_conn_event("evt-e1")])
+    llm = _make_llm([_ai_msg([_tool_call("search_source_connections")]),
+                   _ai_msg([], content="Done")])
 
+    # Act & Assert
     with pytest.raises(NetworkEvidenceError, match="Outbound byte statistics"):
         investigate_network(alert, repo, llm=llm)
 
 
 def test_investigate_network_lateral_movement_happy_path(monkeypatch):
+    # Arrange
     _patch_report(monkeypatch)
-    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
     alert = _make_network_alert(
         alert_type="lateral_movement",
         source=Source(ip="192.168.1.50"),
@@ -326,46 +323,225 @@ def test_investigate_network_lateral_movement_happy_path(monkeypatch):
         protocol="tcp",
         connection_state="SF",
     )
-    repo = FakeNetworkRepository(source_events=[smb_evt])
-    llm = FakeLLM([
-        _ai_msg([{"name": "get_internal_lateral_statistics", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Lateral SMB observed."),
-    ])
+    repo = _make_repository(source_events=[smb_evt])
+    llm = _make_llm([_ai_msg([_tool_call("get_internal_lateral_statistics")]),
+                   _ai_msg([], content="Lateral SMB observed.")])
 
+    # Act
     result = investigate_network(alert, repo, llm=llm)
 
+    # Assert
     assert result.status == "COMPLETED"
     assert [e["event_id"] for e in result.evidence] == ["evt-smb"]
-    assert "get_internal_lateral_statistics" in llm.bound_tools_history[0][0]
+    assert "get_internal_lateral_statistics" in {tool.name for tool in llm.bind_tools.call_args_list[0].args[0]}
 
 
 def test_investigate_network_external_source_excludes_internal_tools(monkeypatch):
-    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
+    # Arrange
     alert = _make_network_alert(
         alert_type="port_scan",
         source=Source(ip="198.51.100.77"),
         target=Target(ip="192.168.1.10"),
     )
-    repo = FakeNetworkRepository(pair_events=[])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Done"),
-    ])
+    repo = _make_repository(pair_events=[])
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")]),
+                   _ai_msg([], content="Done")])
 
+    # Act & Assert
     with pytest.raises(NetworkEvidenceError, match="No network events retrieved"):
         investigate_network(alert, repo, llm=llm)
 
-    assert "get_internal_lateral_statistics" not in llm.bound_tools_history[0][0]
-    assert "get_outbound_byte_statistics" not in llm.bound_tools_history[0][0]
+    # Assert
+    assert "get_internal_lateral_statistics" not in {tool.name for tool in llm.bind_tools.call_args_list[0].args[0]}
+    assert "get_outbound_byte_statistics" not in {tool.name for tool in llm.bind_tools.call_args_list[0].args[0]}
 
 
-# ---------------------------------------------------------------------------
+def test_investigate_network_possible_exfiltration_happy_path(monkeypatch):
+    # Arrange: separate baseline and current windows, plus unrelated internal traffic.
+    _patch_report(monkeypatch)
+    alert = _make_network_alert(
+        alert_type="possible_exfiltration", target=Target(ip="8.8.8.8"),
+    )
+    baseline = _make_conn_event("evt-base", destination_ip="8.8.8.8",
+                                orig_bytes=100, ts_offset_seconds=-420)
+    current = _make_conn_event("evt-exfil", destination_ip="8.8.8.8",
+                               orig_bytes=1000, ts_offset_seconds=-30)
+    internal = _make_conn_event("evt-internal", destination_ip="192.168.1.80",
+                                orig_bytes=500, ts_offset_seconds=-30)
+    repo = _make_repository()
+    repo.search_source_connections.side_effect = [
+        [baseline], [current, internal], [current, internal], [current, internal]
+    ]
+    llm = _make_llm([_ai_msg([_tool_call("get_outbound_byte_statistics")]), _ai_msg()])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    stats = result.details["statistics"]["tool_statistics"]["get_outbound_byte_statistics"]
+    assert result.status == "COMPLETED"
+    assert [e["event_id"] for e in result.evidence] == ["evt-exfil"]
+    assert stats["baseline_outbound_bytes"] == 100
+    assert stats["current_outbound_bytes"] == 1000
+    assert stats["volume_ratio"] == 10.0
+    assert result.details["baseline_events"] == [baseline]
+    assert result.evidence[0]["_evidence_scope"] == "source_external_destinations"
+    assert repo.search_source_connections.call_count == 4
+    t = alert.timestamp
+    windows = [(c.kwargs["start_time"], c.kwargs["end_time"])
+               for c in repo.search_source_connections.call_args_list]
+    assert windows == [
+        (t - timedelta(minutes=10), t - timedelta(minutes=5)),
+        (t - timedelta(minutes=5), t),
+        (t - timedelta(minutes=5), t),
+        (t - timedelta(minutes=5), t),
+    ]
+    repo.search_connections.assert_not_called()
+
+
+def test_investigate_network_normal_traffic_happy_path(monkeypatch):
+    # Arrange
+    _patch_report(monkeypatch)
+    alert = _make_network_alert(alert_type="normal_traffic")
+    evt = _make_conn_event("evt-norm", destination_ip="10.0.0.99")
+    repo = _make_repository(source_events=[evt])
+    llm = _make_llm([_ai_msg([_tool_call("search_source_connections")]),
+                   _ai_msg([], content="Normal traffic observed.")])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    assert result.status == "COMPLETED"
+    assert [e["event_id"] for e in result.evidence] == ["evt-norm"]
+
+
+def test_investigate_network_lateral_movement_missing_stats_raises():
+    # Arrange
+    alert = _make_network_alert(alert_type="lateral_movement")
+    repo = _make_repository(source_events=[_make_conn_event("evt-1")])
+    llm = _make_llm([_ai_msg([_tool_call("search_source_connections")]),
+                   _ai_msg([], content="Done")])
+
+    # Act & Assert
+    with pytest.raises(NetworkEvidenceError, match="Internal lateral statistics"):
+        investigate_network(alert, repo, llm=llm)
+
+
+def test_investigate_network_tool_value_error_raises_argument_error():
+    # Arrange
+    alert = _make_network_alert()
+    repo = _make_repository(raise_on_search=ValueError("bad param"))
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")])])
+
+    # Act & Assert
+    with pytest.raises(NetworkToolArgumentError, match="Invalid arguments"):
+        investigate_network(alert, repo, llm=llm)
+
+
+def test_investigate_network_budget_exhausted_final_llm_error_raises(monkeypatch):
+    # Arrange
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "1")
+    alert = _make_network_alert()
+    repo = _make_repository(pair_events=[_make_conn_event()])
+    llm = _make_llm([
+        _ai_msg([_tool_call("search_network_connections")]),
+        RuntimeError("final llm timeout"),
+    ])
+
+    # Act & Assert
+    with pytest.raises(NetworkLLMError, match="LLM request failed"):
+        investigate_network(alert, repo, llm=llm)
+
+
+def test_investigate_network_budget_exhausted_final_llm_clean_conclusion(monkeypatch):
+    # Arrange
+    _patch_report(monkeypatch)
+    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "1")
+    alert = _make_network_alert(alert_type="unusual_traffic")
+    repo = _make_repository(source_events=[_make_conn_event("evt-u2")])
+    llm = _make_llm([_ai_msg([_tool_call("search_source_connections")]),
+                   _ai_msg([], content="Concluded on final turn.")])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    assert result.status == "COMPLETED"
+    assert result.details["baseline_events"] == []
+
+
+def test_investigate_network_minimal_repo_without_data_quality_hooks(monkeypatch):
+    # Arrange
+    _patch_report(monkeypatch)
+    alert = _make_network_alert(alert_type="port_scan")
+    evt = _make_conn_event("evt-min")
+
+    repo = Mock(spec=["search_connections", "search_source_connections"])
+    repo.search_connections.return_value = [evt]
+    repo.search_source_connections.return_value = [evt]
+
+    llm = _make_llm([_ai_msg([_tool_call("search_network_connections")]),
+                   _ai_msg([], content="Done")])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    assert result.status == "COMPLETED"
+    assert "data_quality" not in result.details["statistics"]
+
+
+def test_investigate_network_pair_fallback(monkeypatch):
+    # Arrange
+    _patch_report(monkeypatch)
+    alert = _make_network_alert()
+    evt = _make_conn_event("evt-pair")
+    repo = _make_repository(pair_events=[evt])
+    llm = _make_llm([_ai_msg([_tool_call("get_port_statistics")]), _ai_msg()])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    assert result.status == "COMPLETED"
+    assert [e["event_id"] for e in result.evidence] == ["evt-pair"]
+    assert result.evidence[0]["_evidence_scope"] == "source_destination_pair"
+    assert repo.search_connections.call_count == 2
+    repo.search_source_connections.assert_not_called()
+    assert "get_port_statistics" in result.details["statistics"]["tool_statistics"]
+
+
+def test_investigate_network_connection_statistics(monkeypatch):
+    # Arrange
+    _patch_report(monkeypatch)
+    alert = _make_network_alert(alert_type="suspicious_connections")
+    events = [_make_conn_event("e1", destination_port=443),
+              _make_conn_event("e2", destination_port=22, connection_state="S0")]
+    repo = _make_repository(pair_events=events)
+    llm = _make_llm([_ai_msg([_tool_call("get_connection_statistics")]), _ai_msg()])
+
+    # Act
+    result = investigate_network(alert, repo, llm=llm)
+
+    # Assert
+    stats = result.details["statistics"]["tool_statistics"]["get_connection_statistics"]
+    assert result.status == "COMPLETED"
+    assert stats["total_connections"] == 2
+    assert stats["port_counts"] == {443: 1, 22: 1}
+    assert stats["connection_state_counts"] == {"SF": 1, "S0": 1}
+    assert [e["event_id"] for e in result.evidence] == ["e1", "e2"]
+    assert repo.search_connections.call_count == 2
+    repo.search_source_connections.assert_not_called()
+
+
 # Test 4: NetworkTools.get_internal_lateral_statistics()
-# ---------------------------------------------------------------------------
 
 
 def test_lateral_stats_rejects_external_source_ip():
-    tools = NetworkTools(FakeNetworkRepository())
+    # Arrange
+    tools = NetworkTools(_make_repository())
+    # Act & Assert
     with pytest.raises(ValueError, match="internal network"):
         tools.get_internal_lateral_statistics(
             source_ip="8.8.8.8",
@@ -375,7 +551,9 @@ def test_lateral_stats_rejects_external_source_ip():
 
 
 def test_lateral_stats_rejects_naive_alert_time():
-    tools = NetworkTools(FakeNetworkRepository())
+    # Arrange
+    tools = NetworkTools(_make_repository())
+    # Act & Assert
     with pytest.raises(ValueError, match="timezone"):
         tools.get_internal_lateral_statistics(
             source_ip="192.168.1.50",
@@ -385,6 +563,7 @@ def test_lateral_stats_rejects_naive_alert_time():
 
 
 def test_lateral_stats_filters_external_self_ports_and_non_tcp():
+    # Arrange
     alert_time = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
     events = [
         # Valid internal SMB (TCP 445)
@@ -400,17 +579,19 @@ def test_lateral_stats_filters_external_self_ports_and_non_tcp():
         # Excluded: UDP protocol on port 445
         _make_conn_event("e6", source_ip="192.168.1.50", destination_ip="192.168.1.30", destination_port=445, protocol="udp", connection_state="S0"),
     ]
-    repo = FakeNetworkRepository(source_events=events)
+    repo = _make_repository(source_events=events)
     tools = NetworkTools(repo)
 
+    # Act
     stats = tools.get_internal_lateral_statistics(
         source_ip="192.168.1.50",
         alert_time=alert_time,
         internal_cidr="192.168.1.0/24",
     )
 
-    assert repo.source_calls[0][1] == alert_time - timedelta(minutes=5)
-    assert repo.source_calls[0][2] == alert_time
+    # Assert
+    assert repo.search_source_connections.call_args_list[0].kwargs["start_time"] == alert_time - timedelta(minutes=5)
+    assert repo.search_source_connections.call_args_list[0].kwargs["end_time"] == alert_time
     assert stats["connection_count"] == 2
     assert stats["unique_internal_destination_count"] == 2
     assert stats["unique_internal_destination_ips"] == ["192.168.1.10", "192.168.1.20"]
@@ -420,135 +601,20 @@ def test_lateral_stats_filters_external_self_ports_and_non_tcp():
 
 
 def test_lateral_stats_empty_events_returns_zero_counts():
+    # Arrange
     alert_time = datetime(2026, 12, 17, 12, 0, tzinfo=timezone.utc)
-    tools = NetworkTools(FakeNetworkRepository(source_events=[]))
+    tools = NetworkTools(_make_repository(source_events=[]))
 
+    # Act
     stats = tools.get_internal_lateral_statistics(
         source_ip="192.168.1.50",
         alert_time=alert_time,
         internal_cidr="192.168.1.0/24",
     )
 
+    # Assert
     assert stats["connection_count"] == 0
     assert stats["unique_internal_destination_count"] == 0
     assert stats["destination_port_counts"] == {"445": 0, "3389": 0}
     assert stats["connection_state_counts"] == {}
     assert stats["evidence_ids"] == []
-
-
-def test_investigate_network_possible_exfiltration_happy_path(monkeypatch):
-    _patch_report(monkeypatch)
-    monkeypatch.setenv("NETWORK_INTERNAL_CIDR", "192.168.1.0/24")
-    alert = _make_network_alert(
-        alert_type="possible_exfiltration",
-        source=Source(ip="192.168.1.50"),
-        target=Target(ip="8.8.8.8"),
-    )
-    ext_evt = _make_conn_event(
-        "evt-exfil",
-        source_ip="192.168.1.50",
-        destination_ip="8.8.8.8",
-        orig_bytes=500000,
-        ts_offset_seconds=-30,
-    )
-    repo = FakeNetworkRepository(source_events=[ext_evt])
-    llm = FakeLLM([
-        _ai_msg([{"name": "get_outbound_byte_statistics", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Exfiltration volume spike."),
-    ])
-
-    result = investigate_network(alert, repo, llm=llm)
-
-    assert result.status == "COMPLETED"
-    assert [e["event_id"] for e in result.evidence] == ["evt-exfil"]
-
-
-def test_investigate_network_normal_traffic_happy_path(monkeypatch):
-    _patch_report(monkeypatch)
-    alert = _make_network_alert(alert_type="normal_traffic")
-    evt = _make_conn_event("evt-norm", destination_ip="10.0.0.99")
-    repo = FakeNetworkRepository(source_events=[evt])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_source_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Normal traffic observed."),
-    ])
-
-    result = investigate_network(alert, repo, llm=llm)
-
-    assert result.status == "COMPLETED"
-    assert [e["event_id"] for e in result.evidence] == ["evt-norm"]
-
-
-def test_investigate_network_lateral_movement_missing_stats_raises():
-    alert = _make_network_alert(alert_type="lateral_movement")
-    repo = FakeNetworkRepository(source_events=[_make_conn_event("evt-1")])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_source_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Done"),
-    ])
-
-    with pytest.raises(NetworkEvidenceError, match="Internal lateral statistics"):
-        investigate_network(alert, repo, llm=llm)
-
-
-def test_investigate_network_tool_value_error_raises_argument_error():
-    alert = _make_network_alert()
-    repo = FakeNetworkRepository(raise_on_search=ValueError("bad param"))
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-    ])
-
-    with pytest.raises(NetworkToolArgumentError, match="Invalid arguments"):
-        investigate_network(alert, repo, llm=llm)
-
-
-def test_investigate_network_budget_exhausted_final_llm_error_raises(monkeypatch):
-    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "1")
-    alert = _make_network_alert()
-    repo = FakeNetworkRepository(pair_events=[_make_conn_event()])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-        RuntimeError("final llm timeout"),
-    ])
-
-    with pytest.raises(NetworkLLMError, match="LLM request failed"):
-        investigate_network(alert, repo, llm=llm)
-
-
-def test_investigate_network_budget_exhausted_final_llm_clean_conclusion(monkeypatch):
-    _patch_report(monkeypatch)
-    monkeypatch.setenv("NETWORK_LLM_MAX_TOOL_ROUNDS", "1")
-    alert = _make_network_alert(alert_type="unusual_traffic")
-    repo = FakeNetworkRepository(source_events=[_make_conn_event("evt-u2")])
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_source_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Concluded on final turn."),
-    ])
-
-    result = investigate_network(alert, repo, llm=llm)
-
-    assert result.status == "COMPLETED"
-    assert result.details["baseline_events"] == []
-
-
-def test_investigate_network_minimal_repo_without_data_quality_hooks(monkeypatch):
-    _patch_report(monkeypatch)
-    alert = _make_network_alert(alert_type="port_scan")
-    evt = _make_conn_event("evt-min")
-
-    class MinimalRepo:
-        def search_connections(self, **_kwargs):
-            return [evt]
-
-        def search_source_connections(self, **_kwargs):
-            return [evt]
-
-    llm = FakeLLM([
-        _ai_msg([{"name": "search_network_connections", "args": {}, "id": "c1"}]),
-        _ai_msg([], content="Done"),
-    ])
-
-    result = investigate_network(alert, MinimalRepo(), llm=llm)
-
-    assert result.status == "COMPLETED"
-    assert "data_quality" not in result.details["statistics"]

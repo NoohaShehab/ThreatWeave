@@ -37,3 +37,10 @@ dev = [
 [tool.setuptools.packages.find]
 where = ["."]
 include = ["app*"]
+
+[dependency-groups]
+dev = [
+    "fakeredis>=2.41.0",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+]
