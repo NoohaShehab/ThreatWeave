@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { KpiCard } from "../components/KpiCard";
+import { PaginationBar } from "../components/PaginationBar";
 import { SeverityBadge } from "../components/SeverityBadge";
 import { RefreshIcon } from "../components/SocIcons";
 import { StatusBadge } from "../components/StatusBadge";
@@ -29,37 +30,119 @@ const STATUS_FILTERS: Array<{ value: "all" | InvestigationStatus; label: string 
   { value: "failed", label: "Failed" },
 ];
 
+const DEFAULT_PAGE_SIZE = 20;
+
 export function InvestigationsPage() {
   const [records, setRecords] = useState<InvestigationRecord[]>([]);
   const [stats, setStats] = useState<QueueStats | null>(null);
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [totalPages, setTotalPages] = useState(0);
   const [totalItems, setTotalItems] = useState<number>(0);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [searchDraft, setSearchDraft] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<"all" | InvestigationStatus>("all");
+  const requestSeqRef = useRef(0);
+  const debounceRef = useRef<number | null>(null);
 
-  const loadInvestigations = useCallback(() => {
-    setLoading(true);
-    setError(null);
-    request<InvestigationsPagePayload>("/investigations?page=1&page_size=50")
-      .then((data) => {
-        setRecords(data.investigations);
-        setStats(data.stats);
-        setTotalItems(data.total_items);
-      })
-      .catch((caught: unknown) =>
-        setError(
-          caught instanceof ApiError
-            ? caught.message
-            : "Unable to load investigations",
-        ),
-      )
-      .finally(() => setLoading(false));
-  }, []);
+  const loadInvestigations = useCallback(
+    (
+      targetPage: number,
+      targetSize: number,
+      targetStatus: "all" | InvestigationStatus,
+      targetSearch: string,
+    ) => {
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+      const params = new URLSearchParams({
+        page: String(targetPage),
+        page_size: String(targetSize),
+      });
+      if (targetStatus !== "all") {
+        params.set("status", targetStatus);
+      }
+      if (targetSearch.trim()) {
+        params.set("search", targetSearch.trim());
+      }
+
+      setLoading(true);
+      setError(null);
+      request<InvestigationsPagePayload>(`/investigations?${params.toString()}`)
+        .then((data) => {
+          if (requestSeqRef.current !== seq) return;
+          setRecords(data.investigations);
+          setStats(data.stats);
+          setPage(data.page);
+          setPageSize(data.page_size);
+          setTotalPages(data.total_pages);
+          setTotalItems(data.total_items);
+        })
+        .catch((caught: unknown) => {
+          if (requestSeqRef.current !== seq) return;
+          setError(
+            caught instanceof ApiError
+              ? caught.message
+              : "Unable to load investigations",
+          );
+        })
+        .finally(() => {
+          if (requestSeqRef.current === seq) {
+            setLoading(false);
+          }
+        });
+    },
+    [],
+  );
 
   useEffect(() => {
-    loadInvestigations();
-  }, [loadInvestigations]);
+    loadInvestigations(page, pageSize, statusFilter, search);
+  }, [loadInvestigations, page, pageSize, statusFilter, search]);
+
+  useEffect(() => {
+    return () => {
+      if (debounceRef.current !== null) {
+        window.clearTimeout(debounceRef.current);
+      }
+    };
+  }, []);
+
+  const handleSearchChange = (value: string) => {
+    setSearchDraft(value);
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+    }
+    debounceRef.current = window.setTimeout(() => {
+      setPage(1);
+      setSearch(value);
+    }, 300);
+  };
+
+  const handleStatusChange = (value: "all" | InvestigationStatus) => {
+    setPage(1);
+    setStatusFilter(value);
+  };
+
+  const handlePageSizeChange = (nextSize: number) => {
+    setPage(1);
+    setPageSize(nextSize);
+  };
+
+  const handleClearFilters = () => {
+    if (debounceRef.current !== null) {
+      window.clearTimeout(debounceRef.current);
+      debounceRef.current = null;
+    }
+    setSearchDraft("");
+    setSearch("");
+    setStatusFilter("all");
+    setPage(1);
+  };
+
+  const refreshCurrentPage = () => {
+    loadInvestigations(page, pageSize, statusFilter, search);
+  };
 
   const counts = useMemo(() => {
     let completed = 0;
@@ -72,26 +155,6 @@ export function InvestigationsPage() {
     }
     return { completed, partial, failed };
   }, [records]);
-
-  const filteredRecords = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return records.filter((record) => {
-      if (statusFilter !== "all" && record.status !== statusFilter) {
-        return false;
-      }
-      if (!q) return true;
-      const pa = extractPrimaryAlertMeta(record.primary_alert);
-      return (
-        record.investigation_id.toLowerCase().includes(q) ||
-        record.dedup_key.toLowerCase().includes(q) ||
-        record.alert_ids.some((id) => id.toLowerCase().includes(q)) ||
-        (pa?.ruleId?.toLowerCase().includes(q) ?? false) ||
-        (pa?.alertType?.toLowerCase().includes(q) ?? false) ||
-        (pa?.sourceIp?.toLowerCase().includes(q) ?? false) ||
-        (pa?.targetAsset?.toLowerCase().includes(q) ?? false)
-      );
-    });
-  }, [records, search, statusFilter]);
 
   const hasFilters = search.trim() !== "" || statusFilter !== "all";
 
@@ -109,7 +172,7 @@ export function InvestigationsPage() {
         <button
           type="button"
           className="soc-button soc-button-ghost"
-          onClick={loadInvestigations}
+          onClick={refreshCurrentPage}
           disabled={loading}
         >
           <RefreshIcon
@@ -122,9 +185,9 @@ export function InvestigationsPage() {
       {/* Summary KPIs */}
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Investigation overview">
         <KpiCard
-          label="Total recorded"
+          label="Total matching"
           value={totalItems}
-          hint="All history"
+          hint={hasFilters ? "Filtered history" : "All history"}
         />
         <KpiCard
           label="Active workers"
@@ -134,13 +197,13 @@ export function InvestigationsPage() {
         <KpiCard
           label="Completed / Partial"
           value={`${counts.completed} / ${counts.partial}`}
-          hint={`Of ${records.length} loaded`}
+          hint={`On page ${page}`}
           accent="success"
         />
         <KpiCard
           label="Failed (page)"
           value={counts.failed}
-          hint={`Of ${records.length} loaded`}
+          hint={`On page ${page}`}
           accent="critical"
         />
       </section>
@@ -153,7 +216,7 @@ export function InvestigationsPage() {
               htmlFor="investigations-search"
               className="mb-1.5 block text-xs font-medium text-ink-muted"
             >
-              Search loaded investigations
+              Search investigations
             </label>
             <input
               id="investigations-search"
@@ -163,8 +226,8 @@ export function InvestigationsPage() {
               spellCheck={false}
               className="soc-input"
               placeholder="Search investigation ID, rule, source IP, target host, or alert ID…"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
+              value={searchDraft}
+              onChange={(event) => handleSearchChange(event.target.value)}
             />
           </div>
 
@@ -181,7 +244,7 @@ export function InvestigationsPage() {
               className="soc-input"
               value={statusFilter}
               onChange={(event) =>
-                setStatusFilter(event.target.value as "all" | InvestigationStatus)
+                handleStatusChange(event.target.value as "all" | InvestigationStatus)
               }
             >
               {STATUS_FILTERS.map((opt) => (
@@ -203,7 +266,7 @@ export function InvestigationsPage() {
           <button
             type="button"
             className="soc-button soc-button-ghost px-3 py-1 text-xs"
-            onClick={loadInvestigations}
+            onClick={refreshCurrentPage}
           >
             Retry
           </button>
@@ -216,11 +279,15 @@ export function InvestigationsPage() {
             {hasFilters ? "Filtered investigations" : "Investigation history"}
           </h2>
           <p className="text-xs tabular-nums text-ink-muted">
-            Showing {filteredRecords.length} of {records.length} loaded
+            {totalItems > 0
+              ? `Page ${page} of ${Math.max(totalPages, 1)} · ${totalItems} total`
+              : hasFilters
+                ? "0 matching investigations"
+                : "No investigations yet"}
           </p>
         </div>
 
-        {loading ? (
+        {loading && records.length === 0 ? (
           <div className="space-y-2.5 p-4 md:p-5">
             {Array.from({ length: 5 }).map((_, index) => (
               <div
@@ -229,7 +296,7 @@ export function InvestigationsPage() {
               />
             ))}
           </div>
-        ) : filteredRecords.length === 0 && !error ? (
+        ) : records.length === 0 && !error ? (
           <div className="p-10 text-center">
             <p className="text-sm font-medium text-white">
               {hasFilters ? "No matching investigations" : "No investigations yet"}
@@ -243,10 +310,7 @@ export function InvestigationsPage() {
               <button
                 type="button"
                 className="soc-button soc-button-ghost mt-4 px-3.5 py-1.5 text-xs"
-                onClick={() => {
-                  setSearch("");
-                  setStatusFilter("all");
-                }}
+                onClick={handleClearFilters}
               >
                 Clear filters
               </button>
@@ -268,7 +332,7 @@ export function InvestigationsPage() {
                 </tr>
               </thead>
               <tbody>
-                {filteredRecords.map((record) => {
+                {records.map((record) => {
                   const pa = extractPrimaryAlertMeta(record.primary_alert);
                   const ruleTitle =
                     pa?.ruleTitle ??
@@ -338,6 +402,18 @@ export function InvestigationsPage() {
             </table>
           </div>
         )}
+
+        <PaginationBar
+          ariaLabel="Investigations pagination"
+          page={page}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          itemCount={records.length}
+          loading={loading}
+          onPageChange={(nextPage) => setPage(nextPage)}
+          onPageSizeChange={handlePageSizeChange}
+        />
       </section>
     </div>
   );

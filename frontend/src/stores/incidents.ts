@@ -51,6 +51,7 @@ interface IncidentsState {
   actionFeedback: { kind: "success" | "error"; message: string } | null;
 
   fetchIncidents: (page?: number, filters?: IncidentFilters) => Promise<void>;
+  setPageSize: (pageSize: number) => Promise<void>;
   setFilters: (partial: Partial<IncidentFilters>) => Promise<void>;
   resetFilters: () => Promise<void>;
   fetchIncidentDetail: (incidentId: string) => Promise<void>;
@@ -80,7 +81,7 @@ interface IncidentsState {
   applyEvent: (event: SseEvent) => void;
 }
 
-const DEFAULT_PAGE_SIZE = 50;
+const DEFAULT_PAGE_SIZE = 20;
 
 function messageOf(error: unknown, fallback: string): string {
   return error instanceof ApiError ? error.message : fallback;
@@ -154,6 +155,15 @@ export const useIncidentsStore = create<IncidentsState>((set, get) => ({
         error: messageOf(error, "Unable to load incidents"),
       });
     }
+  },
+
+  async setPageSize(pageSize) {
+    const nextSize = Math.min(Math.max(Math.trunc(pageSize) || DEFAULT_PAGE_SIZE, 1), 100);
+    if (nextSize === get().pageSize && get().page === 1) {
+      return;
+    }
+    set({ pageSize: nextSize, page: 1 });
+    await get().fetchIncidents(1);
   },
 
   async setFilters(partial) {

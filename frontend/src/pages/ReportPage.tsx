@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
+import { PaginationBar } from "../components/PaginationBar";
 import { TechnicalDetailsDrawer } from "../components/TechnicalDetailsDrawer";
 import { AgentCoverageStrip } from "../features/investigation/AgentCoverageStrip";
 import { EvidenceCard } from "../features/investigation/EvidenceCard";
@@ -28,6 +29,12 @@ export function ReportPage() {
 
   const [expandEpoch, setExpandEpoch] = useState(0);
   const [expandAllTarget, setExpandAllTarget] = useState(false);
+  const [evidencePage, setEvidencePage] = useState(1);
+  const [evidencePageSize, setEvidencePageSize] = useState(10);
+
+  useEffect(() => {
+    setEvidencePage(1);
+  }, [id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,6 +120,12 @@ export function ReportPage() {
     hasExplicitSimulationLabel(record?.primary_alert) ||
     hasExplicitSimulationLabel(report.evidence);
 
+  const evidenceTotal = report.evidence.length;
+  const evidenceTotalPages = evidenceTotal > 0 ? Math.ceil(evidenceTotal / evidencePageSize) : 0;
+  const safeEvidencePage = Math.min(Math.max(evidencePage, 1), Math.max(evidenceTotalPages, 1));
+  const evidenceStart = (safeEvidencePage - 1) * evidencePageSize;
+  const pagedEvidence = report.evidence.slice(evidenceStart, evidenceStart + evidencePageSize);
+
   return (
     <div className="mx-auto w-full max-w-5xl space-y-5">
       <InvestigationHeader
@@ -177,31 +190,57 @@ export function ReportPage() {
       </section>
 
       {/* Evidence */}
-      <section className="soc-card p-5" aria-label="Collected evidence">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sm font-semibold text-white">
-              Collected Evidence ({report.evidence.length})
-            </h2>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              Formatted telemetry events supporting this investigation.
-            </p>
+      <section className="soc-card overflow-hidden" aria-label="Collected evidence">
+        <div className="p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="text-sm font-semibold text-white">
+                Collected Evidence ({evidenceTotal})
+              </h2>
+              <p className="mt-0.5 text-xs text-ink-muted">
+                Formatted telemetry events supporting this investigation.
+              </p>
+            </div>
+            {evidenceTotal > 0 && (
+              <p className="text-xs tabular-nums text-ink-muted">
+                Page {safeEvidencePage} of {Math.max(evidenceTotalPages, 1)}
+              </p>
+            )}
           </div>
+          {evidenceTotal === 0 ? (
+            <p className="text-sm text-ink-muted">No evidence was recorded.</p>
+          ) : (
+            <div className="space-y-3">
+              {pagedEvidence.map((item, offset) => {
+                const globalIndex = evidenceStart + offset;
+                return (
+                  <EvidenceCard
+                    key={globalIndex}
+                    item={item}
+                    index={globalIndex}
+                    expandEpoch={expandEpoch}
+                    expandAllTarget={expandAllTarget}
+                  />
+                );
+              })}
+            </div>
+          )}
         </div>
-        {report.evidence.length === 0 ? (
-          <p className="text-sm text-ink-muted">No evidence was recorded.</p>
-        ) : (
-          <div className="space-y-3">
-            {report.evidence.map((item, index) => (
-              <EvidenceCard
-                key={index}
-                item={item}
-                index={index}
-                expandEpoch={expandEpoch}
-                expandAllTarget={expandAllTarget}
-              />
-            ))}
-          </div>
+        {evidenceTotal > 0 && (
+          <PaginationBar
+            ariaLabel="Collected evidence pagination"
+            page={safeEvidencePage}
+            pageSize={evidencePageSize}
+            totalPages={evidenceTotalPages}
+            totalItems={evidenceTotal}
+            itemCount={pagedEvidence.length}
+            pageSizeOptions={[5, 10, 20, 50]}
+            onPageChange={(nextPage) => setEvidencePage(nextPage)}
+            onPageSizeChange={(nextSize) => {
+              setEvidencePageSize(nextSize);
+              setEvidencePage(1);
+            }}
+          />
         )}
       </section>
 

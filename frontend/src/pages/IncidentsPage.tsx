@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { IncidentStatusBadge } from "../components/IncidentStatusBadge";
+import { PaginationBar } from "../components/PaginationBar";
 import { SeverityBadge } from "../components/SeverityBadge";
 import { RefreshIcon } from "../components/SocIcons";
 import {
@@ -14,12 +15,14 @@ export function IncidentsPage() {
   const navigate = useNavigate();
   const items = useIncidentsStore((state) => state.items);
   const page = useIncidentsStore((state) => state.page);
+  const pageSize = useIncidentsStore((state) => state.pageSize);
   const totalPages = useIncidentsStore((state) => state.totalPages);
   const totalItems = useIncidentsStore((state) => state.totalItems);
   const filters = useIncidentsStore((state) => state.filters);
   const loading = useIncidentsStore((state) => state.loading);
   const error = useIncidentsStore((state) => state.error);
   const fetchIncidents = useIncidentsStore((state) => state.fetchIncidents);
+  const setPageSize = useIncidentsStore((state) => state.setPageSize);
   const setFilters = useIncidentsStore((state) => state.setFilters);
   const resetFilters = useIncidentsStore((state) => state.resetFilters);
 
@@ -325,27 +328,17 @@ export function IncidentsPage() {
           </div>
         )}
 
-        <div className="flex items-center justify-between border-t border-line bg-surface-sidebar/40 px-4 py-3 md:px-5">
-          <button
-            type="button"
-            className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
-            onClick={() => void fetchIncidents(page - 1)}
-            disabled={page <= 1 || loading}
-          >
-            Previous
-          </button>
-          <span className="text-xs tabular-nums text-ink-muted">
-            Showing {items.length} of {totalItems}
-          </span>
-          <button
-            type="button"
-            className="soc-button soc-button-ghost px-3 py-1.5 text-xs"
-            onClick={() => void fetchIncidents(page + 1)}
-            disabled={page >= Math.max(totalPages, 1) || loading}
-          >
-            Next
-          </button>
-        </div>
+        <PaginationBar
+          ariaLabel="Incidents pagination"
+          page={page}
+          pageSize={pageSize}
+          totalPages={totalPages}
+          totalItems={totalItems}
+          itemCount={items.length}
+          loading={loading}
+          onPageChange={(nextPage) => void fetchIncidents(nextPage)}
+          onPageSizeChange={(nextSize) => void setPageSize(nextSize)}
+        />
       </section>
     </div>
   );

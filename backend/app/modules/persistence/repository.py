@@ -421,21 +421,55 @@ class PersistenceRepository:
         self,
         page: int,
         page_size: int,
+        *,
+        status: str | None = None,
+        search: str | None = None,
     ) -> tuple[list[InvestigationRecord], int]:
-        offset = (page - 1) * page_size
+        where_clauses: list[str] = []
+        params: list[Any] = []
+
+        if status and status.strip() and status.strip().lower() != "all":
+            params.append(status.strip().lower())
+            where_clauses.append(f"LOWER(i.status) = ${len(params)}")
+        if search and search.strip():
+            params.append(f"%{search.strip()}%")
+            idx = len(params)
+            where_clauses.append(
+                f"(i.investigation_id ILIKE ${idx} "
+                f"OR i.dedup_key ILIKE ${idx} "
+                f"OR i.alert_id ILIKE ${idx} "
+                f"OR i.linked_alert_ids::text ILIKE ${idx} "
+                f"OR a.rule_id ILIKE ${idx} "
+                f"OR a.alert_type ILIKE ${idx} "
+                f"OR a.source_ip::text ILIKE ${idx} "
+                f"OR COALESCE(a.target_asset, '') ILIKE ${idx} "
+                f"OR a.details::text ILIKE ${idx})"
+            )
+
+        where_sql = f" WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
         async with self._pool.acquire() as connection:
             total = int(
                 await connection.fetchval(
-                    "SELECT count(*) FROM investigations"
+                    "SELECT count(*) FROM investigations i "
+                    "JOIN alerts a ON a.alert_id = i.alert_id"
+                    f"{where_sql}",
+                    *params,
                 )
                 or 0
             )
+            page = clamp_page(page, total, page_size)
+            offset = (page - 1) * page_size
+            limit_idx = len(params) + 1
+            offset_idx = len(params) + 2
             rows = await connection.fetch(
                 f"SELECT i.*, {_ALERT_COLUMNS} "
                 "FROM investigations i "
-                "JOIN alerts a ON a.alert_id = i.alert_id "
+                "JOIN alerts a ON a.alert_id = i.alert_id"
+                f"{where_sql} "
                 "ORDER BY i.created_at DESC, i.investigation_id DESC "
-                "LIMIT $1 OFFSET $2",
+                f"LIMIT ${limit_idx} OFFSET ${offset_idx}",
+                *params,
                 page_size,
                 offset,
             )
